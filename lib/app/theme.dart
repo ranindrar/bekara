@@ -53,7 +53,7 @@ ThemeData buildAppTheme(BekaraPalette p) {
 
   final buttonShape =
       RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
-  const buttonSize = Size.fromHeight(52);
+  const buttonSize = Size(64, 52);
   const buttonText = TextStyle(
     fontFamily: _fontFamily,
     fontWeight: FontWeight.w700,
@@ -123,7 +123,7 @@ ThemeData buildAppTheme(BekaraPalette p) {
           fontFamily: _fontFamily,
           fontSize: 12,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-          color: selected ? p.accent : p.muted,
+          color: selected ? p.accentInk : p.muted,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {

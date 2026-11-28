@@ -38,4 +38,16 @@ void main() {
     expect(t.textTheme.bodyMedium!.fontFamily, 'PlusJakartaSans');
     expect(t.useMaterial3, isTrue);
   });
+  test('buttons have normal min width and 52 height', () {
+    final t = buildAppTheme(paletteFor(BekaraThemeId.jingga));
+    expect(t.filledButtonTheme.style!.minimumSize!.resolve({}), const Size(64, 52));
+    expect(t.elevatedButtonTheme.style!.minimumSize!.resolve({}), const Size(64, 52));
+  });
+
+  test('selected nav label uses accentInk', () {
+    final p = paletteFor(BekaraThemeId.jingga);
+    final t = buildAppTheme(p);
+    final style = t.navigationBarTheme.labelTextStyle!.resolve({WidgetState.selected});
+    expect(style!.color, p.accentInk);
+  });
 }
