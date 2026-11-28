@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/auth/presentation/auth_controller.dart';
+import '../../ui/ui.dart';
+import '../theme.dart';
+import 'app_lock_controller.dart';
+
+/// Sits above the router (MaterialApp.builder). While locked it renders the
+/// [LockScreen] instead of the app, so no financial data is ever built. While
+/// the app is leaving the foreground with the lock on, a [PrivacyCover] hides
+/// the content from the recent-apps snapshot.
+class LockGate extends ConsumerStatefulWidget {
+  const LockGate({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  ConsumerState<LockGate> createState() => _LockGateState();
+}
+
+class _LockGateState extends ConsumerState<LockGate>
+    with WidgetsBindingObserver {
+  bool _covered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _covered = _isBackground(WidgetsBinding.instance.lifecycleState);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  static bool _isBackground(AppLifecycleState? s) =>
+      s == AppLifecycleState.inactive ||
+      s == AppLifecycleState.hidden ||
+      s == AppLifecycleState.paused;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = ref.read(appLockControllerProvider.notifier);
+    if (state == AppLifecycleState.paused) {
+      controller.onPaused(DateTime.now());
+    } else if (state == AppLifecycleState.resumed) {
+      controller.onResumed(DateTime.now());
+    }
+    final covered = _isBackground(state);
+    if (covered != _covered) setState(() => _covered = covered);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lock = ref.watch(appLockControllerProvider);
+    // Fail closed: any locked state replaces the app, whatever `enabled` is.
+    if (lock.locked) return const LockScreen();
+    // Keep the Stack shape fixed so toggling the cover never rebuilds the
+    // app's element tree (and loses its navigation/form state).
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        if (_covered && lock.enabled) const PrivacyCover(),
+      ],
+    );
+  }
+}
+
+/// Opaque logo layer shown over the app while it is in the background.
+class PrivacyCover extends StatelessWidget {
+  const PrivacyCover({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: context.palette.background,
+      child: const Center(
+        child: IconTile(Icons.account_balance_wallet_outlined, size: 88),
+      ),
+    );
+  }
+}
+
+class LockScreen extends ConsumerStatefulWidget {
+  const LockScreen({super.key});
+
+  @override
+  ConsumerState<LockScreen> createState() => _LockScreenState();
+}
+
+class _LockScreenState extends ConsumerState<LockScreen> {
+  bool _signingOut = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _unlock();
+    });
+  }
+
+  void _unlock() => ref.read(appLockControllerProvider.notifier).unlock();
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await ref.read(authServiceProvider)?.signOut();
+    } on Object {
+      // Still signed in: keep the data locked.
+      if (mounted) setState(() => _signingOut = false);
+      return;
+    }
+    if (!mounted) return;
+    ref.read(appLockControllerProvider.notifier).releaseAfterSignOut();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Scaffold(
+      backgroundColor: p.background,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const IconTile(Icons.lock_outline, size: 88),
+                const SizedBox(height: 20),
+                Text(
+                  'Bekara terkunci',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: p.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Gunakan sidik jari, wajah, atau kunci layar HP.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: p.muted),
+                ),
+                const SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _signingOut ? null : _unlock,
+                    icon: const Icon(Icons.fingerprint),
+                    label: const Text('Buka kunci'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _signingOut ? null : _signOut,
+                  child: const Text('Keluar dari akun'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

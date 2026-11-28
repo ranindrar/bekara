@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'router.dart';
+import 'security/lock_gate.dart';
 import 'theme.dart';
 import 'theme/theme_controller.dart';
 
@@ -18,6 +19,7 @@ class BekaraApp extends ConsumerWidget {
       darkTheme: buildAppTheme(malamHangat),
       themeMode: settings.themeMode,
       routerConfig: appRouter,
+      builder: (context, child) => LockGate(child: child!),
     );
   }
 }

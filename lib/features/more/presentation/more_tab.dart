@@ -8,6 +8,7 @@ class MoreTab extends StatelessWidget {
     required this.onReport,
     required this.onCategory,
     required this.onTheme,
+    required this.onSecurity,
     required this.onLogout,
     super.key,
   });
@@ -16,6 +17,7 @@ class MoreTab extends StatelessWidget {
   final VoidCallback onReport;
   final VoidCallback onCategory;
   final VoidCallback onTheme;
+  final VoidCallback onSecurity;
   final VoidCallback onLogout;
 
   @override
@@ -27,6 +29,7 @@ class MoreTab extends StatelessWidget {
         _entry(Icons.pie_chart_outline, 'Laporan', onReport),
         _entry(Icons.category_outlined, 'Kategori', onCategory),
         _entry(Icons.palette_outlined, 'Tema tampilan', onTheme),
+        _entry(Icons.lock_outline, 'Keamanan', onSecurity),
         _entry(Icons.logout, 'Keluar', onLogout),
       ],
     );

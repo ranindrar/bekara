@@ -143,6 +143,14 @@ class AppLockController extends Notifier<AppLockState> {
     return true;
   }
 
+  /// The lock screen's way out: once the account is signed out there is no
+  /// data left to protect, so drop the lock. The setting stays on for the
+  /// next sign-in.
+  void releaseAfterSignOut() {
+    _pausedAt = null;
+    state = state.copyWith(locked: false);
+  }
+
   Future<bool> _authenticate() async {
     if (_authenticating) return false;
     _authenticating = true;

@@ -11,6 +11,7 @@ import '../../../core/providers/core_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../cash_flow/presentation/cash_flow_page.dart';
 import '../../more/presentation/more_tab.dart';
+import '../../settings/presentation/security_settings_page.dart';
 import '../../settings/presentation/theme_settings_page.dart';
 import '../../attachments/data/attachment_service.dart';
 import '../../credit/presentation/credit_page.dart';
@@ -153,6 +154,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       onReport: openReport,
                       onCategory: _showCategoryDialog,
                       onTheme: _openTheme,
+                      onSecurity: _openSecurity,
                       onLogout: () => ref.read(authServiceProvider)?.signOut(),
                     ),
                   ],
@@ -254,6 +256,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const ThemeSettingsPage()));
+  }
+
+  void _openSecurity() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const SecuritySettingsPage()),
+    );
   }
 
   Future<void> _toggleWalletVisibility(Map<String, dynamic> wallet) async {

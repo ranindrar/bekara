@@ -21,20 +21,29 @@ void main() {
             onReport: () => calls.add('report'),
             onCategory: () => calls.add('category'),
             onTheme: () => calls.add('theme'),
+            onSecurity: () => calls.add('security'),
             onLogout: () => calls.add('logout'),
           ),
         ),
       ),
     );
 
-    final order = ['Cash Flow', 'Laporan', 'Kategori', 'Tema tampilan', 'Keluar'];
+    final order = [
+      'Cash Flow',
+      'Laporan',
+      'Kategori',
+      'Tema tampilan',
+      'Keamanan',
+      'Keluar',
+    ];
     final ys = [for (final s in order) t.getTopLeft(find.text(s)).dy];
     expect([...ys]..sort(), ys);
 
     await t.tap(find.text('Tema tampilan'));
+    await t.tap(find.text('Keamanan'));
     await t.tap(find.text('Cash Flow'));
     await t.tap(find.text('Keluar'));
-    expect(calls, ['theme', 'cashflow', 'logout']);
+    expect(calls, ['theme', 'security', 'cashflow', 'logout']);
   });
 
   testWidgets('pending sync banner opens cash flow page', (t) async {
