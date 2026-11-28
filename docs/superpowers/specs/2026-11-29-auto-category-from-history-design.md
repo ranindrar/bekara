@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draf, menunggu persetujuan |
 | Tanggal | 29 November 2026 |
-| Branch | `feat/auto-category` (dari `main`) |
+| Branch | `feat/auto-category` (di atas `feat/warm-theme`) |
 | Ditunda | Split transaksi (rancangan terpisah nanti) |
 
 ## 1. Maksud
@@ -77,7 +77,7 @@ Primary key: (`ownerId`, `kind`, `descriptionKey`, `categoryId`, `walletId`, `sc
 ### 5.3 Normalisasi dan pencocokan
 
 - Normalisasi: huruf kecil, buang angka dan tanda baca, rapikan spasi. `"Indomaret 12/11 susu"` → `"indomaret susu"`.
-- Pencocokan saat mengetik (minimal 3 huruf, debounce ±250 ms): kandidat = hint pengguna dengan `kind` sama yang `descriptionKey`-nya **diawali** teks yang diketik, atau **kata pertamanya** sama. Peringkat: kecocokan penuh > awalan > kata pertama, lalu `useCount`, lalu `lastUsedAt`.
+- Pencocokan saat mengetik (minimal 3 huruf; hint dimuat ke memori saat form dibuka sehingga tanpa debounce): kandidat = hint pengguna dengan `kind` sama yang `descriptionKey`-nya **diawali** teks yang diketik, atau **kata pertamanya** sama. Peringkat: kecocokan penuh > awalan > kata pertama, lalu `useCount`, lalu `lastUsedAt`.
 - Hint yang dipakai sekali dan lebih dari 12 bulan lalu boleh diabaikan.
 
 ### 5.4 Validasi sebelum menyarankan
@@ -86,7 +86,7 @@ Setiap bagian saran divalidasi terhadap data form saat ini; bagian yang tidak va
 - Kategori: masih ada di `allCategories`, aktif, cocok `kind` dan `scope` yang disarankan.
 - Dompet: ada di dompet yang boleh dipakai pengguna untuk transaksi (`transactionWallets`).
 - Cakupan/privasi: nilai enum valid.
-Bila kategori tidak valid, saran tidak ditampilkan sama sekali (kategori adalah inti saran).
+Bila kategori hint teratas tidak valid, hint berikutnya dicoba; bila tidak ada yang valid, saran tidak ditampilkan (kategori adalah inti saran).
 
 ### 5.5 Form "Catat transaksi"
 
