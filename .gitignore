@@ -50,3 +50,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local QA credentials for tool/two_account_smoke.mjs
+config/*.env
+
+# Brainstorm mockups
+.superpowers/

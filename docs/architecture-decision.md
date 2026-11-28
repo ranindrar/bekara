@@ -257,7 +257,7 @@ Model domain dan ID tidak boleh bergantung pada ID baris spreadsheet atau detail
 
 ## 12. Keputusan belum final
 
-- Apakah semua detail transaksi pribadi benar-benar boleh disembunyikan, sementara saldo wallet selalu terlihat.
+- ~~Apakah semua detail transaksi pribadi benar-benar boleh disembunyikan, sementara saldo wallet selalu terlihat.~~ Diputuskan 28 Nov 2026: visibilitas dompet privat diatur per dompet oleh pemiliknya (`wallets.partner_visible`, default terlihat).
 - Siapa yang menetapkan household reporting cycle pertama kali dan siapa yang boleh mengubahnya.
 - Apakah auto-lock selalu dilakukan setelah melewati satu periode, atau hanya setelah owner menekan review.
 - Apakah pasangan boleh mengedit transaksi pribadi atau hanya memberi correction note.

@@ -1752,7 +1752,7 @@ Hal berikut perlu diputuskan sebelum implementasi P1:
 ### Default sementara untuk MVP
 
 - Hanya transaksi `HOUSEHOLD` yang masuk pengeluaran keluarga.
-- Saldo dompet privat dapat disembunyikan.
+- Saldo dompet privat dapat disembunyikan (diputuskan: pengaturan per dompet oleh pemilik, default terlihat; diimplementasikan 28 Nov 2026).
 - Household dibatasi dua anggota aktif, tetapi schema tidak mengunci jumlah dua.
 - Anggaran tidak rollover otomatis.
 - Tagihan rutin hanya membuat pengingat sampai pengguna mengonfirmasi pembayaran.

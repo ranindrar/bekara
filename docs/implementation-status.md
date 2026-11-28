@@ -152,4 +152,17 @@ Implementasi Phase 3 selesai secara kode dan otomatisasi lokal. Status release-r
 - `supabase db lint --linked`: tidak ada temuan.
 - `supabase test db --linked`: 5 file, 114 assertion lulus.
 - Perbaikan test: fixture notifikasi H-7 di `supabase/tests/phase3_tools_behavior.sql` kini juga menggeser `period_start`/`period_end`, sehingga `due_date > period_end` terpenuhi pada tanggal berapa pun (sebelumnya gagal kira-kira dari tanggal 9 sampai awal bulan berikutnya).
-- Supabase CLI dijalankan melalui `npx supabase` (v3.4.0); mutasi pada project production memerlukan flag `--yes`. Detail task dan keputusan final ada di [phase-3 tracker](phase-3-tracker.md); threat model/forward-fix ada di [security and release plan](phase-3-security-and-release.md).
+- Supabase CLI dijalankan melalui `npx supabase` (v3.4.0); mutasi pada project production memerlukan flag `--yes`.
+
+## Uji dua akun, restore, dan visibilitas dompet — 28 November 2026
+
+| Area | Status | Hasil |
+|---|---|---|
+| Uji dua akun (lokal) | PASS | `tool/two_account_smoke.mjs` memakai anon key + JWT user asli: 34/34 check (privasi transaksi, otorisasi dompet/kategori, idempotensi, transfer/reversal, PayLater privat, kartu household, sync, export, baca REST langsung) |
+| Uji dua akun (remote) | PENDING OPS | Butuh dua akun QA terkonfirmasi di `config/qa.env` (diabaikan Git) |
+| Latihan restore (database) | PASS | Backup production dimuat ke database lokal yang dibuat dari nol; 14/14 tabel cocok, saldo terhitung, pgTAP lulus. Storage belum termasuk |
+| Visibilitas dompet privat | DONE CODE | Migration `202611280001_wallet_partner_visibility.sql`: `wallets.partner_visible` (default `true`), diatur pemilik lewat `create_wallet`/`update_wallet`. Dompet tersembunyi tidak terlihat partner di RLS `wallets`/`wallet_balances`, `list_wallets`, total saldo dashboard, forecast, export, dan sync (tombstone); nama dompet di transaksi household/transfer disamarkan "Dompet pribadi". Dompet shared selalu terlihat |
+| Verifikasi | PASS (lokal) | 136 assertion pgTAP (termasuk `wallet_visibility.sql`), lint bersih, analyzer bersih, 33 test Flutter |
+| Deploy remote visibilitas | PENDING | Migration `202611280001` belum diterapkan ke production |
+
+Catatan perilaku: total saldo dashboard dan forecast kini dihitung per penonton; pasangan tidak menghitung dompet tersembunyi milik pemilik. Detail task dan keputusan final ada di [phase-3 tracker](phase-3-tracker.md); threat model/forward-fix ada di [security and release plan](phase-3-security-and-release.md).

@@ -61,8 +61,8 @@ Mobile tidak boleh membaca tabel ledger mentah untuk menghitung hak akses.
 
 | RPC | Payload penting |
 |---|---|
-| `create_wallet` | client_reference_id, name, wallet_type, opening_balance, is_shared |
-| `update_wallet` | wallet_id, expected_version, name/icon/is_shared/active |
+| `create_wallet` | client_reference_id, name, wallet_type, opening_balance, is_shared, partnerVisible (default true; diabaikan untuk dompet shared) |
+| `update_wallet` | wallet_id, expected_version, name/icon/is_shared/partnerVisible/active (hanya pemilik) |
 | `reconcile_wallet` | wallet_id, actual_balance, reason, transaction_date, client_reference_id |
 | `create_category` | name, direction, necessity_type, scope |
 | `update_category` | category_id, expected_version, mutable fields |

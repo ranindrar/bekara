@@ -131,7 +131,13 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     ),
                     _WalletsTab(
                       wallets: wallets,
+                      currentUserId: ref
+                          .read(supabaseClientProvider)
+                          ?.auth
+                          .currentUser
+                          ?.id,
                       onReconcile: _reconcileWallet,
+                      onToggleVisibility: _toggleWalletVisibility,
                     ),
                     _ReportTab(report: report),
                     CreditPage(
@@ -199,11 +205,25 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
 
   void _refresh() => ref.read(financeRefreshProvider.notifier).state++;
 
+  Future<void> _toggleWalletVisibility(Map<String, dynamic> wallet) async {
+    final visible = wallet['partnerVisible'] != false;
+    await _execute(
+      () => ref
+          .read(financeServiceProvider)
+          .setWalletPartnerVisibility(
+            walletId: wallet['id'] as String,
+            expectedVersion: (wallet['version'] as num).toInt(),
+            visible: !visible,
+          ),
+    );
+  }
+
   Future<void> _showWalletDialog() async {
     final name = TextEditingController();
     final balance = TextEditingController(text: '0');
     var type = 'BANK_ACCOUNT';
     var shared = false;
+    var partnerVisible = true;
     final submit = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -239,6 +259,18 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 title: const Text('Dompet bersama'),
                 onChanged: (value) => setDialogState(() => shared = value),
               ),
+              if (!shared)
+                SwitchListTile(
+                  value: partnerVisible,
+                  title: const Text('Terlihat oleh pasangan'),
+                  subtitle: Text(
+                    partnerVisible
+                        ? 'Pasangan melihat nama dan saldo dompet ini'
+                        : 'Dompet dan saldonya disembunyikan dari pasangan',
+                  ),
+                  onChanged: (value) =>
+                      setDialogState(() => partnerVisible = value),
+                ),
             ],
           ),
           actions: [
@@ -263,6 +295,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
               type: type,
               openingBalance: balance.text,
               shared: shared,
+              partnerVisible: partnerVisible,
             ),
       );
     }
@@ -1133,9 +1166,16 @@ class _TransactionsTab extends StatelessWidget {
 }
 
 class _WalletsTab extends StatelessWidget {
-  const _WalletsTab({required this.wallets, required this.onReconcile});
+  const _WalletsTab({
+    required this.wallets,
+    required this.currentUserId,
+    required this.onReconcile,
+    required this.onToggleVisibility,
+  });
   final List<Map<String, dynamic>> wallets;
+  final String? currentUserId;
   final ValueChanged<Map<String, dynamic>> onReconcile;
+  final ValueChanged<Map<String, dynamic>> onToggleVisibility;
   @override
   Widget build(BuildContext context) => wallets.isEmpty
       ? const Center(child: Text('Tambahkan dompet pertama Anda.'))
@@ -1143,14 +1183,36 @@ class _WalletsTab extends StatelessWidget {
           itemCount: wallets.length,
           itemBuilder: (_, i) {
             final w = wallets[i];
+            final ownPrivate =
+                w['ownerId'] == currentUserId && w['isShared'] != true;
+            final visible = w['partnerVisible'] != false;
             return Card(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: ListTile(
                 onLongPress: () => onReconcile(w),
                 leading: const Icon(Icons.account_balance_wallet),
                 title: Text(w['name'] as String),
-                subtitle: Text(w['walletType'] as String),
-                trailing: Text(_money(w['balance'])),
+                subtitle: Text(
+                  ownPrivate && !visible
+                      ? '${w['walletType']} · disembunyikan dari pasangan'
+                      : w['walletType'] as String,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_money(w['balance'])),
+                    if (ownPrivate)
+                      IconButton(
+                        tooltip: visible
+                            ? 'Sembunyikan dari pasangan'
+                            : 'Tampilkan ke pasangan',
+                        icon: Icon(
+                          visible ? Icons.visibility : Icons.visibility_off,
+                        ),
+                        onPressed: () => onToggleVisibility(w),
+                      ),
+                  ],
+                ),
               ),
             );
           },
