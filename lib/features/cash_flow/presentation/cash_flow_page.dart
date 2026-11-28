@@ -84,21 +84,55 @@ final cashFlowDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   };
 });
 
+enum CashFlowSection { top, recurring }
+
 class CashFlowPage extends ConsumerStatefulWidget {
   const CashFlowPage({
     required this.contextData,
     this.onSynchronized,
+    this.initialSection = CashFlowSection.top,
     super.key,
   });
 
   final HouseholdContext contextData;
   final VoidCallback? onSynchronized;
+  final CashFlowSection initialSection;
 
   @override
   ConsumerState<CashFlowPage> createState() => _CashFlowPageState();
 }
 
 class _CashFlowPageState extends ConsumerState<CashFlowPage> {
+  final _recurringKey = GlobalKey();
+  final _scrollController = ScrollController();
+  bool _scrolled = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToInitialSection() {
+    if (_scrolled || widget.initialSection != CashFlowSection.recurring) return;
+    _scrolled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = _recurringKey.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target);
+        return;
+      }
+      // The title is lazily built; jump near the end so it gets laid out.
+      if (!_scrollController.hasClients) return;
+      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final late = _recurringKey.currentContext;
+        if (mounted && late != null) Scrollable.ensureVisible(late);
+      });
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return ref
@@ -112,6 +146,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
             ),
           ),
           data: (data) {
+            _scrollToInitialSection();
             final forecast = data['forecast'] as Map<String, dynamic>;
             final periods = data['periods'] as List<Map<String, dynamic>>;
             final budgets = data['budgets'] as List<Map<String, dynamic>>;
@@ -121,6 +156,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
             return RefreshIndicator(
               onRefresh: () async => _refresh(),
               child: ListView(
+                controller: _scrollController,
                 padding: const EdgeInsets.all(16),
                 children: [
                   _ForecastCard(forecast: forecast),
@@ -234,7 +270,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       onLongPress: () => _releaseFund(fund),
                     ),
                   ),
-                  const _SectionTitle(title: 'Tagihan rutin'),
+                  _SectionTitle(key: _recurringKey, title: 'Tagihan rutin'),
                   if (obligations.isEmpty)
                     const Text('Belum ada tagihan rutin.'),
                   ...obligations
@@ -849,7 +885,7 @@ class _ForecastCard extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.action});
+  const _SectionTitle({super.key, required this.title, this.action});
   final String title;
   final Widget? action;
   @override

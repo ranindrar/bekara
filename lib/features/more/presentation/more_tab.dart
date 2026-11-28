@@ -1,0 +1,41 @@
+import 'package:flutter/material.dart';
+
+import '../../../ui/ui.dart';
+
+class MoreTab extends StatelessWidget {
+  const MoreTab({
+    required this.onCashFlow,
+    required this.onReport,
+    required this.onCategory,
+    required this.onTheme,
+    required this.onLogout,
+    super.key,
+  });
+
+  final VoidCallback onCashFlow;
+  final VoidCallback onReport;
+  final VoidCallback onCategory;
+  final VoidCallback onTheme;
+  final VoidCallback onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: [
+        _entry(Icons.insights_outlined, 'Cash Flow', onCashFlow),
+        _entry(Icons.pie_chart_outline, 'Laporan', onReport),
+        _entry(Icons.category_outlined, 'Kategori', onCategory),
+        _entry(Icons.palette_outlined, 'Tema tampilan', onTheme),
+        _entry(Icons.logout, 'Keluar', onLogout),
+      ],
+    );
+  }
+
+  Widget _entry(IconData icon, String title, VoidCallback onTap) => ListTile(
+    leading: IconTile(icon),
+    title: Text(title),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: onTap,
+  );
+}

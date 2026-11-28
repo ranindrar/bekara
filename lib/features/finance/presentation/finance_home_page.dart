@@ -8,6 +8,8 @@ import '../../../ui/money.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../cash_flow/presentation/cash_flow_page.dart';
+import '../../more/presentation/more_tab.dart';
+import '../../settings/presentation/theme_settings_page.dart';
 import '../../attachments/data/attachment_service.dart';
 import '../../credit/presentation/credit_page.dart';
 import '../../household/domain/household_context.dart';
@@ -55,9 +57,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     'Ringkasan',
     'Transaksi',
     'Dompet',
-    'Laporan',
     'Kredit',
-    'Cash Flow',
+    'Lainnya',
   ];
 
   @override
@@ -71,16 +72,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             tooltip: 'Muat ulang',
             onPressed: _refresh,
             icon: const Icon(Icons.refresh),
-          ),
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'category') _showCategoryDialog();
-              if (value == 'logout') ref.read(authServiceProvider)?.signOut();
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'category', child: Text('Tambah kategori')),
-              PopupMenuItem(value: 'logout', child: Text('Keluar')),
-            ],
           ),
         ],
       ),
@@ -97,7 +88,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
           final wallets = value['wallets'] as List<Map<String, dynamic>>;
           final transactions =
               value['transactions'] as List<Map<String, dynamic>>;
-          final report = value['report'] as List<Map<String, dynamic>>;
           final pendingCount = value['pendingCount'] as int;
           return Column(
             children: [
@@ -113,7 +103,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       'Buka Cash Flow untuk mengirim data ke server.',
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => setState(() => _index = 5),
+                    onTap: openCashFlow,
                   ),
                 ),
               Expanded(
@@ -140,14 +130,16 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       onReconcile: _reconcileWallet,
                       onToggleVisibility: _toggleWalletVisibility,
                     ),
-                    _ReportTab(report: report),
                     CreditPage(
                       householdId: widget.contextData.householdId!,
                       onChanged: _refresh,
                     ),
-                    CashFlowPage(
-                      contextData: widget.contextData,
-                      onSynchronized: _refresh,
+                    MoreTab(
+                      onCashFlow: openCashFlow,
+                      onReport: openReport,
+                      onCategory: _showCategoryDialog,
+                      onTheme: _openTheme,
+                      onLogout: () => ref.read(authServiceProvider)?.signOut(),
                     ),
                   ],
                 ),
@@ -188,16 +180,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             label: 'Dompet',
           ),
           NavigationDestination(
-            icon: Icon(Icons.pie_chart_outline),
-            label: 'Laporan',
-          ),
-          NavigationDestination(
             icon: Icon(Icons.credit_card_outlined),
             label: 'Kredit',
           ),
           NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            label: 'Cash Flow',
+            icon: Icon(Icons.grid_view_rounded),
+            label: 'Lainnya',
           ),
         ],
       ),
@@ -205,6 +193,46 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   }
 
   void _refresh() => ref.read(financeRefreshProvider.notifier).state++;
+
+  void openCashFlow({CashFlowSection section = CashFlowSection.top}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Cash Flow')),
+          body: CashFlowPage(
+            contextData: widget.contextData,
+            onSynchronized: _refresh,
+            initialSection: section,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void openReport() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Consumer(
+          builder: (context, ref, _) {
+            final report =
+                ref.watch(financeDataProvider).valueOrNull?['report']
+                    as List<Map<String, dynamic>>? ??
+                const [];
+            return Scaffold(
+              appBar: AppBar(title: const Text('Laporan')),
+              body: _ReportTab(report: report),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openTheme() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ThemeSettingsPage()),
+    );
+  }
 
   Future<void> _toggleWalletVisibility(Map<String, dynamic> wallet) async {
     final visible = wallet['partnerVisible'] != false;
