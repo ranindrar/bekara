@@ -114,23 +114,52 @@ class AppLockController extends Notifier<AppLockState> {
     state = state.copyWith(available: available == true);
   }
 
+  /// Throws (after restoring the previous state) when the choice could not
+  /// be saved, so the screen never shows a setting that will not persist.
   Future<bool> setEnabled(bool on) async {
-    if (!on) {
-      state = state.copyWith(enabled: false, locked: false);
-      await _prefs.write(_enabledKey, 'false');
-      return true;
+    if (on) {
+      if (!state.available) return false;
+      if (!await _authenticate()) return false;
     }
-    if (!state.available) return false;
-    if (!await _authenticate()) return false;
-    state = state.copyWith(enabled: true, locked: false);
-    await _prefs.write(_enabledKey, 'true');
+    final previous = state;
+    state = state.copyWith(enabled: on, locked: false);
+    try {
+      await _prefs.write(_enabledKey, '$on');
+    } on Object {
+      if (!_disposed) state = previous;
+      rethrow;
+    }
     return true;
   }
 
+  /// Throws (after restoring the previous timeout) when it could not be saved.
   Future<void> setTimeout(Duration d) async {
     if (!_allowedTimeoutSeconds.contains(d.inSeconds)) return;
+    final previous = state.timeout;
     state = state.copyWith(timeout: d);
-    await _prefs.write(_timeoutKey, d.inSeconds.toString());
+    try {
+      await _prefs.write(_timeoutKey, d.inSeconds.toString());
+    } on Object {
+      if (!_disposed) state = state.copyWith(timeout: previous);
+      rethrow;
+    }
+  }
+
+  /// Asks the device again whether it has a screen lock, e.g. after the user
+  /// set one in Android settings. An unknown answer keeps the last value.
+  Future<void> refreshAvailability() async {
+    bool? available;
+    try {
+      available = await _auth.isAvailable().timeout(
+        ref.read(lockAvailabilityTimeoutProvider),
+      );
+    } on Object {
+      available = null;
+    }
+    if (_disposed || available == null) return;
+    if (available != state.available) {
+      state = state.copyWith(available: available);
+    }
   }
 
   Duration _monotonicNow() => ref.read(lockMonotonicClockProvider)();
@@ -149,8 +178,9 @@ class AppLockController extends Notifier<AppLockState> {
     _pausedAt = null;
     _pausedAtMonotonic = null;
     var timeout = state.timeout;
-    if (_pausedForExternal && timeout < _externalGrace)
+    if (_pausedForExternal && timeout < _externalGrace) {
       timeout = _externalGrace;
+    }
     _pausedForExternal = false;
     if (!state.enabled || state.locked || pausedAt == null) return;
     final wall = now.difference(pausedAt);

@@ -121,4 +121,24 @@ void main() {
     );
     expect(t.takeException(), isNull);
   });
+
+  testWidgets("partner's wallet is labelled Milik pasangan", (t) async {
+    await t.pumpWidget(
+      _host(
+        wallets: [
+          {
+            'id': 'w9',
+            'name': 'Dompet Istri',
+            'walletType': 'CASH',
+            'balance': '100000',
+            'isShared': false,
+            'ownerId': 'partner',
+            'partnerVisible': true,
+          },
+        ],
+      ),
+    );
+    expect(find.text('Milik pasangan'), findsOneWidget);
+    expect(find.text('Pribadi'), findsNothing);
+  });
 }

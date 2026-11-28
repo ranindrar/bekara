@@ -40,7 +40,8 @@ class ThemeSettingsPage extends ConsumerWidget {
           SwitchListTile(
             title: const Text('Mode gelap'),
             value: settings.darkMode,
-            onChanged: controller.setDarkMode,
+            // The phone decides while "Ikuti pengaturan HP" is on.
+            onChanged: settings.followSystem ? null : controller.setDarkMode,
           ),
           SwitchListTile(
             title: const Text('Ikuti pengaturan HP'),

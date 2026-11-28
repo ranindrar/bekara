@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +14,7 @@ import 'app_locale.dart';
 import 'bekara_app.dart';
 import 'security/app_lock_controller.dart';
 import 'security/device_authenticator.dart';
+import 'security/recents_privacy.dart';
 import 'theme/theme_controller.dart';
 import 'theme/theme_preferences.dart';
 
@@ -57,6 +60,8 @@ Future<AppBootstrap> bootstrapApplication() async {
       initialThemeSettingsProvider.overrideWithValue(themeSettings),
       deviceAuthenticatorProvider.overrideWithValue(authenticator),
       initialAppLockStateProvider.overrideWithValue(lockState),
+      if (defaultTargetPlatform == TargetPlatform.android)
+        recentsPrivacyProvider.overrideWithValue(const AndroidRecentsPrivacy()),
     ],
   );
 }

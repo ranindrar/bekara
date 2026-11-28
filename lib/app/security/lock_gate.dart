@@ -5,6 +5,7 @@ import '../../features/auth/presentation/auth_controller.dart';
 import '../../ui/ui.dart';
 import '../theme.dart';
 import 'app_lock_controller.dart';
+import 'recents_privacy.dart';
 
 /// Sits above the router (MaterialApp.builder). While locked it renders the
 /// [LockScreen] instead of the app, so no financial data is ever built. While
@@ -28,7 +29,12 @@ class _LockGateState extends ConsumerState<LockGate>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _covered = _isBackground(WidgetsBinding.instance.lifecycleState);
+    _syncRecents(ref.read(appLockControllerProvider).enabled);
   }
+
+  /// With the lock on, Android must not keep a recent-apps screenshot.
+  void _syncRecents(bool lockEnabled) =>
+      ref.read(recentsPrivacyProvider).setScreenshotEnabled(!lockEnabled);
 
   @override
   void dispose() {
@@ -55,6 +61,12 @@ class _LockGateState extends ConsumerState<LockGate>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(appLockControllerProvider.select((s) => s.enabled), (
+      previous,
+      next,
+    ) {
+      if (previous != next) _syncRecents(next);
+    });
     final lock = ref.watch(appLockControllerProvider);
     // Fail closed: any locked state replaces the app, whatever `enabled` is.
     if (lock.locked) return const LockScreen();
@@ -107,15 +119,23 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
   Future<void> _signOut() async {
     if (_signingOut) return;
+    final service = ref.read(authServiceProvider);
+    // No auth service: nothing to sign out of, so nothing may be released.
+    if (service == null) return;
     setState(() => _signingOut = true);
     try {
-      await ref.read(authServiceProvider)?.signOut();
+      await service.signOut();
     } on Object {
       // Still signed in: keep the data locked.
       if (mounted) setState(() => _signingOut = false);
       return;
     }
     if (!mounted) return;
+    // Release only once the session is really gone.
+    if (service.hasSession) {
+      setState(() => _signingOut = false);
+      return;
+    }
     ref.read(appLockControllerProvider.notifier).releaseAfterSignOut();
   }
 
