@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../../ui/money.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/backup/backup_service.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/sync/sync_service.dart';
 import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
+import '../../../ui/ui.dart';
 import '../../household/domain/household_context.dart';
 import '../data/cash_flow_service.dart';
 
@@ -133,6 +134,11 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     });
   }
 
+  static const _scopeOptions = [
+    ChoiceOption(value: 'HOUSEHOLD', label: 'Keluarga', icon: Icons.home),
+    ChoiceOption(value: 'PRIVATE', label: 'Pribadi', icon: Icons.person),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return ref
@@ -147,54 +153,61 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
           ),
           data: (data) {
             _scrollToInitialSection();
+            final p = context.palette;
             final forecast = data['forecast'] as Map<String, dynamic>;
             final periods = data['periods'] as List<Map<String, dynamic>>;
             final budgets = data['budgets'] as List<Map<String, dynamic>>;
             final funds = data['funds'] as List<Map<String, dynamic>>;
             final obligations =
                 data['obligations'] as List<Map<String, dynamic>>;
+            Widget empty(String text) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(text, style: TextStyle(color: p.muted)),
+            );
             return RefreshIndicator(
               onRefresh: () async => _refresh(),
               child: ListView(
                 controller: _scrollController,
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.only(bottom: 24),
                 children: [
                   _ForecastCard(forecast: forecast),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: () => _showBudgetDialog(data),
-                        icon: const Icon(Icons.savings_outlined),
-                        label: const Text('Budget'),
-                      ),
-                      FilledButton.tonalIcon(
-                        onPressed: () => _showFundDialog(data),
-                        icon: const Icon(Icons.lock_outline),
-                        label: const Text('Kunci dana'),
-                      ),
-                      FilledButton.tonalIcon(
-                        onPressed: () => _showObligationDialog(data),
-                        icon: const Icon(Icons.event_repeat),
-                        label: const Text('Tagihan rutin'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _synchronize,
-                        icon: const Icon(Icons.sync),
-                        label: const Text('Sinkronkan'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _showBackup,
-                        icon: const Icon(Icons.backup_outlined),
-                        label: const Text('Backup/CSV'),
-                      ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: () => _showBudgetDialog(data),
+                          icon: const Icon(Icons.savings_outlined),
+                          label: const Text('Budget'),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _showFundDialog(data),
+                          icon: const Icon(Icons.lock_outline),
+                          label: const Text('Kunci dana'),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _showObligationDialog(data),
+                          icon: const Icon(Icons.event_repeat),
+                          label: const Text('Tagihan rutin'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _synchronize,
+                          icon: const Icon(Icons.sync),
+                          label: const Text('Sinkronkan'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _showBackup,
+                          icon: const Icon(Icons.backup_outlined),
+                          label: const Text('Backup/CSV'),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 20),
-                  _SectionTitle(
-                    title: 'Periode',
+                  const SizedBox(height: 8),
+                  SectionHeader(
+                    'Periode',
                     action: TextButton(
                       onPressed: _showStartDayDialog,
                       child: const Text('Atur tanggal mulai'),
@@ -204,8 +217,9 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       .take(8)
                       .map(
                         (period) => Card(
+                          margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                           child: ListTile(
-                            leading: Icon(
+                            leading: IconTile(
                               period['status'] == 'LOCKED'
                                   ? Icons.lock
                                   : period['status'] == 'REVIEWED'
@@ -242,12 +256,17 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                           ),
                         ),
                       ),
-                  const _SectionTitle(title: 'Budget periode aktif'),
-                  if (budgets.isEmpty) const Text('Belum ada budget.'),
+                  const SectionHeader('Budget periode aktif'),
+                  if (budgets.isEmpty) empty('Belum ada budget.'),
                   ...budgets.map(
                     (budget) => ListTile(
                       leading: CircleAvatar(
-                        child: Text('${budget['percentage']}%'),
+                        backgroundColor: p.soft,
+                        foregroundColor: p.accentInk,
+                        child: Text(
+                          '${budget['percentage']}%',
+                          style: const TextStyle(fontSize: 11),
+                        ),
                       ),
                       title: Text(budget['category'] as String),
                       subtitle: Text(
@@ -259,26 +278,36 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       ),
                     ),
                   ),
-                  const _SectionTitle(title: 'Dana terkunci (soft lock)'),
-                  if (funds.isEmpty) const Text('Belum ada alokasi terkunci.'),
+                  const SectionHeader('Dana terkunci (soft lock)'),
+                  if (funds.isEmpty) empty('Belum ada alokasi terkunci.'),
                   ...funds.map(
                     (fund) => ListTile(
-                      leading: const Icon(Icons.lock_outline),
+                      leading: const IconTile(Icons.lock_outline),
                       title: Text(fund['label'] as String),
                       subtitle: Text(fund['wallet'] as String),
-                      trailing: Text(formatRupiah(fund['amount'])),
+                      trailing: MoneyText(
+                        fund['amount'],
+                        tone: MoneyTone.number,
+                      ),
                       onLongPress: () => _releaseFund(fund),
                     ),
                   ),
-                  _SectionTitle(key: _recurringKey, title: 'Tagihan rutin'),
-                  if (obligations.isEmpty)
-                    const Text('Belum ada tagihan rutin.'),
+                  SectionHeader(
+                    'Tagihan rutin',
+                    key: _recurringKey,
+                    action: TextButton(
+                      onPressed: () => _showObligationDialog(data),
+                      child: const Text('+ Tambah'),
+                    ),
+                  ),
+                  if (obligations.isEmpty) empty('Belum ada tagihan rutin.'),
                   ...obligations
                       .take(20)
                       .map(
                         (item) => Card(
+                          margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                           child: ListTile(
-                            leading: Icon(
+                            leading: IconTile(
                               item['status'] == 'PAID'
                                   ? Icons.check_circle
                                   : Icons.schedule,
@@ -287,10 +316,9 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                             subtitle: Text(
                               '${item['dueDate']} · ${item['frequency']} · ${item['status']}',
                             ),
-                            trailing: Text(
-                              formatRupiah(
-                                item['actualAmount'] ?? item['estimatedAmount'],
-                              ),
+                            trailing: MoneyText(
+                              item['actualAmount'] ?? item['estimatedAmount'],
+                              tone: MoneyTone.number,
                             ),
                             onTap: item['status'] == 'PENDING'
                                 ? () => _resolveOccurrence(item)
@@ -315,11 +343,75 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
       await action();
       _refresh();
     } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(FinanceValidation.friendlyError(error))),
-      );
+      _message(FinanceValidation.friendlyError(error));
     }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  // ---------------------------------------------------------------- sheets
+
+  /// Sheet form standar. [submit] berisi validasi + panggilan layanan dan
+  /// mengembalikan pesan galat (null = selesai, sheet ditutup). Galat tampil
+  /// di dalam sheet; bila sheet sudah tidak teratas, jatuh ke SnackBar.
+  Future<bool> _formSheet({
+    required String title,
+    String? subtitle,
+    required String primaryLabel,
+    required List<ChangeNotifier> controllers,
+    required Future<String?> Function() submit,
+    required List<Widget> Function(BuildContext, StateSetter) fields,
+  }) async {
+    final error = SheetError();
+    final result = await BekaraSheet.show<bool>(
+      context,
+      title: title,
+      subtitle: subtitle,
+      primaryLabel: primaryLabel,
+      onPrimary: () async {
+        final failure = await submit();
+        if (failure == null) return true;
+        _sheetError(error, failure);
+        return null;
+      },
+      builder: (_) => DisposeWith(
+        controllers: controllers,
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            error.bind(context, setSheetState);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...fields(context, setSheetState),
+                SheetErrorText(error.message),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    return result == true;
+  }
+
+  void _sheetError(SheetError error, String message) {
+    if (error.show(message)) return;
+    _message(message);
+  }
+
+  /// Seperti [_run], tetapi galat dikembalikan sebagai pesan (null = sukses)
+  /// agar sheet tetap terbuka. Sukses: muat ulang data Cash Flow.
+  Future<String?> _attempt(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      return FinanceValidation.friendlyError(error);
+    }
+    _refresh();
+    return null;
   }
 
   Future<void> _periodAction(Map<String, dynamic> period, String action) async {
@@ -327,32 +419,18 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     if (action == 'report') {
       final report = await service.periodReport(period['id'] as String);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Laporan setelah penutupan'),
-          content: SingleChildScrollView(
-            child: SelectableText(
-              'Total saat ditutup:\n${report['closedSummary'] ?? 'Belum ditutup'}\n\n'
-              'Kondisi saat ini:\n${report['currentSummary']}\n\n'
-              'Koreksi setelah ditutup:\n${report['corrections']}',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _showRestoreDialog();
-              },
-              child: const Text('Restore cache'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup'),
-            ),
-          ],
+      final restore = await BekaraSheet.show<bool>(
+        context,
+        title: 'Laporan setelah penutupan',
+        primaryLabel: 'Restore cache',
+        onPrimary: () => true,
+        builder: (_) => SelectableText(
+          'Total saat ditutup:\n${report['closedSummary'] ?? 'Belum ditutup'}\n\n'
+          'Kondisi saat ini:\n${report['currentSummary']}\n\n'
+          'Koreksi setelah ditutup:\n${report['corrections']}',
         ),
       );
+      if (restore == true && mounted) await _showRestoreDialog();
       return;
     }
     await _run(
@@ -364,12 +442,18 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
 
   Future<void> _showStartDayDialog() async {
     var day = 25;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Awal periode pribadi'),
-        content: DropdownButtonFormField<int>(
+    await _formSheet(
+      title: 'Awal periode pribadi',
+      subtitle: 'Biasanya tanggal gajian.',
+      primaryLabel: 'Simpan',
+      controllers: const [],
+      submit: () => _attempt(
+        () => ref.read(cashFlowServiceProvider).setPersonalStartDay(day),
+      ),
+      fields: (context, setSheetState) => [
+        DropdownButtonFormField<int>(
           initialValue: day,
+          decoration: const InputDecoration(labelText: 'Tanggal mulai'),
           items: List.generate(
             31,
             (index) => DropdownMenuItem(
@@ -379,23 +463,8 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
           ),
           onChanged: (value) => day = value!,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
+      ],
     );
-    if (accepted == true) {
-      await _run(
-        () => ref.read(cashFlowServiceProvider).setPersonalStartDay(day),
-      );
-    }
   }
 
   Future<void> _showBudgetDialog(Map<String, dynamic> data) async {
@@ -412,56 +481,12 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     var categoryId = categories.first['id'] as String;
     var scope = 'HOUSEHOLD';
     final amount = TextEditingController();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Tambah budget'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: scope,
-                items: const [
-                  DropdownMenuItem(value: 'HOUSEHOLD', child: Text('Keluarga')),
-                  DropdownMenuItem(value: 'PRIVATE', child: Text('Pribadi')),
-                ],
-                onChanged: (value) => setState(() => scope = value!),
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: categoryId,
-                items: categories
-                    .map(
-                      (item) => DropdownMenuItem(
-                        value: item['id'] as String,
-                        child: Text(item['name'] as String),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) => categoryId = value!,
-              ),
-              TextField(
-                controller: amount,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Batas budget'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (accepted == true) {
-      await _run(
+    await _formSheet(
+      title: 'Tambah budget',
+      subtitle: 'Batas belanja per kategori untuk periode aktif.',
+      primaryLabel: 'Simpan',
+      controllers: [amount],
+      submit: () => _attempt(
         () => ref
             .read(cashFlowServiceProvider)
             .saveBudget(
@@ -474,9 +499,44 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
               scope: scope,
               amount: FinanceValidation.normalizeAmount(amount.text),
             ),
-      );
-    }
-    amount.dispose();
+      ),
+      fields: (context, setSheetState) => [
+        FormSection(
+          'Untuk',
+          children: [
+            ChoiceCards<String>(
+              options: _scopeOptions,
+              value: scope,
+              onChanged: (value) => setSheetState(() => scope = value),
+            ),
+          ],
+        ),
+        FormSection(
+          'Budget',
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: categoryId,
+              decoration: const InputDecoration(labelText: 'Kategori'),
+              items: categories
+                  .map(
+                    (item) => DropdownMenuItem(
+                      value: item['id'] as String,
+                      child: Text(item['name'] as String),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => categoryId = value!,
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Batas budget'),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   Future<void> _showFundDialog(Map<String, dynamic> data) async {
@@ -485,55 +545,11 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     var walletId = wallets.first['id'] as String;
     final label = TextEditingController();
     final amount = TextEditingController();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Kunci sebagian saldo'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: walletId,
-              items: wallets
-                  .map(
-                    (item) => DropdownMenuItem(
-                      value: item['id'] as String,
-                      child: Text(
-                        '${item['name']} · tersedia ${formatRupiah(item['availableBalance'])}',
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) => walletId = value!,
-            ),
-            TextField(
-              controller: label,
-              decoration: const InputDecoration(labelText: 'Tujuan dana'),
-            ),
-            TextField(
-              controller: amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Nominal'),
-            ),
-            const Text(
-              'Soft lock tidak memblokir rekening bank. Penggunaan dana memerlukan pelepasan alokasi.',
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Kunci'),
-          ),
-        ],
-      ),
-    );
-    if (accepted == true) {
-      await _run(
+    await _formSheet(
+      title: 'Kunci sebagian saldo',
+      primaryLabel: 'Kunci',
+      controllers: [label, amount],
+      submit: () => _attempt(
         () => ref
             .read(cashFlowServiceProvider)
             .saveLockedFund(
@@ -545,10 +561,49 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
               ),
               amount: FinanceValidation.normalizeAmount(amount.text),
             ),
-      );
-    }
-    label.dispose();
-    amount.dispose();
+      ),
+      fields: (context, setSheetState) => [
+        FormSection(
+          'Dari dompet',
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: walletId,
+              isExpanded: true,
+              items: wallets
+                  .map(
+                    (item) => DropdownMenuItem(
+                      value: item['id'] as String,
+                      child: Text(
+                        '${item['name']} · tersedia ${formatRupiah(item['availableBalance'])}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => walletId = value!,
+            ),
+          ],
+        ),
+        FormSection(
+          'Dana',
+          children: [
+            TextField(
+              controller: label,
+              decoration: const InputDecoration(labelText: 'Tujuan dana'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Nominal'),
+            ),
+          ],
+        ),
+        const HintBox(
+          'Soft lock tidak memblokir rekening bank. Penggunaan dana memerlukan pelepasan alokasi.',
+        ),
+      ],
+    );
   }
 
   Future<void> _releaseFund(Map<String, dynamic> fund) async {
@@ -570,100 +625,12 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     var dueDate = DateTime.now();
     final name = TextEditingController();
     final amount = TextEditingController();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Tambah tagihan rutin'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Nama tagihan'),
-                ),
-                TextField(
-                  controller: amount,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Estimasi'),
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: walletId,
-                  items: wallets
-                      .map(
-                        (item) => DropdownMenuItem(
-                          value: item['id'] as String,
-                          child: Text(item['name'] as String),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) => walletId = value!,
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: categoryId,
-                  items: categories
-                      .map(
-                        (item) => DropdownMenuItem(
-                          value: item['id'] as String,
-                          child: Text(item['name'] as String),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) => categoryId = value!,
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: frequency,
-                  items: const [
-                    DropdownMenuItem(value: 'MONTHLY', child: Text('Bulanan')),
-                    DropdownMenuItem(value: 'WEEKLY', child: Text('Mingguan')),
-                  ],
-                  onChanged: (value) => frequency = value!,
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: scope,
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'HOUSEHOLD',
-                      child: Text('Keluarga'),
-                    ),
-                    DropdownMenuItem(value: 'PRIVATE', child: Text('Pribadi')),
-                  ],
-                  onChanged: (value) => scope = value!,
-                ),
-                ListTile(
-                  title: const Text('Jatuh tempo pertama'),
-                  subtitle: Text(DateFormat('dd MMM yyyy').format(dueDate)),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: dueDate,
-                      firstDate: DateTime.now().subtract(
-                        const Duration(days: 31),
-                      ),
-                      lastDate: DateTime.now().add(const Duration(days: 366)),
-                    );
-                    if (picked != null) setState(() => dueDate = picked);
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (accepted == true) {
-      await _run(
+    await _formSheet(
+      title: 'Tambah tagihan rutin',
+      subtitle: 'Pengingat tagihan; pengeluaran tercatat saat dibayar.',
+      primaryLabel: 'Simpan',
+      controllers: [name, amount],
+      submit: () => _attempt(
         () => ref
             .read(cashFlowServiceProvider)
             .saveObligation(
@@ -679,52 +646,173 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
               estimatedAmount: FinanceValidation.normalizeAmount(amount.text),
               nextDueDate: dueDate,
             ),
-      );
-    }
-    name.dispose();
-    amount.dispose();
+      ),
+      fields: (context, setSheetState) => [
+        FormSection(
+          'Tagihan',
+          children: [
+            TextField(
+              controller: name,
+              decoration: const InputDecoration(labelText: 'Nama tagihan'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Estimasi'),
+            ),
+          ],
+        ),
+        FormSection(
+          'Frekuensi',
+          children: [
+            ChoiceCards<String>(
+              options: const [
+                ChoiceOption(
+                  value: 'MONTHLY',
+                  label: 'Bulanan',
+                  icon: Icons.calendar_month,
+                ),
+                ChoiceOption(
+                  value: 'WEEKLY',
+                  label: 'Mingguan',
+                  icon: Icons.date_range,
+                ),
+              ],
+              value: frequency,
+              onChanged: (value) => setSheetState(() => frequency = value),
+            ),
+          ],
+        ),
+        FormSection(
+          'Untuk',
+          children: [
+            ChoiceCards<String>(
+              options: _scopeOptions,
+              value: scope,
+              onChanged: (value) => setSheetState(() => scope = value),
+            ),
+          ],
+        ),
+        FormSection(
+          'Dibayar dari',
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: walletId,
+              decoration: const InputDecoration(labelText: 'Dompet'),
+              items: wallets
+                  .map(
+                    (item) => DropdownMenuItem(
+                      value: item['id'] as String,
+                      child: Text(item['name'] as String),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => walletId = value!,
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: categoryId,
+              decoration: const InputDecoration(labelText: 'Kategori'),
+              items: categories
+                  .map(
+                    (item) => DropdownMenuItem(
+                      value: item['id'] as String,
+                      child: Text(item['name'] as String),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => categoryId = value!,
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event),
+              title: const Text('Jatuh tempo pertama'),
+              subtitle: Text(DateFormat('dd MMM yyyy').format(dueDate)),
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: dueDate,
+                  firstDate: DateTime.now().subtract(const Duration(days: 31)),
+                  lastDate: DateTime.now().add(const Duration(days: 366)),
+                );
+                if (picked != null) setSheetState(() => dueDate = picked);
+              },
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   Future<void> _resolveOccurrence(Map<String, dynamic> item) async {
     final amount = TextEditingController(
       text: item['estimatedAmount'].toString(),
     );
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(item['name'] as String),
-        content: TextField(
-          controller: amount,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Nominal aktual'),
+    final error = SheetError();
+    // 'pay' diselesaikan di dalam sheet (galat inline); 'skip' dan
+    // 'reschedule' menutup sheet lalu diproses seperti sebelumnya.
+    final action = await BekaraSheet.show<String>(
+      context,
+      title: item['name'] as String,
+      subtitle: 'Tagihan jatuh tempo ${item['dueDate']}',
+      primaryLabel: 'Sudah dibayar',
+      onPrimary: () async {
+        final failure = await _attempt(
+          () => ref
+              .read(cashFlowServiceProvider)
+              .confirmObligation(
+                occurrenceId: item['occurrenceId'] as String,
+                actualAmount: FinanceValidation.normalizeAmount(amount.text),
+                transactionDate: DateTime.now(),
+              ),
+        );
+        if (failure == null) return 'pay';
+        _sheetError(error, failure);
+        return null;
+      },
+      builder: (_) => DisposeWith(
+        controllers: [amount],
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            error.bind(context, setSheetState);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: amount,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Nominal aktual',
+                  ),
+                ),
+                SheetErrorText(error.message),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context, 'skip'),
+                        child: const Text('Lewati'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context, 'reschedule'),
+                        child: const Text('Jadwal ulang'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, 'skip'),
-            child: const Text('Lewati'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, 'reschedule'),
-            child: const Text('Jadwal ulang'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, 'pay'),
-            child: const Text('Sudah dibayar'),
-          ),
-        ],
       ),
     );
-    if (action == 'pay') {
-      await _run(
-        () => ref
-            .read(cashFlowServiceProvider)
-            .confirmObligation(
-              occurrenceId: item['occurrenceId'] as String,
-              actualAmount: FinanceValidation.normalizeAmount(amount.text),
-              transactionDate: DateTime.now(),
-            ),
-      );
-    } else if (action == 'skip') {
+    if (action == 'skip') {
       await _run(
         () => ref
             .read(cashFlowServiceProvider)
@@ -752,7 +840,6 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
         );
       }
     }
-    amount.dispose();
   }
 
   Future<void> _synchronize() async {
@@ -782,29 +869,39 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
       final json = await backup.createBackup(remote);
       final csv = backup.transactionsCsv(remote);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Backup dan export'),
-          content: const Text(
-            'Backup JSON memiliki checksum dan dapat direstore secara idempotent. CSV tidak menyertakan deskripsi transaksi private.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: csv));
-              },
-              child: const Text('Salin CSV'),
+      await BekaraSheet.show<void>(
+        context,
+        title: 'Backup dan export',
+        builder: (_) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const HintBox(
+              'Backup JSON memiliki checksum dan dapat direstore secara idempotent. CSV tidak menyertakan deskripsi transaksi private.',
             ),
-            FilledButton.tonal(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: json));
-              },
-              child: const Text('Salin JSON'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup'),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: csv));
+                    },
+                    icon: const Icon(Icons.table_chart_outlined),
+                    label: const Text('Salin CSV'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: json));
+                    },
+                    icon: const Icon(Icons.data_object),
+                    label: const Text('Salin JSON'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -814,11 +911,21 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
 
   Future<void> _showRestoreDialog() async {
     final source = TextEditingController();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restore cache dari JSON'),
-        content: TextField(
+    await _formSheet(
+      title: 'Restore cache dari JSON',
+      primaryLabel: 'Restore',
+      controllers: [source],
+      submit: () async {
+        // Seperti sebelumnya: isian kosong = tidak melakukan apa pun.
+        if (source.text.trim().isEmpty) return null;
+        return _attempt(
+          () => BackupService(
+            ref.read(appDatabaseProvider),
+          ).restoreLocalBackup(source.text),
+        );
+      },
+      fields: (context, setSheetState) => [
+        TextField(
           controller: source,
           minLines: 5,
           maxLines: 12,
@@ -827,26 +934,8 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
             helperText: 'Checksum dan versi schema akan diverifikasi.',
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore'),
-          ),
-        ],
-      ),
+      ],
     );
-    if (accepted == true && source.text.trim().isNotEmpty) {
-      await _run(
-        () => BackupService(
-          ref.read(appDatabaseProvider),
-        ).restoreLocalBackup(source.text),
-      );
-    }
-    source.dispose();
   }
 }
 
@@ -855,50 +944,14 @@ class _ForecastCard extends StatelessWidget {
   final Map<String, dynamic> forecast;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(child: Text('Batas aman harian')),
-              Chip(label: Text(forecast['health']?.toString() ?? '—')),
-            ],
-          ),
-          Text(
-            formatRupiah(forecast['safeDailyLimit']),
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const Divider(),
-          Text('Saldo kas ${formatRupiah(forecast['cashBalance'])}'),
-          Text('Dana terkunci −${formatRupiah(forecast['lockedFunds'])}'),
-          Text('Kebutuhan rutin −${formatRupiah(forecast['routineNeeds'])}'),
-          Text(
-            'Saldo bebas ${formatRupiah(forecast['availableCash'])} untuk ${forecast['remainingDays']} hari',
-          ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => HeroBalanceCard(
+    title: 'Batas aman harian',
+    amount: forecast['safeDailyLimit'],
+    caption:
+        'Saldo bebas ${formatRupiah(forecast['availableCash'])} · sisa ${forecast['remainingDays']} hari\n'
+        'Saldo kas ${formatRupiah(forecast['cashBalance'])} · '
+        'terkunci −${formatRupiah(forecast['lockedFunds'])} · '
+        'rutin −${formatRupiah(forecast['routineNeeds'])} · '
+        '${forecast['health']?.toString() ?? '—'}',
   );
 }
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({super.key, required this.title, this.action});
-  final String title;
-  final Widget? action;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        ),
-        ?action,
-      ],
-    ),
-  );
-}
-

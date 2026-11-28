@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme.dart';
+import '../../../ui/ui.dart';
 import 'household_gate.dart';
+
+enum _Mode { create, join }
 
 class HouseholdOnboardingPage extends ConsumerStatefulWidget {
   const HouseholdOnboardingPage({super.key});
@@ -17,6 +21,7 @@ class _HouseholdOnboardingPageState
   final _token = TextEditingController();
   int _startDay = 25;
   bool _busy = false;
+  _Mode _mode = _Mode.create;
 
   @override
   void dispose() {
@@ -27,74 +32,98 @@ class _HouseholdOnboardingPageState
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final creating = _mode == _Mode.create;
     return Scaffold(
       appBar: AppBar(title: const Text('Mulai bersama Bekara')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
           Text(
-            'Buat keluarga baru',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Atur ruang keuangan keluarga. Pasangan dapat diundang setelah ruang dibuat.',
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _name,
-            enabled: !_busy,
-            decoration: const InputDecoration(labelText: 'Nama keluarga'),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            initialValue: _startDay,
-            decoration: const InputDecoration(
-              labelText: 'Tanggal awal periode laporan',
+            'Selamat datang!',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: p.ink,
             ),
-            items: List.generate(31, (index) => index + 1)
-                .map(
-                  (day) =>
-                      DropdownMenuItem(value: day, child: Text('Tanggal $day')),
-                )
-                .toList(),
-            onChanged: _busy
-                ? null
-                : (value) => setState(() => _startDay = value ?? 25),
           ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _create,
-            child: const Text('Buat keluarga'),
+          const SizedBox(height: 6),
+          Text(
+            'Mulai dengan membuat keluarga baru, atau gabung dengan kode undangan dari pasangan.',
+            style: TextStyle(color: p.muted),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
-            child: Row(
+          const SizedBox(height: 18),
+          ChoiceCards<_Mode>(
+            options: const [
+              ChoiceOption(
+                value: _Mode.create,
+                label: 'Buat household',
+                icon: Icons.home,
+              ),
+              ChoiceOption(
+                value: _Mode.join,
+                label: 'Gabung dengan kode',
+                icon: Icons.group_add,
+              ),
+            ],
+            value: _mode,
+            onChanged: (value) {
+              if (!_busy) setState(() => _mode = value);
+            },
+          ),
+          if (creating)
+            FormSection(
+              'Buat keluarga baru',
               children: [
-                Expanded(child: Divider()),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('atau'),
+                TextField(
+                  controller: _name,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(labelText: 'Nama keluarga'),
                 ),
-                Expanded(child: Divider()),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: _startDay,
+                  decoration: const InputDecoration(
+                    labelText: 'Tanggal awal periode laporan',
+                  ),
+                  items: List.generate(31, (index) => index + 1)
+                      .map(
+                        (day) => DropdownMenuItem(
+                          value: day,
+                          child: Text('Tanggal $day'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() => _startDay = value ?? 25),
+                ),
+                const SizedBox(height: 8),
+                const HintBox(
+                  'Pilih tanggal gajian. Laporan bulanan Bekara dihitung dari tanggal ini, mis. 25 Okt – 24 Nov. Pasangan dapat diundang setelah keluarga dibuat.',
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: _busy ? null : _create,
+                  child: const Text('Buat keluarga'),
+                ),
+              ],
+            )
+          else
+            FormSection(
+              'Gabung dengan pasangan',
+              children: [
+                TextField(
+                  controller: _token,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(labelText: 'Kode undangan'),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _busy ? null : _join,
+                  child: const Text('Gabung keluarga'),
+                ),
               ],
             ),
-          ),
-          Text(
-            'Gabung dengan pasangan',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _token,
-            enabled: !_busy,
-            decoration: const InputDecoration(labelText: 'Kode undangan'),
-          ),
-          const SizedBox(height: 16),
-          OutlinedButton(
-            onPressed: _busy ? null : _join,
-            child: const Text('Gabung keluarga'),
-          ),
         ],
       ),
     );

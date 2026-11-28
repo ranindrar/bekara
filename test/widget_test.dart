@@ -1,5 +1,6 @@
 import 'package:bekara/app/bekara_app.dart';
 import 'package:bekara/app/bootstrap_error_app.dart';
+import 'package:bekara/app/theme.dart';
 import 'package:bekara/core/config/app_environment.dart';
 import 'package:bekara/core/database/app_database.dart';
 import 'package:bekara/core/providers/core_providers.dart';
@@ -50,7 +51,10 @@ void main() {
             const AppEnvironment(supabaseUrl: '', supabasePublishableKey: ''),
           ),
         ],
-        child: const MaterialApp(home: AuthPage()),
+        child: MaterialApp(
+          theme: buildAppTheme(paletteFor(BekaraThemeId.jingga)),
+          home: const AuthPage(),
+        ),
       ),
     );
 

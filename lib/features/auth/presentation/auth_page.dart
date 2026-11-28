@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme.dart';
+import '../../../ui/ui.dart';
 import 'auth_controller.dart';
 
 class AuthPage extends ConsumerStatefulWidget {
@@ -36,6 +38,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       );
     });
     final state = ref.watch(authControllerProvider);
+    final p = context.palette;
 
     return Scaffold(
       body: SafeArea(
@@ -49,19 +52,26 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.account_balance_wallet_outlined, size: 64),
-                    const SizedBox(height: 16),
+                    const Center(
+                      child: IconTile(
+                        Icons.account_balance_wallet_outlined,
+                        size: 72,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     Text(
                       'Bekara',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium,
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.w800, color: p.ink),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Text(
                       _register
                           ? 'Buat akun untuk mulai mencatat bersama.'
                           : 'Masuk untuk melihat keuangan pribadi dan keluarga.',
                       textAlign: TextAlign.center,
+                      style: TextStyle(color: p.muted),
                     ),
                     const SizedBox(height: 32),
                     if (_register) ...[
@@ -115,6 +125,9 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                     ),
                     const SizedBox(height: 24),
                     FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
                       onPressed: state.isLoading ? null : _submit,
                       child: state.isLoading
                           ? const SizedBox.square(

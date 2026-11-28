@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../ui/ui.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../household/domain/household_context.dart';
 import '../../household/presentation/household_gate.dart';
@@ -24,7 +26,10 @@ class BootstrapPage extends ConsumerWidget {
               householdContext == null
                   ? 'Fondasi aplikasi siap'
                   : 'Halo, ${householdContext!.displayName}',
-              style: Theme.of(context).textTheme.headlineMedium,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: context.palette.ink,
+              ),
             ),
             const SizedBox(height: 12),
             if (householdContext != null) ...[
@@ -81,60 +86,60 @@ class BootstrapPage extends ConsumerWidget {
     WidgetRef ref,
   ) async {
     final email = TextEditingController();
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Undang pasangan'),
-        content: TextField(
-          controller: email,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Email pasangan'),
+    final error = SheetError();
+    final invitation = await BekaraSheet.show<Map<String, dynamic>>(
+      context,
+      title: 'Undang pasangan',
+      subtitle: 'Pasangan bergabung dengan kode undangan.',
+      primaryLabel: 'Buat undangan',
+      onPrimary: () async {
+        try {
+          return await ref
+              .read(householdServiceProvider)
+              .createInvitation(email.text);
+        } catch (_) {
+          const message = 'Undangan gagal dibuat.';
+          if (!error.show(message) && context.mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text(message)));
+          }
+          return null;
+        }
+      },
+      builder: (_) => DisposeWith(
+        controllers: [email],
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            error.bind(context, setSheetState);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email pasangan',
+                  ),
+                ),
+                SheetErrorText(error.message),
+              ],
+            );
+          },
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Buat undangan'),
-          ),
-        ],
       ),
     );
-    if (submitted != true || !context.mounted) {
-      email.dispose();
-      return;
-    }
-    try {
-      final invitation = await ref
-          .read(householdServiceProvider)
-          .createInvitation(email.text);
-      if (!context.mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Kode undangan dibuat'),
-          content: SelectableText(
-            'Bagikan kode berikut kepada ${invitation['email']}:\n\n${invitation['token']}\n\nKode berlaku selama 7 hari.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Selesai'),
-            ),
-          ],
-        ),
-      );
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Undangan gagal dibuat.')));
-      }
-    } finally {
-      email.dispose();
-    }
+    if (invitation == null || !context.mounted) return;
+    await BekaraSheet.show<bool>(
+      context,
+      title: 'Kode undangan dibuat',
+      primaryLabel: 'Selesai',
+      onPrimary: () => true,
+      builder: (_) => SelectableText(
+        'Bagikan kode berikut kepada ${invitation['email']}:\n\n${invitation['token']}\n\nKode berlaku selama 7 hari.',
+      ),
+    );
   }
 }
 
@@ -153,14 +158,18 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     return Card(
       child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(description),
+        leading: IconTile(icon),
+        title: Text(
+          title,
+          style: TextStyle(fontWeight: FontWeight.w700, color: p.ink),
+        ),
+        subtitle: Text(description, style: TextStyle(color: p.muted)),
         trailing: Icon(
           ready ? Icons.check_circle : Icons.info_outline,
-          color: ready ? Colors.green : Colors.orange,
+          color: ready ? p.income : p.accent,
         ),
       ),
     );
