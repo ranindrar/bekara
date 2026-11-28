@@ -56,7 +56,7 @@ class _HouseholdOnboardingPageState
             options: const [
               ChoiceOption(
                 value: _Mode.create,
-                label: 'Buat household',
+                label: 'Buat rumah tangga',
                 icon: Icons.home,
               ),
               ChoiceOption(

@@ -17,6 +17,7 @@ class BekaraSheet {
     String? primaryLabel,
     FutureOr<T?> Function()? onPrimary,
     bool primaryEnabled = true,
+    String cancelLabel = 'Batal',
   }) {
     return showModalBottomSheet<T>(
       context: context,
@@ -29,6 +30,7 @@ class BekaraSheet {
         primaryLabel: primaryLabel,
         onPrimary: onPrimary,
         primaryEnabled: primaryEnabled,
+        cancelLabel: cancelLabel,
       ),
     );
   }
@@ -42,6 +44,7 @@ class _SheetBody<T> extends StatefulWidget {
     required this.primaryLabel,
     required this.onPrimary,
     required this.primaryEnabled,
+    required this.cancelLabel,
   });
 
   final String title;
@@ -50,6 +53,7 @@ class _SheetBody<T> extends StatefulWidget {
   final String? primaryLabel;
   final FutureOr<T?> Function()? onPrimary;
   final bool primaryEnabled;
+  final String cancelLabel;
 
   @override
   State<_SheetBody<T>> createState() => _SheetBodyState<T>();
@@ -119,13 +123,18 @@ class _SheetBodyState<T> extends State<_SheetBody<T>> {
               children: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: Text('Batal', style: TextStyle(color: p.muted)),
+                  child: Text(
+                    widget.cancelLabel,
+                    style: TextStyle(color: p.muted),
+                  ),
                 ),
                 if (primaryLabel != null) ...[
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
-                      onPressed: widget.primaryEnabled && !_busy ? _submit : null,
+                      onPressed: widget.primaryEnabled && !_busy
+                          ? _submit
+                          : null,
                       child: _busy
                           ? const SizedBox(
                               width: 20,

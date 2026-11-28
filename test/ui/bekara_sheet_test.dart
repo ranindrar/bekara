@@ -31,15 +31,17 @@ Widget _host(
 void main() {
   testWidgets('returns value from primary action', (t) async {
     String? result;
-    await t.pumpWidget(_host((c) async {
-      result = await BekaraSheet.show<String>(
-        c,
-        title: 'T',
-        builder: (_) => const Text('isi'),
-        primaryLabel: 'Simpan',
-        onPrimary: () => 'ok',
-      );
-    }));
+    await t.pumpWidget(
+      _host((c) async {
+        result = await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => const Text('isi'),
+          primaryLabel: 'Simpan',
+          onPrimary: () => 'ok',
+        );
+      }),
+    );
     await t.tap(find.text('Buka'));
     await t.pumpAndSettle();
     await t.tap(find.text('Simpan'));
@@ -50,15 +52,17 @@ void main() {
 
   testWidgets('cancel returns null', (t) async {
     String? result = 'x';
-    await t.pumpWidget(_host((c) async {
-      result = await BekaraSheet.show<String>(
-        c,
-        title: 'T',
-        builder: (_) => const Text('isi'),
-        primaryLabel: 'Simpan',
-        onPrimary: () => 'ok',
-      );
-    }));
+    await t.pumpWidget(
+      _host((c) async {
+        result = await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => const Text('isi'),
+          primaryLabel: 'Simpan',
+          onPrimary: () => 'ok',
+        );
+      }),
+    );
     await t.tap(find.text('Buka'));
     await t.pumpAndSettle();
     await t.tap(find.text('Batal'));
@@ -68,15 +72,17 @@ void main() {
   });
 
   testWidgets('onPrimary returning null keeps sheet open', (t) async {
-    await t.pumpWidget(_host((c) async {
-      await BekaraSheet.show<String>(
-        c,
-        title: 'T',
-        builder: (_) => const Text('isi'),
-        primaryLabel: 'Simpan',
-        onPrimary: () => null,
-      );
-    }));
+    await t.pumpWidget(
+      _host((c) async {
+        await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => const Text('isi'),
+          primaryLabel: 'Simpan',
+          onPrimary: () => null,
+        );
+      }),
+    );
     await t.tap(find.text('Buka'));
     await t.pumpAndSettle();
     await t.tap(find.text('Simpan'));
@@ -84,13 +90,14 @@ void main() {
     expect(find.text('isi'), findsOneWidget);
   });
 
-  testWidgets('BekaraSheet keeps primary button visible with keyboard',
-      (t) async {
+  testWidgets('BekaraSheet keeps primary button visible with keyboard', (
+    t,
+  ) async {
     t.view.physicalSize = const Size(720, 1280);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
-    await t.pumpWidget(_host(
-      (c) async {
+    await t.pumpWidget(
+      _host((c) async {
         await BekaraSheet.show<String>(
           c,
           title: 'T',
@@ -102,9 +109,8 @@ void main() {
           primaryLabel: 'Simpan',
           onPrimary: () => 'ok',
         );
-      },
-      insets: const EdgeInsets.only(bottom: 300),
-    ));
+      }, insets: const EdgeInsets.only(bottom: 300)),
+    );
     await t.tap(find.text('Buka'));
     await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const ValueKey('f7')));
@@ -120,18 +126,20 @@ void main() {
   testWidgets('slow onPrimary is invoked once on double tap', (t) async {
     final completer = Completer<String?>();
     var calls = 0;
-    await t.pumpWidget(_host((c) async {
-      await BekaraSheet.show<String>(
-        c,
-        title: 'T',
-        builder: (_) => const Text('isi'),
-        primaryLabel: 'Simpan',
-        onPrimary: () {
-          calls++;
-          return completer.future;
-        },
-      );
-    }));
+    await t.pumpWidget(
+      _host((c) async {
+        await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => const Text('isi'),
+          primaryLabel: 'Simpan',
+          onPrimary: () {
+            calls++;
+            return completer.future;
+          },
+        );
+      }),
+    );
     await t.tap(find.text('Buka'));
     await t.pumpAndSettle();
     await t.tap(find.text('Simpan'));
@@ -144,25 +152,30 @@ void main() {
     expect(calls, 1);
   });
 
-  testWidgets('dismissing during pending onPrimary does not pop page below',
-      (t) async {
+  testWidgets('dismissing during pending onPrimary does not pop page below', (
+    t,
+  ) async {
     final completer = Completer<String?>();
-    await t.pumpWidget(_host((c) async {
-      await Navigator.of(c).push(MaterialPageRoute<void>(
-        builder: (pc) => Scaffold(
-          body: TextButton(
-            onPressed: () => BekaraSheet.show<String>(
-              pc,
-              title: 'T',
-              builder: (_) => const Text('isi'),
-              primaryLabel: 'Simpan',
-              onPrimary: () => completer.future,
+    await t.pumpWidget(
+      _host((c) async {
+        await Navigator.of(c).push(
+          MaterialPageRoute<void>(
+            builder: (pc) => Scaffold(
+              body: TextButton(
+                onPressed: () => BekaraSheet.show<String>(
+                  pc,
+                  title: 'T',
+                  builder: (_) => const Text('isi'),
+                  primaryLabel: 'Simpan',
+                  onPrimary: () => completer.future,
+                ),
+                child: const Text('Halaman 2'),
+              ),
             ),
-            child: const Text('Halaman 2'),
           ),
-        ),
-      ));
-    }));
+        );
+      }),
+    );
     await t.tap(find.text('Buka'));
     await t.pumpAndSettle();
     await t.tap(find.text('Halaman 2'));
@@ -177,17 +190,20 @@ void main() {
     expect(find.text('Halaman 2'), findsOneWidget);
   });
 
-  testWidgets('onPrimary throwing keeps sheet open and re-enables button',
-      (t) async {
-    await t.pumpWidget(_host((c) async {
-      await BekaraSheet.show<String>(
-        c,
-        title: 'T',
-        builder: (_) => const Text('isi'),
-        primaryLabel: 'Simpan',
-        onPrimary: () async => throw StateError('gagal'),
-      );
-    }));
+  testWidgets('onPrimary throwing keeps sheet open and re-enables button', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      _host((c) async {
+        await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => const Text('isi'),
+          primaryLabel: 'Simpan',
+          onPrimary: () async => throw StateError('gagal'),
+        );
+      }),
+    );
     await t.tap(find.text('Buka'));
     await t.pumpAndSettle();
     await t.tap(find.text('Simpan'));
@@ -198,5 +214,26 @@ void main() {
       t.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNotNull,
     );
+  });
+
+  testWidgets('custom cancelLabel renders and returns null', (t) async {
+    String? result = 'x';
+    await t.pumpWidget(
+      _host((c) async {
+        result = await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => const Text('isi'),
+          cancelLabel: 'Tutup',
+        );
+      }),
+    );
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    expect(find.text('Batal'), findsNothing);
+    await t.tap(find.text('Tutup'));
+    await t.pumpAndSettle();
+    expect(result, isNull);
+    expect(find.text('isi'), findsNothing);
   });
 }

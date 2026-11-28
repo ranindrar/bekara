@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/features/cash_flow/data/cash_flow_service.dart';
 import 'package:bekara/features/cash_flow/presentation/cash_flow_page.dart';
@@ -14,6 +16,28 @@ ThemeData _theme() => buildAppTheme(paletteFor(BekaraThemeId.jingga));
 class _FakeCashFlow implements CashFlowService {
   Map<String, Object?>? obligation;
   Object? obligationError;
+  Completer<void>? confirmGate;
+  int confirmCalls = 0;
+  int resolveCalls = 0;
+
+  @override
+  Future<void> confirmObligation({
+    required String occurrenceId,
+    required String actualAmount,
+    required DateTime transactionDate,
+  }) async {
+    confirmCalls++;
+    await confirmGate?.future;
+  }
+
+  @override
+  Future<void> resolveObligation({
+    required String occurrenceId,
+    required String action,
+    DateTime? rescheduledDate,
+  }) async {
+    resolveCalls++;
+  }
 
   @override
   Future<void> saveObligation({
@@ -40,7 +64,9 @@ class _FakeCashFlow implements CashFlowService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Map<String, dynamic> _data() => {
+Map<String, dynamic> _data({
+  List<Map<String, dynamic>> obligations = const [],
+}) => {
   'periods': <Map<String, dynamic>>[],
   'forecast': <String, dynamic>{
     'safeDailyLimit': '95000',
@@ -52,7 +78,7 @@ Map<String, dynamic> _data() => {
     'health': 'AMAN',
   },
   'funds': <Map<String, dynamic>>[],
-  'obligations': <Map<String, dynamic>>[],
+  'obligations': obligations,
   'wallets': <Map<String, dynamic>>[
     {'id': 'w1', 'name': 'BCA', 'availableBalance': '100000'},
   ],
@@ -64,10 +90,15 @@ Map<String, dynamic> _data() => {
   'activePersonalPeriod': null,
 };
 
-Widget _host(_FakeCashFlow fake) => ProviderScope(
+Widget _host(
+  _FakeCashFlow fake, {
+  List<Map<String, dynamic>> obligations = const [],
+}) => ProviderScope(
   overrides: [
     cashFlowServiceProvider.overrideWithValue(fake),
-    cashFlowDataProvider.overrideWith((ref) async => _data()),
+    cashFlowDataProvider.overrideWith(
+      (ref) async => _data(obligations: obligations),
+    ),
   ],
   child: MaterialApp(
     theme: _theme(),
@@ -143,6 +174,45 @@ void main() {
     expect(find.text('Nama tagihan minimal 2 karakter.'), findsOneWidget);
   });
 
+  testWidgets('occurrence secondary actions are disabled while paying', (
+    t,
+  ) async {
+    final fake = _FakeCashFlow()..confirmGate = Completer<void>();
+    await t.pumpWidget(
+      _host(
+        fake,
+        obligations: [
+          {
+            'name': 'Listrik PLN',
+            'occurrenceId': 'o1',
+            'dueDate': '2026-12-05',
+            'frequency': 'MONTHLY',
+            'status': 'PENDING',
+            'estimatedAmount': '250000',
+            'actualAmount': null,
+          },
+        ],
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Listrik PLN'));
+    await t.tap(find.text('Listrik PLN'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Sudah dibayar'));
+    await t.pump();
+    await t.tap(find.text('Lewati'), warnIfMissed: false);
+    await t.pump();
+    expect(fake.resolveCalls, 0);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    fake.confirmGate!.complete();
+    await t.pumpAndSettle();
+    expect(fake.confirmCalls, 1);
+    expect(fake.resolveCalls, 0);
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
   testWidgets('onboarding offers create or join as choice cards', (t) async {
     await t.pumpWidget(
       ProviderScope(
@@ -157,7 +227,7 @@ void main() {
     final cards = find.byWidgetPredicate(
       (w) =>
           w is ChoiceCards &&
-          w.options.any((o) => o.label == 'Buat household') &&
+          w.options.any((o) => o.label == 'Buat rumah tangga') &&
           w.options.any((o) => o.label == 'Gabung dengan kode'),
     );
     expect(cards, findsOneWidget);

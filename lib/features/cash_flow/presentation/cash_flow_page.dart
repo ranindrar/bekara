@@ -422,6 +422,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
       final restore = await BekaraSheet.show<bool>(
         context,
         title: 'Laporan setelah penutupan',
+        cancelLabel: 'Tutup',
         primaryLabel: 'Restore cache',
         onPrimary: () => true,
         builder: (_) => SelectableText(
@@ -750,6 +751,20 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
       text: item['estimatedAmount'].toString(),
     );
     final error = SheetError();
+    // Selama 'Sudah dibayar' berjalan, Lewati/Jadwal ulang dinonaktifkan agar
+    // occurrence tidak diselesaikan dua kali.
+    var paying = false;
+    BuildContext? sheetContext;
+    StateSetter? setSheet;
+    void setPaying(bool value) {
+      final ctx = sheetContext;
+      if (ctx != null && ctx.mounted) {
+        setSheet?.call(() => paying = value);
+      } else {
+        paying = value;
+      }
+    }
+
     // 'pay' diselesaikan di dalam sheet (galat inline); 'skip' dan
     // 'reschedule' menutup sheet lalu diproses seperti sebelumnya.
     final action = await BekaraSheet.show<String>(
@@ -758,15 +773,21 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
       subtitle: 'Tagihan jatuh tempo ${item['dueDate']}',
       primaryLabel: 'Sudah dibayar',
       onPrimary: () async {
-        final failure = await _attempt(
-          () => ref
-              .read(cashFlowServiceProvider)
-              .confirmObligation(
-                occurrenceId: item['occurrenceId'] as String,
-                actualAmount: FinanceValidation.normalizeAmount(amount.text),
-                transactionDate: DateTime.now(),
-              ),
-        );
+        setPaying(true);
+        final String? failure;
+        try {
+          failure = await _attempt(
+            () => ref
+                .read(cashFlowServiceProvider)
+                .confirmObligation(
+                  occurrenceId: item['occurrenceId'] as String,
+                  actualAmount: FinanceValidation.normalizeAmount(amount.text),
+                  transactionDate: DateTime.now(),
+                ),
+          );
+        } finally {
+          setPaying(false);
+        }
         if (failure == null) return 'pay';
         _sheetError(error, failure);
         return null;
@@ -776,6 +797,8 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
         child: StatefulBuilder(
           builder: (context, setSheetState) {
             error.bind(context, setSheetState);
+            sheetContext = context;
+            setSheet = setSheetState;
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -793,14 +816,18 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context, 'skip'),
+                        onPressed: paying
+                            ? null
+                            : () => Navigator.pop(context, 'skip'),
                         child: const Text('Lewati'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context, 'reschedule'),
+                        onPressed: paying
+                            ? null
+                            : () => Navigator.pop(context, 'reschedule'),
                         child: const Text('Jadwal ulang'),
                       ),
                     ),
@@ -872,6 +899,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
       await BekaraSheet.show<void>(
         context,
         title: 'Backup dan export',
+        cancelLabel: 'Tutup',
         builder: (_) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

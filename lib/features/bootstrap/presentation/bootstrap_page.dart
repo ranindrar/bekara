@@ -134,8 +134,7 @@ class BootstrapPage extends ConsumerWidget {
     await BekaraSheet.show<bool>(
       context,
       title: 'Kode undangan dibuat',
-      primaryLabel: 'Selesai',
-      onPrimary: () => true,
+      cancelLabel: 'Selesai',
       builder: (_) => SelectableText(
         'Bagikan kode berikut kepada ${invitation['email']}:\n\n${invitation['token']}\n\nKode berlaku selama 7 hari.',
       ),
