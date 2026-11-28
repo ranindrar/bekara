@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../ui/money.dart';
 
 import '../../../core/backup/backup_service.dart';
 import '../../../core/providers/core_providers.dart';
@@ -214,10 +215,10 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       ),
                       title: Text(budget['category'] as String),
                       subtitle: Text(
-                        '${_money(budget['spent'])} dari ${_money(budget['amount'])} · ${budget['status']}',
+                        '${formatRupiah(budget['spent'])} dari ${formatRupiah(budget['amount'])} · ${budget['status']}',
                       ),
                       trailing: Text(
-                        'Sisa\n${_money(budget['remaining'])}',
+                        'Sisa\n${formatRupiah(budget['remaining'])}',
                         textAlign: TextAlign.end,
                       ),
                     ),
@@ -229,7 +230,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       leading: const Icon(Icons.lock_outline),
                       title: Text(fund['label'] as String),
                       subtitle: Text(fund['wallet'] as String),
-                      trailing: Text(_money(fund['amount'])),
+                      trailing: Text(formatRupiah(fund['amount'])),
                       onLongPress: () => _releaseFund(fund),
                     ),
                   ),
@@ -251,7 +252,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                               '${item['dueDate']} · ${item['frequency']} · ${item['status']}',
                             ),
                             trailing: Text(
-                              _money(
+                              formatRupiah(
                                 item['actualAmount'] ?? item['estimatedAmount'],
                               ),
                             ),
@@ -462,7 +463,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                     (item) => DropdownMenuItem(
                       value: item['id'] as String,
                       child: Text(
-                        '${item['name']} · tersedia ${_money(item['availableBalance'])}',
+                        '${item['name']} · tersedia ${formatRupiah(item['availableBalance'])}',
                       ),
                     ),
                   )
@@ -831,15 +832,15 @@ class _ForecastCard extends StatelessWidget {
             ],
           ),
           Text(
-            _money(forecast['safeDailyLimit']),
+            formatRupiah(forecast['safeDailyLimit']),
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const Divider(),
-          Text('Saldo kas ${_money(forecast['cashBalance'])}'),
-          Text('Dana terkunci −${_money(forecast['lockedFunds'])}'),
-          Text('Kebutuhan rutin −${_money(forecast['routineNeeds'])}'),
+          Text('Saldo kas ${formatRupiah(forecast['cashBalance'])}'),
+          Text('Dana terkunci −${formatRupiah(forecast['lockedFunds'])}'),
+          Text('Kebutuhan rutin −${formatRupiah(forecast['routineNeeds'])}'),
           Text(
-            'Saldo bebas ${_money(forecast['availableCash'])} untuk ${forecast['remainingDays']} hari',
+            'Saldo bebas ${formatRupiah(forecast['availableCash'])} untuk ${forecast['remainingDays']} hari',
           ),
         ],
       ),
@@ -865,8 +866,3 @@ class _SectionTitle extends StatelessWidget {
   );
 }
 
-String _money(dynamic value) => NumberFormat.currency(
-  locale: 'id_ID',
-  symbol: 'Rp ',
-  decimalDigits: 0,
-).format(num.tryParse('$value') ?? 0);

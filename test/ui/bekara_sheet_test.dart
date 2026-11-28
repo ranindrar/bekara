@@ -1,0 +1,112 @@
+import 'package:bekara/app/theme.dart';
+import 'package:bekara/ui/ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Widget _host(
+  Future<void> Function(BuildContext) onOpen, {
+  EdgeInsets insets = EdgeInsets.zero,
+}) {
+  return MaterialApp(
+    theme: buildAppTheme(paletteFor(BekaraThemeId.jingga)),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(viewInsets: insets),
+      child: child!,
+    ),
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: Center(
+          child: TextButton(
+            onPressed: () => onOpen(context),
+            child: const Text('Buka'),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('returns value from primary action', (t) async {
+    String? result;
+    await t.pumpWidget(_host((c) async {
+      result = await BekaraSheet.show<String>(
+        c,
+        title: 'T',
+        builder: (_) => const Text('isi'),
+        primaryLabel: 'Simpan',
+        onPrimary: () => 'ok',
+      );
+    }));
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+    expect(result, 'ok');
+    expect(find.text('isi'), findsNothing);
+  });
+
+  testWidgets('cancel returns null', (t) async {
+    String? result = 'x';
+    await t.pumpWidget(_host((c) async {
+      result = await BekaraSheet.show<String>(
+        c,
+        title: 'T',
+        builder: (_) => const Text('isi'),
+        primaryLabel: 'Simpan',
+        onPrimary: () => 'ok',
+      );
+    }));
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Batal'));
+    await t.pumpAndSettle();
+    expect(result, isNull);
+    expect(find.text('isi'), findsNothing);
+  });
+
+  testWidgets('onPrimary returning null keeps sheet open', (t) async {
+    await t.pumpWidget(_host((c) async {
+      await BekaraSheet.show<String>(
+        c,
+        title: 'T',
+        builder: (_) => const Text('isi'),
+        primaryLabel: 'Simpan',
+        onPrimary: () => null,
+      );
+    }));
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+    expect(find.text('isi'), findsOneWidget);
+  });
+
+  testWidgets('BekaraSheet keeps primary button visible with keyboard',
+      (t) async {
+    t.view.physicalSize = const Size(720, 1280);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_host(
+      (c) async {
+        await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => Column(
+            children: [
+              for (var i = 0; i < 8; i++) TextField(key: ValueKey('f$i')),
+            ],
+          ),
+          primaryLabel: 'Simpan',
+          onPrimary: () => 'ok',
+        );
+      },
+      insets: const EdgeInsets.only(bottom: 300),
+    ));
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('f7')));
+    await t.pumpAndSettle();
+    expect(find.text('Simpan').hitTestable(), findsOneWidget);
+  });
+}

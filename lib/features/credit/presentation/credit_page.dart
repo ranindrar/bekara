@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../ui/money.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../../finance/data/finance_service.dart';
@@ -107,13 +108,13 @@ class _CreditPageState extends ConsumerState<CreditPage> {
               Expanded(
                 child: _MetricCard(
                   label: 'Tagihan pribadi',
-                  value: _money(forecast['personalDue']),
+                  value: formatRupiah(forecast['personalDue']),
                 ),
               ),
               Expanded(
                 child: _MetricCard(
                   label: 'Reserve household',
-                  value: _money(forecast['householdReserve']),
+                  value: formatRupiah(forecast['householdReserve']),
                 ),
               ),
             ],
@@ -134,7 +135,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                     '${notification['eventType']} · ${notification['accountName']}',
                   ),
                   subtitle: Text(
-                    '${notification['dueDate']} · ${_money(notification['outstanding'])}',
+                    '${notification['dueDate']} · ${formatRupiah(notification['outstanding'])}',
                   ),
                   onTap: () {
                     final account = accounts
@@ -221,8 +222,8 @@ class _CreditPageState extends ConsumerState<CreditPage> {
             ),
             trailing: Text('${account['status']}'),
           ),
-          Text('Terpakai ${_money(account['outstanding'])}'),
-          Text('Sisa limit ${_money(account['remainingLimit'])}'),
+          Text('Terpakai ${formatRupiah(account['outstanding'])}'),
+          Text('Sisa limit ${formatRupiah(account['remainingLimit'])}'),
           if ((num.tryParse('${account['remainingLimit']}') ?? 0) < 0)
             const Text('Limit terlampaui', style: TextStyle(color: Colors.red)),
           const SizedBox(height: 8),
@@ -698,7 +699,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                 for (final w in _wallets)
                   DropdownMenuItem(
                     value: w['id'] as String,
-                    child: Text('${w['name']} · ${_money(w['balance'])}'),
+                    child: Text('${w['name']} · ${formatRupiah(w['balance'])}'),
                   ),
               ],
               onChanged: (value) => walletId = value,
@@ -781,7 +782,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                         _detailList(
                           bills,
                           (x) => '${x['periodStart']}–${x['periodEnd']}',
-                          (x) => '${x['status']} · ${_money(x['outstanding'])}',
+                          (x) => '${x['status']} · ${formatRupiah(x['outstanding'])}',
                         ),
                         installments.isEmpty
                             ? const Center(child: Text('Belum ada data.'))
@@ -794,7 +795,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                                       '${item['description'] ?? 'Cicilan'} #${item['installmentNumber']}',
                                     ),
                                     subtitle: Text(
-                                      '${item['dueDate']} · ${_money(item['remaining'])} · ${item['scope']}',
+                                      '${item['dueDate']} · ${formatRupiah(item['remaining'])} · ${item['scope']}',
                                     ),
                                     trailing:
                                         num.tryParse('${item['remaining']}') ==
@@ -811,7 +812,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                         _detailList(
                           payments,
                           (x) => '${x['paymentDate']} · ${x['sourceWallet']}',
-                          (x) => _money(x['amount']),
+                          (x) => formatRupiah(x['amount']),
                         ),
                       ],
                     ),
@@ -1001,7 +1002,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                         subtitle: Text(
                           '${DateFormat('dd/MM/yyyy').format(row.date)} · ${row.kind}',
                         ),
-                        trailing: Text(_money(row.amount)),
+                        trailing: Text(formatRupiah(row.amount)),
                       ),
                     if (preview.rows.length > 5)
                       Padding(
@@ -1171,8 +1172,8 @@ class _InstallmentPreview extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Text(
-          'Total ${_money(total)} · $tenor cicilan · '
-          '${_money(regular)}${tenor == 1 ? '' : ', terakhir ${_money(last)}'}',
+          'Total ${formatRupiah(total)} · $tenor cicilan · '
+          '${formatRupiah(regular)}${tenor == 1 ? '' : ', terakhir ${formatRupiah(last)}'}',
         ),
       ),
     );
@@ -1184,8 +1185,3 @@ num _inputNumber(String value) {
   return num.tryParse(normalized) ?? -1;
 }
 
-String _money(dynamic value) => NumberFormat.currency(
-  locale: 'id_ID',
-  symbol: 'Rp ',
-  decimalDigits: 0,
-).format(num.tryParse('$value') ?? 0);

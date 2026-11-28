@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import '../../../ui/money.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -503,7 +504,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                             (wallet) => DropdownMenuItem(
                               value: wallet['id'] as String,
                               child: Text(
-                                '${wallet['name']} - ${_money(wallet['availableBalance'] ?? wallet['balance'])} tersedia',
+                                '${wallet['name']} - ${formatRupiah(wallet['availableBalance'] ?? wallet['balance'])} tersedia',
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -1031,11 +1032,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   }
 }
 
-String _money(dynamic value) => NumberFormat.currency(
-  locale: 'id_ID',
-  symbol: 'Rp ',
-  decimalDigits: 0,
-).format(num.tryParse('$value') ?? 0);
 
 class _DashboardTab extends StatelessWidget {
   const _DashboardTab({
@@ -1065,7 +1061,7 @@ class _DashboardTab extends StatelessWidget {
               const Text('Total saldo keluarga'),
               const SizedBox(height: 8),
               Text(
-                _money(dashboard['totalBalance']),
+                formatRupiah(dashboard['totalBalance']),
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
             ],
@@ -1077,7 +1073,7 @@ class _DashboardTab extends StatelessWidget {
           Expanded(
             child: _Metric(
               label: 'Pemasukan bulan ini',
-              value: _money(dashboard['monthlyIncome']),
+              value: formatRupiah(dashboard['monthlyIncome']),
               color: Colors.green,
             ),
           ),
@@ -1085,7 +1081,7 @@ class _DashboardTab extends StatelessWidget {
           Expanded(
             child: _Metric(
               label: 'Pengeluaran bulan ini',
-              value: _money(dashboard['monthlyExpense']),
+              value: formatRupiah(dashboard['monthlyExpense']),
               color: Colors.orange,
             ),
           ),
@@ -1159,7 +1155,7 @@ class _TransactionsTab extends StatelessWidget {
                     t['kind'] as String,
               ),
               subtitle: Text('${t['wallet_name']} • ${t['transaction_date']}'),
-              trailing: Text(_money(t['amount'])),
+              trailing: Text(formatRupiah(t['amount'])),
             );
           },
         );
@@ -1200,7 +1196,7 @@ class _WalletsTab extends StatelessWidget {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(_money(w['balance'])),
+                    Text(formatRupiah(w['balance'])),
                     if (ownPrivate)
                       IconButton(
                         tooltip: visible
@@ -1233,7 +1229,7 @@ class _ReportTab extends StatelessWidget {
             return ListTile(
               leading: CircleAvatar(child: Text('${i + 1}')),
               title: Text(r['category'] as String),
-              trailing: Text(_money(r['amount'])),
+              trailing: Text(formatRupiah(r['amount'])),
             );
           },
         );
