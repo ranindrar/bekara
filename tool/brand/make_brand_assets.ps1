@@ -10,7 +10,8 @@
     tool/brand/out/icon_foreground.png        1024, mark at 52% (adaptive fg)
     tool/brand/out/icon_monochrome.png        same alpha as fg, white
     tool/brand/out/icon_legacy.png            1024, cream bg, mark at 70%
-    android/.../drawable-*dpi/launch_logo.png 96dp splash logo
+    android/.../drawable-*dpi/launch_logo.png 96dp splash logo (pre-Android 12)
+    android/.../drawable-*dpi/splash_icon.png 240dp, mark at 52% (Android 12+)
 
   Run from the repo root:
     powershell -ExecutionPolicy Bypass -File tool/brand/make_brand_assets.ps1
@@ -157,5 +158,7 @@ Save-Png ([BrandMark]::Render($mark, 1024, 0.70, (Get-Color $Cream))) 'tool/bran
 $densities = [ordered]@{ mdpi = 96; hdpi = 144; xhdpi = 192; xxhdpi = 288; xxxhdpi = 384 }
 foreach ($d in $densities.Keys) {
   Save-Png ([BrandMark]::Render($mark, $densities[$d], 1.0, $clear)) "android/app/src/main/res/drawable-$d/launch_logo.png"
+  # Android 12+ splash icon canvas is 240dp (2.5x the 96dp launch logo).
+  Save-Png ([BrandMark]::Render($mark, [int]($densities[$d] * 2.5), 0.52, $clear)) "android/app/src/main/res/drawable-$d/splash_icon.png"
 }
 $mark.Dispose(); $white.Dispose()

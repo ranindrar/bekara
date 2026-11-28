@@ -134,4 +134,27 @@ void main() {
       expect(img.alphaAt(0, 0), 0, reason: d);
     }
   });
+
+  // Android 12+ draws the splash icon at 240dp; a dedicated bitmap keeps it
+  // sharp instead of upscaling the 108dp launcher foreground.
+  testWidgets('splash_icon is 240dp per density with the mark at 52%',
+      (t) async {
+    const sizes = {
+      'mdpi': 240,
+      'hdpi': 360,
+      'xhdpi': 480,
+      'xxhdpi': 720,
+      'xxxhdpi': 960,
+    };
+    for (final MapEntry(key: d, value: s) in sizes.entries) {
+      final img = await _load(
+        t,
+        'android/app/src/main/res/drawable-$d/splash_icon.png',
+      );
+      expect((img.w, img.h), (s, s), reason: d);
+      expect(img.alphaAt(0, 0), 0, reason: d);
+      expect(img.opaqueBboxWidth(), lessThanOrEqualTo((s * 0.53).round()),
+          reason: d);
+    }
+  });
 }

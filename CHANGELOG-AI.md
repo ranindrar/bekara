@@ -2,6 +2,15 @@
 
 Catatan ini merekam perubahan yang dikerjakan oleh Codex untuk Bekara. Rahasia seperti access token, password, dan credential lokal tidak boleh dicantumkan.
 
+## 2026-11-29
+
+### Logo dan ikon aplikasi
+
+- Menambahkan pipeline aset logo (`tool/brand/make_brand_assets.ps1`) yang mengunci warna logo ke teal `#2A9D8F` dan oranye `#E07A3F`.
+- Menambahkan widget `BekaraLogo` dan memasangnya di login, layar kunci, penutup privasi, error bootstrap, dan onboarding household.
+- Mengganti ikon launcher Android (adaptive + monokrom) dan splash (termasuk Android 12+).
+- Verifikasi: analyzer bersih, seluruh Flutter test lulus, debug APK terpasang dan dicek di emulator Pixel 9 API 35.
+
 ## 2026-08-06
 
 ### Implementasi Fase 2 — Cash Flow

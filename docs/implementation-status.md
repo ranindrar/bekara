@@ -185,3 +185,15 @@ Temuan smoke test (belum diperbaiki):
 2. **Cuplikan multitasking bisa memperlihatkan konten.** Satu kali (latar belakang pertama tepat setelah mengaktifkan kunci, dari halaman Keamanan) cuplikan Recents menampilkan halaman, bukan penutup. Tiga percobaan lain dari Beranda tertutup. Kemungkinan race antara frame penutup dan snapshot Android.
 3. **Ketersediaan kunci hanya dicek saat bootstrap.** Setelah PIN layar kunci dipasang saat aplikasi terbuka, menu Keamanan tetap menampilkan "Atur kunci layar HP terlebih dahulu" sampai aplikasi di-restart.
 4. **Data akun sebelumnya terlihat setelah ganti akun (sudah ada sebelum branch ini).** Keluar dari suami lalu masuk sebagai istri: Beranda masih menampilkan data suami, termasuk dompet tersembunyinya, sampai di-refresh, dan sapaan tetap "Halo, suami!" sampai cold start. `householdContextProvider` dan `financeDataProvider` tidak di-invalidate saat logout/login.
+
+## Logo & ikon aplikasi — 29 November 2026
+
+Branch `feat/brand-logo` (dari `feat/warm-theme`): logo rumah + "B" + keluarga (teal `#2A9D8F`, oranye `#E07A3F`) menggantikan ikon bawaan Flutter dan ikon dompet generik. Tema dan palet tidak berubah. Spec: `docs/superpowers/specs/2026-11-29-brand-logo-design.md`.
+
+| Item | Status | Catatan |
+|---|---|---|
+| Pipeline aset logo | DONE CODE | `tool/brand/make_brand_assets.ps1` (PowerShell + WIC, tanpa Python) dari `tool/brand/source/bekara_logo_source.webp`; warna dikunci, test `test/brand/brand_assets_test.dart` |
+| `BekaraLogo` di aplikasi | DONE CODE | Login, layar kunci, penutup privasi, error bootstrap, header onboarding household |
+| Ikon launcher Android | DONE CODE | Adaptive (latar `#FFF8EF`) + monokrom (themed icon) via `flutter_launcher_icons` |
+| Splash Android | DONE CODE | Latar `#FFF8EF` / gelap `#1B1A1F` + logo; Android 12+ memakai `splash_icon` 240dp |
+| Smoke emulator (Pixel 9, API 35) | PASS dengan catatan | Ikon di home utuh (tidak terpotong masker bulat), splash tajam, layar kunci dan penutup privasi berlogo. Catatan: Pixel Launcher menampilkan cincin peach di sekeliling ikon walau aset/APK benar (adaptive XML terpasang) — perlu dicek di HP fisik. Themed icon belum dicek (perlu mengaktifkan "Ikon bertema" di pengaturan wallpaper) |
