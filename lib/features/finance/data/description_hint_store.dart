@@ -1,7 +1,9 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/theme_preferences.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/logging/app_logger.dart';
 import '../../../core/providers/core_providers.dart';
 import '../domain/description_hints.dart';
 
@@ -207,3 +209,43 @@ class _SeedHint {
 final descriptionHintStoreProvider = Provider<DescriptionHintStore>(
   (ref) => DescriptionHintStore(ref.watch(appDatabaseProvider)),
 );
+
+/// Pulls the user's own history from the server at most once a day per
+/// user. A failed fetch (offline) leaves the seed due for the next attempt.
+class DescriptionHintSeeder {
+  DescriptionHintSeeder({
+    required this.store,
+    required this.preferences,
+    required this.fetch,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  static const interval = Duration(hours: 24);
+  static String keyFor(String ownerId) => 'hints.lastSeedAt.$ownerId';
+
+  final DescriptionHintStore store;
+  final ThemePreferences preferences;
+  final Future<List<Map<String, dynamic>>> Function() fetch;
+  final DateTime Function() _clock;
+
+  Future<bool> seedIfDue(String ownerId) async {
+    final now = _clock();
+    final last = DateTime.tryParse(
+      await preferences.read(keyFor(ownerId)) ?? '',
+    );
+    if (last != null && now.difference(last) < interval) return false;
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = await fetch();
+    } catch (_) {
+      AppLogger.info(
+        'Description hint seed skipped; will retry',
+        name: 'bekara.hints',
+      );
+      return false;
+    }
+    await store.mergeSeed(ownerId, rows);
+    await preferences.write(keyFor(ownerId), now.toIso8601String());
+    return true;
+  }
+}

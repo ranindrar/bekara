@@ -17,6 +17,10 @@ import '../../settings/presentation/theme_settings_page.dart';
 import '../../attachments/data/attachment_service.dart';
 import '../../credit/presentation/credit_page.dart';
 import '../../household/domain/household_context.dart';
+import '../../../app/theme/theme_preferences.dart';
+import '../../../core/database/local_data_owner.dart';
+import '../../../core/logging/app_logger.dart';
+import '../data/description_hint_store.dart';
 import '../data/finance_service.dart';
 import '../domain/finance_validation.dart';
 import '../domain/transaction_grouping.dart';
@@ -29,6 +33,25 @@ final financeServiceProvider = Provider<FinanceService>(
   ),
 );
 final financeRefreshProvider = StateProvider<int>((ref) => 0);
+
+/// Seeds description hints from the server for the signed-in user, at most
+/// once a day. Never throws: suggestions are optional.
+final descriptionHintSeedProvider = FutureProvider<void>((ref) async {
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return;
+  try {
+    await ref.watch(localDataOwnerProvider.future);
+    final finance = ref.read(financeServiceProvider);
+    await DescriptionHintSeeder(
+      store: ref.read(descriptionHintStoreProvider),
+      preferences: ref.read(themePreferencesProvider),
+      fetch: finance.descriptionHints,
+    ).seedIfDue(userId);
+  } catch (_) {
+    AppLogger.info('Description hint seed failed', name: 'bekara.hints');
+  }
+});
+
 final financeDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   ref.watch(financeRefreshProvider);
   ref.watch(currentUserIdProvider);
