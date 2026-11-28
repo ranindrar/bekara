@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../ui/money.dart';
+import 'dashboard_tab.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -110,10 +111,21 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 child: IndexedStack(
                   index: _index,
                   children: [
-                    _DashboardTab(
-                      contextData: widget.contextData,
+                    DashboardTab(
+                      displayName: _displayName(),
+                      householdName: widget.contextData.householdName ?? '',
+                      currentUserId: ref
+                          .read(supabaseClientProvider)
+                          ?.auth
+                          .currentUser
+                          ?.id,
                       dashboard: dashboard,
                       wallets: wallets,
+                      onRecord: () => _showTransactionDialog(wallets),
+                      onTransfer: () =>
+                          _showTransactionDialog(wallets, transfer: true),
+                      onBills: () =>
+                          openCashFlow(section: CashFlowSection.recurring),
                     ),
                     _TransactionsTab(
                       transactions: transactions,
@@ -190,6 +202,14 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         ],
       ),
     );
+  }
+
+  String _displayName() {
+    final name = widget.contextData.displayName.trim();
+    if (name.isNotEmpty) return name;
+    final email =
+        ref.read(supabaseClientProvider)?.auth.currentUser?.email ?? '';
+    return email.split('@').first;
   }
 
   void _refresh() => ref.read(financeRefreshProvider.notifier).state++;
@@ -397,8 +417,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   }
 
   Future<void> _showTransactionDialog(
-    List<Map<String, dynamic>> wallets,
-  ) async {
+    List<Map<String, dynamic>> wallets, {
+    bool transfer = false,
+  }) async {
     final userId = ref.read(supabaseClientProvider)?.auth.currentUser?.id;
     if (userId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -442,8 +463,11 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     var kind = 'EXPENSE';
     var scope = 'HOUSEHOLD';
     var privacyMode = 'PRIVATE_FULL';
-    String? walletId = TransactionSelection.firstId(transactionWallets);
-    var transfer = false;
+    String? walletId = TransactionSelection.firstId(
+      transfer
+          ? TransactionSelection.transferSources(wallets, userId)
+          : transactionWallets,
+    );
     String? destinationId;
     String? validationMessage;
     String? categoryId = TransactionSelection.firstId(
@@ -1058,97 +1082,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       ),
     );
   }
-}
-
-
-class _DashboardTab extends StatelessWidget {
-  const _DashboardTab({
-    required this.contextData,
-    required this.dashboard,
-    required this.wallets,
-  });
-  final HouseholdContext contextData;
-  final Map<String, dynamic> dashboard;
-  final List<Map<String, dynamic>> wallets;
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(20),
-    children: [
-      Text(
-        'Halo, ${contextData.displayName}',
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-      Text(contextData.householdName ?? ''),
-      const SizedBox(height: 20),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Total saldo keluarga'),
-              const SizedBox(height: 8),
-              Text(
-                formatRupiah(dashboard['totalBalance']),
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-            ],
-          ),
-        ),
-      ),
-      Row(
-        children: [
-          Expanded(
-            child: _Metric(
-              label: 'Pemasukan bulan ini',
-              value: formatRupiah(dashboard['monthlyIncome']),
-              color: Colors.green,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _Metric(
-              label: 'Pengeluaran bulan ini',
-              value: formatRupiah(dashboard['monthlyExpense']),
-              color: Colors.orange,
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 20),
-      Text(
-        'Dompet aktif (${wallets.length})',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-    ],
-  );
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-  final String label, value;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(fontWeight: FontWeight.bold, color: color),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _TransactionsTab extends StatelessWidget {
