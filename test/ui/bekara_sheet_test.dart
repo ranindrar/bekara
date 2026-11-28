@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/ui/ui.dart';
 import 'package:flutter/material.dart';
@@ -108,5 +110,93 @@ void main() {
     await t.ensureVisible(find.byKey(const ValueKey('f7')));
     await t.pumpAndSettle();
     expect(find.text('Simpan').hitTestable(), findsOneWidget);
+    // Tombol harus berada di atas keyboard simulasi (tinggi layar 640 dp).
+    expect(
+      t.getBottomLeft(find.text('Simpan')).dy,
+      lessThanOrEqualTo(640 - 300),
+    );
+  });
+
+  testWidgets('slow onPrimary is invoked once on double tap', (t) async {
+    final completer = Completer<String?>();
+    var calls = 0;
+    await t.pumpWidget(_host((c) async {
+      await BekaraSheet.show<String>(
+        c,
+        title: 'T',
+        builder: (_) => const Text('isi'),
+        primaryLabel: 'Simpan',
+        onPrimary: () {
+          calls++;
+          return completer.future;
+        },
+      );
+    }));
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pump();
+    await t.tap(find.byType(FilledButton), warnIfMissed: false);
+    await t.pump();
+    expect(calls, 1);
+    completer.complete('ok');
+    await t.pumpAndSettle();
+    expect(calls, 1);
+  });
+
+  testWidgets('dismissing during pending onPrimary does not pop page below',
+      (t) async {
+    final completer = Completer<String?>();
+    await t.pumpWidget(_host((c) async {
+      await Navigator.of(c).push(MaterialPageRoute<void>(
+        builder: (pc) => Scaffold(
+          body: TextButton(
+            onPressed: () => BekaraSheet.show<String>(
+              pc,
+              title: 'T',
+              builder: (_) => const Text('isi'),
+              primaryLabel: 'Simpan',
+              onPrimary: () => completer.future,
+            ),
+            child: const Text('Halaman 2'),
+          ),
+        ),
+      ));
+    }));
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Halaman 2'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pump();
+    await t.tapAt(const Offset(10, 10)); // barrier
+    await t.pumpAndSettle();
+    expect(find.text('isi'), findsNothing);
+    completer.complete('ok');
+    await t.pumpAndSettle();
+    expect(find.text('Halaman 2'), findsOneWidget);
+  });
+
+  testWidgets('onPrimary throwing keeps sheet open and re-enables button',
+      (t) async {
+    await t.pumpWidget(_host((c) async {
+      await BekaraSheet.show<String>(
+        c,
+        title: 'T',
+        builder: (_) => const Text('isi'),
+        primaryLabel: 'Simpan',
+        onPrimary: () async => throw StateError('gagal'),
+      );
+    }));
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isA<StateError>());
+    expect(find.text('isi'), findsOneWidget);
+    expect(
+      t.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNotNull,
+    );
   });
 }

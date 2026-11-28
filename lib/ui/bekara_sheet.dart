@@ -34,7 +34,7 @@ class BekaraSheet {
   }
 }
 
-class _SheetBody<T> extends StatelessWidget {
+class _SheetBody<T> extends StatefulWidget {
   const _SheetBody({
     required this.title,
     required this.subtitle,
@@ -52,7 +52,41 @@ class _SheetBody<T> extends StatelessWidget {
   final bool primaryEnabled;
 
   @override
+  State<_SheetBody<T>> createState() => _SheetBodyState<T>();
+}
+
+class _SheetBodyState<T> extends State<_SheetBody<T>> {
+  bool _busy = false;
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _busy = true);
+    try {
+      final result = await widget.onPrimary?.call();
+      // Hanya tutup jika sheet ini masih rute teratas (belum di-dismiss).
+      if (result != null && mounted && route != null && route.isCurrent) {
+        navigator.pop(result);
+      }
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'bekara_sheet',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final title = widget.title;
+    final subtitle = widget.subtitle;
+    final primaryLabel = widget.primaryLabel;
     final p = context.palette;
     final theme = Theme.of(context);
     return Padding(
@@ -74,12 +108,12 @@ class _SheetBody<T> extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  subtitle!,
+                  subtitle,
                   style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
                 ),
               ),
             const SizedBox(height: 8),
-            builder(context),
+            widget.builder(context),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -91,14 +125,14 @@ class _SheetBody<T> extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
-                      onPressed: primaryEnabled
-                          ? () async {
-                              final navigator = Navigator.of(context);
-                              final result = await onPrimary?.call();
-                              if (result != null) navigator.pop(result);
-                            }
-                          : null,
-                      child: Text(primaryLabel!),
+                      onPressed: widget.primaryEnabled && !_busy ? _submit : null,
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(primaryLabel),
                     ),
                   ),
                 ],
