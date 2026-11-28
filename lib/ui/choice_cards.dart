@@ -71,9 +71,13 @@ class ChoiceCards<T> extends StatelessWidget {
         ),
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+    // IntrinsicHeight: kartu sama tinggi tanpa memaksa tinggi tak hingga
+    // saat berada di dalam scroll view (mis. BekaraSheet).
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     );
   }
 }

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import '../../../ui/money.dart';
+import '../../../ui/ui.dart';
 import 'dashboard_tab.dart';
 
 import '../../../core/providers/core_providers.dart';
@@ -249,9 +249,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   }
 
   void _openTheme() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ThemeSettingsPage()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ThemeSettingsPage()));
   }
 
   Future<void> _toggleWalletVisibility(Map<String, dynamic> wallet) async {
@@ -267,153 +267,225 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     );
   }
 
+  /// Galat dari sheet: tampil di dalam sheet bila masih terbuka; bila sheet
+  /// sudah ditutup, jatuh ke SnackBar seperti sebelumnya.
+  void _sheetError(_SheetError error, String message) {
+    if (error.show(message) || !mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _showWalletDialog() async {
     final name = TextEditingController();
     final balance = TextEditingController(text: '0');
     var type = 'BANK_ACCOUNT';
     var shared = false;
     var partnerVisible = true;
-    final submit = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Tambah dompet'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: name,
-                decoration: const InputDecoration(labelText: 'Nama'),
+    final error = _SheetError();
+    await BekaraSheet.show<bool>(
+      context,
+      title: 'Tambah dompet',
+      subtitle: 'Rekening, tunai, e-wallet, atau tabungan.',
+      primaryLabel: 'Simpan',
+      onPrimary: () async {
+        // Sama seperti dialog lama: nama kosong menutup tanpa menyimpan.
+        if (name.text.trim().isEmpty) return true;
+        final failure = await _attempt(
+          () => ref
+              .read(financeServiceProvider)
+              .createWallet(
+                name: name.text,
+                type: type,
+                openingBalance: balance.text,
+                shared: shared,
+                partnerVisible: partnerVisible,
               ),
-              TextField(
-                controller: balance,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Saldo awal'),
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: type,
-                items: const [
-                  DropdownMenuItem(
-                    value: 'BANK_ACCOUNT',
-                    child: Text('Rekening bank'),
-                  ),
-                  DropdownMenuItem(value: 'CASH', child: Text('Tunai')),
-                  DropdownMenuItem(value: 'E_WALLET', child: Text('E-Wallet')),
-                  DropdownMenuItem(value: 'SAVING', child: Text('Tabungan')),
-                ],
-                onChanged: (value) => type = value!,
-              ),
-              SwitchListTile(
-                value: shared,
-                title: const Text('Dompet bersama'),
-                onChanged: (value) => setDialogState(() => shared = value),
-              ),
-              if (!shared)
-                SwitchListTile(
-                  value: partnerVisible,
-                  title: const Text('Terlihat oleh pasangan'),
-                  subtitle: Text(
-                    partnerVisible
-                        ? 'Pasangan melihat nama dan saldo dompet ini'
-                        : 'Dompet dan saldonya disembunyikan dari pasangan',
-                  ),
-                  onChanged: (value) =>
-                      setDialogState(() => partnerVisible = value),
+        );
+        if (failure == null) return true;
+        _sheetError(error, failure);
+        return null;
+      },
+      builder: (_) => _DisposeWith(
+        controllers: [name, balance],
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            error.bind(context, setSheetState);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Nama'),
                 ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Simpan'),
-            ),
-          ],
+                TextField(
+                  controller: balance,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Saldo awal'),
+                ),
+                FormSection(
+                  'Jenis',
+                  children: [
+                    ChoiceCards<String>(
+                      options: const [
+                        ChoiceOption(
+                          value: 'BANK_ACCOUNT',
+                          label: 'Bank',
+                          icon: Icons.account_balance_outlined,
+                        ),
+                        ChoiceOption(
+                          value: 'CASH',
+                          label: 'Tunai',
+                          icon: Icons.payments_outlined,
+                        ),
+                        ChoiceOption(
+                          value: 'E_WALLET',
+                          label: 'E-wallet',
+                          icon: Icons.phone_iphone,
+                        ),
+                        ChoiceOption(
+                          value: 'SAVING',
+                          label: 'Tabungan',
+                          icon: Icons.savings_outlined,
+                        ),
+                      ],
+                      value: type,
+                      onChanged: (value) => setSheetState(() => type = value),
+                    ),
+                  ],
+                ),
+                FormSection(
+                  'Kepemilikan',
+                  children: [
+                    ChoiceCards<bool>(
+                      options: const [
+                        ChoiceOption(
+                          value: false,
+                          label: 'Dompet pribadi',
+                          icon: Icons.person_outline,
+                        ),
+                        ChoiceOption(
+                          value: true,
+                          label: 'Dompet bersama',
+                          icon: Icons.family_restroom,
+                        ),
+                      ],
+                      value: shared,
+                      onChanged: (value) => setSheetState(() => shared = value),
+                    ),
+                  ],
+                ),
+                if (!shared)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: partnerVisible,
+                    title: const Text('Terlihat oleh pasangan'),
+                    subtitle: Text(
+                      partnerVisible
+                          ? 'Pasangan melihat nama dan saldo dompet ini'
+                          : 'Dompet dan saldonya disembunyikan dari pasangan',
+                    ),
+                    onChanged: (value) =>
+                        setSheetState(() => partnerVisible = value),
+                  ),
+                _SheetErrorText(error.message),
+              ],
+            );
+          },
         ),
       ),
     );
-    if (submit == true && name.text.trim().isNotEmpty) {
-      await _execute(
-        () => ref
-            .read(financeServiceProvider)
-            .createWallet(
-              name: name.text,
-              type: type,
-              openingBalance: balance.text,
-              shared: shared,
-              partnerVisible: partnerVisible,
-            ),
-      );
-    }
-    name.dispose();
-    balance.dispose();
   }
 
   Future<void> _showCategoryDialog() async {
     final name = TextEditingController();
     var direction = 'EXPENSE';
     var scope = 'HOUSEHOLD';
-    final submit = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Tambah kategori'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: name,
-                decoration: const InputDecoration(labelText: 'Nama'),
+    final error = _SheetError();
+    await BekaraSheet.show<bool>(
+      context,
+      title: 'Tambah kategori',
+      primaryLabel: 'Simpan',
+      onPrimary: () async {
+        // Sama seperti dialog lama: nama kosong menutup tanpa menyimpan.
+        if (name.text.trim().isEmpty) return true;
+        final failure = await _attempt(
+          () => ref
+              .read(financeServiceProvider)
+              .createCategory(
+                name: name.text,
+                direction: direction,
+                scope: scope,
               ),
-              DropdownButtonFormField(
-                initialValue: direction,
-                items: const [
-                  DropdownMenuItem(
-                    value: 'EXPENSE',
-                    child: Text('Pengeluaran'),
-                  ),
-                  DropdownMenuItem(value: 'INCOME', child: Text('Pemasukan')),
-                ],
-                onChanged: (value) => direction = value!,
-              ),
-              DropdownButtonFormField(
-                initialValue: scope,
-                items: const [
-                  DropdownMenuItem(value: 'HOUSEHOLD', child: Text('Keluarga')),
-                  DropdownMenuItem(value: 'PRIVATE', child: Text('Pribadi')),
-                ],
-                onChanged: (value) => scope = value!,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Simpan'),
-            ),
-          ],
+        );
+        if (failure == null) return true;
+        _sheetError(error, failure);
+        return null;
+      },
+      builder: (_) => _DisposeWith(
+        controllers: [name],
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            error.bind(context, setSheetState);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Nama'),
+                ),
+                FormSection(
+                  'Jenis',
+                  children: [
+                    ChoiceCards<String>(
+                      options: const [
+                        ChoiceOption(
+                          value: 'EXPENSE',
+                          label: 'Pengeluaran',
+                          icon: Icons.north_east,
+                        ),
+                        ChoiceOption(
+                          value: 'INCOME',
+                          label: 'Pemasukan',
+                          icon: Icons.south_west,
+                        ),
+                      ],
+                      value: direction,
+                      onChanged: (value) =>
+                          setSheetState(() => direction = value),
+                    ),
+                  ],
+                ),
+                FormSection(
+                  'Cakupan',
+                  children: [
+                    ChoiceCards<String>(
+                      options: const [
+                        ChoiceOption(
+                          value: 'HOUSEHOLD',
+                          label: 'Keluarga',
+                          icon: Icons.family_restroom,
+                        ),
+                        ChoiceOption(
+                          value: 'PRIVATE',
+                          label: 'Pribadi',
+                          icon: Icons.visibility_off_outlined,
+                        ),
+                      ],
+                      value: scope,
+                      onChanged: (value) => setSheetState(() => scope = value),
+                    ),
+                  ],
+                ),
+                _SheetErrorText(error.message),
+              ],
+            );
+          },
         ),
       ),
     );
-    if (submit == true && name.text.trim().isNotEmpty) {
-      await _execute(
-        () => ref
-            .read(financeServiceProvider)
-            .createCategory(
-              name: name.text,
-              direction: direction,
-              scope: scope,
-            ),
-      );
-    }
-    name.dispose();
   }
 
   Future<void> _showTransactionDialog(
@@ -469,366 +541,397 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
           : transactionWallets,
     );
     String? destinationId;
-    String? validationMessage;
+    // Pesan validasi inline; juga dipakai untuk galat service.
+    final validation = _SheetError();
     String? categoryId = TransactionSelection.firstId(
       TransactionSelection.categories(allCategories, kind, scope),
     );
-    final submit = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final selectableWallets = transfer
-              ? TransactionSelection.transferSources(wallets, userId)
-              : transactionWallets;
-          final destinations = TransactionSelection.transferDestinations(
-            wallets,
-            userId,
-            walletId,
+
+    // Logika yang dulu ada di switch "Transfer internal".
+    void setTransfer(bool value) {
+      transfer = value;
+      final nextWallets = transfer
+          ? TransactionSelection.transferSources(wallets, userId)
+          : transactionWallets;
+      if (!nextWallets.any((wallet) => wallet['id'] == walletId)) {
+        walletId = TransactionSelection.firstId(nextWallets);
+      }
+      destinationId = null;
+      validation.message = null;
+    }
+
+    await BekaraSheet.show<bool>(
+      context,
+      title: 'Catat transaksi',
+      primaryLabel: 'Simpan',
+      onPrimary: () async {
+        final destinations = TransactionSelection.transferDestinations(
+          wallets,
+          userId,
+          walletId,
+        );
+        final categories = TransactionSelection.categories(
+          allCategories,
+          kind,
+          scope,
+        );
+        String? error;
+        try {
+          FinanceValidation.normalizeAmount(amount.text);
+        } on FormatException catch (exception) {
+          error = exception.message.toString();
+        }
+        if (error == null && walletId == null) {
+          error = 'Pilih dompet yang dapat digunakan.';
+        } else if (error == null && transfer) {
+          if (destinationId == null) {
+            error = 'Pilih dompet tujuan.';
+          } else if (!destinations.any(
+            (wallet) => wallet['id'] == destinationId,
+          )) {
+            error = 'Dompet tujuan sudah tidak tersedia.';
+          }
+        } else if (error == null && !transfer) {
+          if (categoryId == null) {
+            error = 'Pilih atau tambahkan kategori terlebih dahulu.';
+          } else if (!categories.any(
+            (category) => category['id'] == categoryId,
+          )) {
+            error = 'Kategori tidak sesuai dengan transaksi.';
+          }
+        }
+        if (error != null) {
+          _sheetError(validation, error);
+          return null;
+        }
+        final String? failure;
+        if (transfer) {
+          failure = await _attemptFinancial(
+            () => ref
+                .read(financeServiceProvider)
+                .postTransfer(
+                  sourceWalletId: walletId!,
+                  destinationWalletId: destinationId!,
+                  amount: amount.text,
+                  description: description.text,
+                  transactionDate: transactionDate,
+                ),
           );
-          final categories = TransactionSelection.categories(
-            allCategories,
-            kind,
-            scope,
+        } else {
+          failure = await _attemptFinancial(
+            () => ref
+                .read(financeServiceProvider)
+                .postTransaction(
+                  walletId: walletId!,
+                  categoryId: categoryId!,
+                  kind: kind,
+                  amount: amount.text,
+                  description: description.text,
+                  scope: scope,
+                  privacyMode: privacyMode,
+                  transactionDate: transactionDate,
+                ),
           );
-          return AlertDialog(
-            title: const Text('Catat transaksi'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SwitchListTile(
-                    value: transfer,
-                    title: const Text('Transfer internal'),
-                    onChanged: (value) => setDialogState(() {
-                      transfer = value;
-                      final nextWallets = transfer
-                          ? TransactionSelection.transferSources(
-                              wallets,
-                              userId,
-                            )
-                          : transactionWallets;
-                      if (!nextWallets.any(
-                        (wallet) => wallet['id'] == walletId,
-                      )) {
-                        walletId = TransactionSelection.firstId(nextWallets);
-                      }
-                      destinationId = null;
-                      validationMessage = null;
-                    }),
-                  ),
-                  if (!transfer)
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('kind-$kind'),
-                      initialValue: kind,
-                      decoration: const InputDecoration(
-                        labelText: 'Jenis transaksi',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'EXPENSE',
-                          child: Text('Pengeluaran'),
-                        ),
-                        DropdownMenuItem(
+        }
+        if (failure == null) return true;
+        _sheetError(validation, failure);
+        return null;
+      },
+      builder: (_) => _DisposeWith(
+        controllers: [amount, description],
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            validation.bind(context, setSheetState);
+            final selectableWallets = transfer
+                ? TransactionSelection.transferSources(wallets, userId)
+                : transactionWallets;
+            final destinations = TransactionSelection.transferDestinations(
+              wallets,
+              userId,
+              walletId,
+            );
+            final categories = TransactionSelection.categories(
+              allCategories,
+              kind,
+              scope,
+            );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FormSection(
+                  'Jenis',
+                  children: [
+                    ChoiceCards<String>(
+                      options: const [
+                        ChoiceOption(
                           value: 'INCOME',
-                          child: Text('Pemasukan'),
+                          label: 'Pemasukan',
+                          icon: Icons.south_west,
+                        ),
+                        ChoiceOption(
+                          value: 'EXPENSE',
+                          label: 'Pengeluaran',
+                          icon: Icons.north_east,
+                        ),
+                        ChoiceOption(
+                          value: 'TRANSFER',
+                          label: 'Transfer',
+                          icon: Icons.swap_horiz,
                         ),
                       ],
-                      onChanged: (value) => setDialogState(() {
-                        kind = value!;
-                        categoryId = TransactionSelection.firstId(
-                          TransactionSelection.categories(
-                            allCategories,
-                            kind,
-                            scope,
-                          ),
-                        );
-                        validationMessage = null;
-                      }),
-                    ),
-                  if (selectableWallets.isNotEmpty)
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('wallet-$transfer-$walletId'),
-                      initialValue: walletId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Dompet'),
-                      items: selectableWallets
-                          .map(
-                            (wallet) => DropdownMenuItem(
-                              value: wallet['id'] as String,
-                              child: Text(
-                                '${wallet['name']} - ${formatRupiah(wallet['availableBalance'] ?? wallet['balance'])} tersedia',
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                      value: transfer ? 'TRANSFER' : kind,
+                      onChanged: (value) => setSheetState(() {
+                        if (value == 'TRANSFER') {
+                          if (!transfer) setTransfer(true);
+                          return;
+                        }
+                        if (transfer) setTransfer(false);
+                        if (value != kind) {
+                          kind = value;
+                          categoryId = TransactionSelection.firstId(
+                            TransactionSelection.categories(
+                              allCategories,
+                              kind,
+                              scope,
                             ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setDialogState(() {
-                        walletId = value;
-                        destinationId = null;
-                        validationMessage = null;
+                          );
+                        }
+                        validation.message = null;
                       }),
-                    )
-                  else
-                    const ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.warning_amber),
-                      title: Text('Tidak ada dompet yang dapat digunakan.'),
                     ),
-                  if (transfer && destinations.isNotEmpty)
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('destination-$walletId-$destinationId'),
-                      initialValue: destinationId,
-                      isExpanded: true,
+                  ],
+                ),
+                FormSection(
+                  'Rincian',
+                  children: [
+                    if (selectableWallets.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('wallet-$transfer-$walletId'),
+                        initialValue: walletId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Dompet'),
+                        items: selectableWallets
+                            .map(
+                              (wallet) => DropdownMenuItem(
+                                value: wallet['id'] as String,
+                                child: Text(
+                                  '${wallet['name']} - ${formatRupiah(wallet['availableBalance'] ?? wallet['balance'])} tersedia',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) => setSheetState(() {
+                          walletId = value;
+                          destinationId = null;
+                          validation.message = null;
+                        }),
+                      )
+                    else
+                      const ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.warning_amber),
+                        title: Text('Tidak ada dompet yang dapat digunakan.'),
+                      ),
+                    if (transfer && destinations.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('destination-$walletId-$destinationId'),
+                        initialValue: destinationId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Dompet tujuan',
+                        ),
+                        items: destinations
+                            .map(
+                              (wallet) => DropdownMenuItem(
+                                value: wallet['id'] as String,
+                                child: Text(
+                                  wallet['name'] as String,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) => setSheetState(() {
+                          destinationId = value;
+                          validation.message = null;
+                        }),
+                      )
+                    else if (transfer)
+                      const ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.info_outline),
+                        title: Text('Tidak ada dompet tujuan yang tersedia.'),
+                      ),
+                    if (!transfer && categories.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('category-$kind-$scope-$categoryId'),
+                        initialValue: categoryId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Kategori',
+                        ),
+                        items: categories
+                            .map(
+                              (category) => DropdownMenuItem(
+                                value: category['id'] as String,
+                                child: Text(
+                                  category['scope'] == 'PRIVATE'
+                                      ? '${category['name']} (Pribadi)'
+                                      : category['name'] as String,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) => setSheetState(() {
+                          categoryId = value;
+                          validation.message = null;
+                        }),
+                      )
+                    else if (!transfer)
+                      const ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.info_outline),
+                        title: Text(
+                          'Belum ada kategori untuk jenis dan cakupan ini.',
+                        ),
+                      ),
+                    TextField(
+                      controller: amount,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Nominal'),
+                      onChanged: (_) =>
+                          setSheetState(() => validation.message = null),
+                    ),
+                    TextField(
+                      controller: description,
                       decoration: const InputDecoration(
-                        labelText: 'Dompet tujuan',
-                      ),
-                      items: destinations
-                          .map(
-                            (wallet) => DropdownMenuItem(
-                              value: wallet['id'] as String,
-                              child: Text(
-                                wallet['name'] as String,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setDialogState(() {
-                        destinationId = value;
-                        validationMessage = null;
-                      }),
-                    )
-                  else if (transfer)
-                    const ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.info_outline),
-                      title: Text('Tidak ada dompet tujuan yang tersedia.'),
-                    ),
-                  if (!transfer && categories.isNotEmpty)
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('category-$kind-$scope-$categoryId'),
-                      initialValue: categoryId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Kategori'),
-                      items: categories
-                          .map(
-                            (category) => DropdownMenuItem(
-                              value: category['id'] as String,
-                              child: Text(
-                                category['scope'] == 'PRIVATE'
-                                    ? '${category['name']} (Pribadi)'
-                                    : category['name'] as String,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setDialogState(() {
-                        categoryId = value;
-                        validationMessage = null;
-                      }),
-                    )
-                  else if (!transfer)
-                    const ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.info_outline),
-                      title: Text(
-                        'Belum ada kategori untuk jenis dan cakupan ini.',
+                        labelText: 'Keterangan',
                       ),
                     ),
-                  if (!transfer)
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('scope-$scope'),
-                      initialValue: scope,
-                      decoration: const InputDecoration(labelText: 'Cakupan'),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'HOUSEHOLD',
-                          child: Text('Keluarga'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'PRIVATE',
-                          child: Text('Pribadi'),
-                        ),
-                      ],
-                      onChanged: (value) => setDialogState(() {
-                        scope = value!;
-                        categoryId = TransactionSelection.firstId(
-                          TransactionSelection.categories(
-                            allCategories,
-                            kind,
-                            scope,
-                          ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Tanggal transaksi'),
+                      subtitle: Text(
+                        DateFormat(
+                          'dd MMMM yyyy',
+                          'id_ID',
+                        ).format(transactionDate),
+                      ),
+                      trailing: const Icon(Icons.calendar_month),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: transactionDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
                         );
-                        validationMessage = null;
-                      }),
+                        if (picked != null && context.mounted) {
+                          setSheetState(() => transactionDate = picked);
+                        }
+                      },
                     ),
-                  if (!transfer && scope == 'PRIVATE')
-                    DropdownButtonFormField<String>(
-                      initialValue: privacyMode,
-                      decoration: const InputDecoration(labelText: 'Privasi'),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'PRIVATE_FULL',
-                          child: Text('Penuh — hanya saya'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'PRIVATE_SUMMARY',
-                          child: Text('Ringkasan — nominal & tanggal'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'HOUSEHOLD_VISIBLE',
-                          child: Text('Terlihat lengkap'),
-                        ),
-                      ],
-                      onChanged: (value) => privacyMode = value!,
-                    ),
-                  TextField(
-                    controller: amount,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Nominal'),
-                    onChanged: (_) =>
-                        setDialogState(() => validationMessage = null),
-                  ),
-                  TextField(
-                    controller: description,
-                    decoration: const InputDecoration(labelText: 'Keterangan'),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Tanggal transaksi'),
-                    subtitle: Text(
-                      DateFormat(
-                        'dd MMMM yyyy',
-                        'id_ID',
-                      ).format(transactionDate),
-                    ),
-                    trailing: const Icon(Icons.calendar_month),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: transactionDate,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now(),
-                      );
-                      if (picked != null && context.mounted) {
-                        setDialogState(() => transactionDate = picked);
-                      }
-                    },
-                  ),
-                  if (validationMessage != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        validationMessage!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                  ],
+                ),
+                if (!transfer)
+                  FormSection(
+                    'Siapa yang boleh melihat?',
+                    children: [
+                      ChoiceCards<String>(
+                        options: const [
+                          ChoiceOption(
+                            value: 'PRIVATE',
+                            label: 'Pribadi',
+                            icon: Icons.visibility_off_outlined,
+                          ),
+                          ChoiceOption(
+                            value: 'HOUSEHOLD',
+                            label: 'Keluarga',
+                            icon: Icons.family_restroom,
+                          ),
+                        ],
+                        value: scope,
+                        onChanged: (value) => setSheetState(() {
+                          scope = value;
+                          categoryId = TransactionSelection.firstId(
+                            TransactionSelection.categories(
+                              allCategories,
+                              kind,
+                              scope,
+                            ),
+                          );
+                          validation.message = null;
+                        }),
                       ),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Batal'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  String? error;
-                  try {
-                    FinanceValidation.normalizeAmount(amount.text);
-                  } on FormatException catch (exception) {
-                    error = exception.message.toString();
-                  }
-                  if (error == null && walletId == null) {
-                    error = 'Pilih dompet yang dapat digunakan.';
-                  } else if (error == null && transfer) {
-                    if (destinationId == null) {
-                      error = 'Pilih dompet tujuan.';
-                    } else if (!destinations.any(
-                      (wallet) => wallet['id'] == destinationId,
-                    )) {
-                      error = 'Dompet tujuan sudah tidak tersedia.';
-                    }
-                  } else if (error == null && !transfer) {
-                    if (categoryId == null) {
-                      error = 'Pilih atau tambahkan kategori terlebih dahulu.';
-                    } else if (!categories.any(
-                      (category) => category['id'] == categoryId,
-                    )) {
-                      error = 'Kategori tidak sesuai dengan transaksi.';
-                    }
-                  }
-                  if (error != null) {
-                    setDialogState(() => validationMessage = error);
-                    return;
-                  }
-                  Navigator.pop(dialogContext, true);
-                },
-                child: const Text('Simpan'),
-              ),
-            ],
-          );
-        },
+                      if (scope == 'PRIVATE')
+                        DropdownButtonFormField<String>(
+                          initialValue: privacyMode,
+                          decoration: const InputDecoration(
+                            labelText: 'Privasi',
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'PRIVATE_FULL',
+                              child: Text('Penuh — hanya saya'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'PRIVATE_SUMMARY',
+                              child: Text('Ringkasan — nominal & tanggal'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'HOUSEHOLD_VISIBLE',
+                              child: Text('Terlihat lengkap'),
+                            ),
+                          ],
+                          onChanged: (value) => privacyMode = value!,
+                        ),
+                    ],
+                  ),
+                _SheetErrorText(validation.message),
+              ],
+            );
+          },
+        ),
       ),
     );
-    if (submit == true) {
-      if (transfer) {
-        await _executeFinancial(
-          () => ref
-              .read(financeServiceProvider)
-              .postTransfer(
-                sourceWalletId: walletId!,
-                destinationWalletId: destinationId!,
-                amount: amount.text,
-                description: description.text,
-                transactionDate: transactionDate,
-              ),
-        );
-      } else {
-        await _executeFinancial(
-          () => ref
-              .read(financeServiceProvider)
-              .postTransaction(
-                walletId: walletId!,
-                categoryId: categoryId!,
-                kind: kind,
-                amount: amount.text,
-                description: description.text,
-                scope: scope,
-                privacyMode: privacyMode,
-                transactionDate: transactionDate,
-              ),
-        );
-      }
-    }
-    amount.dispose();
-    description.dispose();
   }
 
-  Future<void> _executeFinancial(
+  /// Seperti [_execute], tetapi mengembalikan pesan galat (null = sukses)
+  /// agar sheet tetap terbuka saat gagal.
+  Future<String?> _attempt(Future<void> Function() action) async {
+    try {
+      await action();
+      _refresh();
+      return null;
+    } catch (error) {
+      return FinanceValidation.friendlyError(error);
+    }
+  }
+
+  /// Mutasi keuangan: SnackBar sukses/antre seperti sebelumnya; galat
+  /// dikembalikan sebagai pesan (null = sukses).
+  Future<String?> _attemptFinancial(
     Future<FinancialMutationResult> Function() action,
   ) async {
     try {
       final result = await action();
       _refresh();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result == FinancialMutationResult.queued
-                ? 'Koneksi belum tersedia. Transaksi disimpan dan menunggu sinkronisasi.'
-                : 'Transaksi berhasil disimpan.',
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result == FinancialMutationResult.queued
+                  ? 'Koneksi belum tersedia. Transaksi disimpan dan menunggu sinkronisasi.'
+                  : 'Transaksi berhasil disimpan.',
+            ),
           ),
-        ),
-      );
+        );
+      }
+      return null;
     } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(FinanceValidation.friendlyError(error))),
-      );
+      return FinanceValidation.friendlyError(error);
     }
   }
 
@@ -858,113 +961,126 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     final description = TextEditingController(
       text: transaction['description'] as String? ?? '',
     );
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Koreksi transaksi'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Nominal benar (0 untuk batalkan)',
+    final error = _SheetError();
+    await BekaraSheet.show<bool>(
+      context,
+      title: 'Koreksi transaksi',
+      primaryLabel: 'Simpan koreksi',
+      onPrimary: () async {
+        // Sama seperti dialog lama: alasan kosong menutup tanpa menyimpan.
+        if (reason.text.trim().isEmpty) return true;
+        final failure = await _attempt(
+          () => ref
+              .read(cashFlowServiceProvider)
+              .correctTransaction(
+                transactionId: transaction['id'] as String,
+                correctedAmount: FinanceValidation.normalizeAmount(
+                  amount.text,
+                  allowZero: true,
+                ),
+                reason: FinanceValidation.requiredText(
+                  reason.text,
+                  'Alasan',
+                  minLength: 3,
+                ),
+                description: description.text,
+                correctionDate: DateTime.now(),
               ),
-            ),
-            TextField(
-              controller: description,
-              decoration: const InputDecoration(labelText: 'Keterangan benar'),
-            ),
-            TextField(
-              controller: reason,
-              decoration: const InputDecoration(labelText: 'Alasan koreksi'),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Transaksi asli tidak dihapus. Sistem membuat reversal dan pengganti yang dapat diaudit.',
-            ),
-          ],
+        );
+        if (failure == null) return true;
+        _sheetError(error, failure);
+        return null;
+      },
+      builder: (_) => _DisposeWith(
+        controllers: [reason, amount, description],
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            error.bind(context, setSheetState);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: amount,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Nominal benar (0 untuk batalkan)',
+                  ),
+                ),
+                TextField(
+                  controller: description,
+                  decoration: const InputDecoration(
+                    labelText: 'Keterangan benar',
+                  ),
+                ),
+                TextField(
+                  controller: reason,
+                  decoration: const InputDecoration(
+                    labelText: 'Alasan koreksi',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const HintBox(
+                  'Transaksi asli tidak dihapus. Sistem membuat reversal dan pengganti yang dapat diaudit.',
+                ),
+                _SheetErrorText(error.message),
+              ],
+            );
+          },
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Simpan koreksi'),
-          ),
-        ],
       ),
     );
-    if (confirmed == true && reason.text.trim().isNotEmpty) {
-      await _execute(
-        () => ref
-            .read(cashFlowServiceProvider)
-            .correctTransaction(
-              transactionId: transaction['id'] as String,
-              correctedAmount: FinanceValidation.normalizeAmount(
-                amount.text,
-                allowZero: true,
-              ),
-              reason: FinanceValidation.requiredText(
-                reason.text,
-                'Alasan',
-                minLength: 3,
-              ),
-              description: description.text,
-              correctionDate: DateTime.now(),
-            ),
-      );
-    }
-    reason.dispose();
-    amount.dispose();
-    description.dispose();
   }
 
   Future<void> _reconcileWallet(Map<String, dynamic> wallet) async {
     final balance = TextEditingController(text: wallet['balance'].toString());
     final reason = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Rekonsiliasi ${wallet['name']}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: balance,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Saldo aktual'),
-            ),
-            TextField(
-              controller: reason,
-              decoration: const InputDecoration(labelText: 'Alasan'),
-            ),
-          ],
+    final error = _SheetError();
+    await BekaraSheet.show<bool>(
+      context,
+      title: 'Rekonsiliasi ${wallet['name']}',
+      primaryLabel: 'Sesuaikan',
+      onPrimary: () async {
+        // Sama seperti dialog lama: alasan kosong menutup tanpa menyimpan.
+        if (reason.text.trim().isEmpty) return true;
+        final failure = await _attempt(
+          () => ref
+              .read(financeServiceProvider)
+              .reconcileWallet(
+                wallet['id'] as String,
+                balance.text,
+                reason.text,
+              ),
+        );
+        if (failure == null) return true;
+        _sheetError(error, failure);
+        return null;
+      },
+      builder: (_) => _DisposeWith(
+        controllers: [balance, reason],
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            error.bind(context, setSheetState);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: balance,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Saldo aktual'),
+                ),
+                TextField(
+                  controller: reason,
+                  decoration: const InputDecoration(labelText: 'Alasan'),
+                ),
+                _SheetErrorText(error.message),
+              ],
+            );
+          },
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sesuaikan'),
-          ),
-        ],
       ),
     );
-    if (confirmed == true && reason.text.trim().isNotEmpty) {
-      await _execute(
-        () => ref
-            .read(financeServiceProvider)
-            .reconcileWallet(wallet['id'] as String, balance.text, reason.text),
-      );
-    }
-    balance.dispose();
-    reason.dispose();
   }
 
   Future<void> _showAttachments(Map<String, dynamic> transaction) async {
@@ -984,101 +1100,162 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       return;
     }
     if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Lampiran transaksi'),
-          content: SizedBox(
-            width: 480,
-            child: attachments.isEmpty
-                ? const Text('Belum ada lampiran pribadi.')
-                : ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: attachments.length,
-                    itemBuilder: (_, index) {
-                      final item = attachments[index];
-                      return ListTile(
-                        leading: Icon(
-                          item['contentType'] == 'application/pdf'
-                              ? Icons.picture_as_pdf_outlined
-                              : Icons.image_outlined,
-                        ),
-                        title: Text('${item['originalName']}'),
-                        subtitle: Text('${item['fileSize']} byte'),
-                        onTap: () async {
-                          final url = await service.signedUrl(
-                            item['objectKey'] as String,
-                          );
-                          await Clipboard.setData(ClipboardData(text: url));
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Tautan aman 5 menit disalin.'),
-                              ),
-                            );
-                          }
-                        },
-                        trailing: IconButton(
-                          tooltip: 'Hapus',
-                          onPressed: () async {
-                            await service.delete(item['id'] as String);
-                            attachments = await service.list(
-                              transaction['id'] as String,
-                            );
-                            setDialogState(() {});
-                          },
-                          icon: const Icon(Icons.delete_outline),
+    await BekaraSheet.show<void>(
+      context,
+      title: 'Lampiran transaksi',
+      builder: (_) => StatefulBuilder(
+        builder: (context, setSheetState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (attachments.isEmpty)
+              const Text('Belum ada lampiran pribadi.')
+            else
+              for (final item in attachments)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    item['contentType'] == 'application/pdf'
+                        ? Icons.picture_as_pdf_outlined
+                        : Icons.image_outlined,
+                  ),
+                  title: Text('${item['originalName']}'),
+                  subtitle: Text('${item['fileSize']} byte'),
+                  onTap: () async {
+                    final url = await service.signedUrl(
+                      item['objectKey'] as String,
+                    );
+                    await Clipboard.setData(ClipboardData(text: url));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Tautan aman 5 menit disalin.'),
                         ),
                       );
+                    }
+                  },
+                  trailing: IconButton(
+                    tooltip: 'Hapus',
+                    onPressed: () async {
+                      await service.delete(item['id'] as String);
+                      attachments = await service.list(
+                        transaction['id'] as String,
+                      );
+                      setSheetState(() {});
                     },
+                    icon: const Icon(Icons.delete_outline),
                   ),
-          ),
-          actions: [
-            TextButton.icon(
-              onPressed: () async {
-                final result = await FilePicker.platform.pickFiles(
-                  type: FileType.custom,
-                  allowedExtensions: const [
-                    'jpg',
-                    'jpeg',
-                    'png',
-                    'webp',
-                    'pdf',
-                  ],
-                  withData: true,
-                );
-                if (result == null || result.files.single.bytes == null) return;
-                final file = result.files.single;
-                final extension = file.extension?.toLowerCase();
-                final contentType = switch (extension) {
-                  'jpg' || 'jpeg' => 'image/jpeg',
-                  'png' => 'image/png',
-                  'webp' => 'image/webp',
-                  'pdf' => 'application/pdf',
-                  _ => throw const FormatException(
-                    'Tipe lampiran tidak didukung.',
-                  ),
-                };
-                await service.upload(
-                  householdId: householdId,
-                  transactionId: transaction['id'] as String,
-                  originalName: file.name,
-                  contentType: contentType,
-                  bytes: file.bytes!,
-                );
-                attachments = await service.list(transaction['id'] as String);
-                setDialogState(() {});
-              },
-              icon: const Icon(Icons.attach_file),
-              label: const Text('Tambah'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Tutup'),
+                ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () async {
+                  final result = await FilePicker.platform.pickFiles(
+                    type: FileType.custom,
+                    allowedExtensions: const [
+                      'jpg',
+                      'jpeg',
+                      'png',
+                      'webp',
+                      'pdf',
+                    ],
+                    withData: true,
+                  );
+                  if (result == null || result.files.single.bytes == null) {
+                    return;
+                  }
+                  final file = result.files.single;
+                  final extension = file.extension?.toLowerCase();
+                  final contentType = switch (extension) {
+                    'jpg' || 'jpeg' => 'image/jpeg',
+                    'png' => 'image/png',
+                    'webp' => 'image/webp',
+                    'pdf' => 'application/pdf',
+                    _ => throw const FormatException(
+                      'Tipe lampiran tidak didukung.',
+                    ),
+                  };
+                  await service.upload(
+                    householdId: householdId,
+                    transactionId: transaction['id'] as String,
+                    originalName: file.name,
+                    contentType: contentType,
+                    bytes: file.bytes!,
+                  );
+                  attachments = await service.list(transaction['id'] as String);
+                  setSheetState(() {});
+                },
+                icon: const Icon(Icons.attach_file),
+                label: const Text('Tambah'),
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Membuang controller saat sheet benar-benar dilepas (setelah animasi
+/// tutup), bukan saat Future show selesai.
+class _DisposeWith extends StatefulWidget {
+  const _DisposeWith({required this.controllers, required this.child});
+
+  final List<ChangeNotifier> controllers;
+  final Widget child;
+
+  @override
+  State<_DisposeWith> createState() => _DisposeWithState();
+}
+
+class _DisposeWithState extends State<_DisposeWith> {
+  @override
+  void dispose() {
+    for (final controller in widget.controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Pesan galat sheet; [show] hanya bila sheet masih terpasang.
+class _SheetError {
+  String? message;
+  BuildContext? _context;
+  StateSetter? _setState;
+
+  void bind(BuildContext context, StateSetter setState) {
+    _context = context;
+    _setState = setState;
+  }
+
+  bool show(String value) {
+    final context = _context;
+    final setState = _setState;
+    if (context == null || setState == null || !context.mounted) return false;
+    setState(() => message = value);
+    return true;
+  }
+}
+
+class _SheetErrorText extends StatelessWidget {
+  const _SheetErrorText(this.message);
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = message;
+    if (text == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        text,
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),
     );
   }
