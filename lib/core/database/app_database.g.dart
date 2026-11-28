@@ -4253,6 +4253,591 @@ class LocalCreditInstallmentsCompanion
   }
 }
 
+class $LocalDescriptionHintsTable extends LocalDescriptionHints
+    with TableInfo<$LocalDescriptionHintsTable, LocalDescriptionHint> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalDescriptionHintsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
+    'ownerId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+    'owner_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionKeyMeta = const VerificationMeta(
+    'descriptionKey',
+  );
+  @override
+  late final GeneratedColumn<String> descriptionKey = GeneratedColumn<String>(
+    'description_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+    'category_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _walletIdMeta = const VerificationMeta(
+    'walletId',
+  );
+  @override
+  late final GeneratedColumn<String> walletId = GeneratedColumn<String>(
+    'wallet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scopeMeta = const VerificationMeta('scope');
+  @override
+  late final GeneratedColumn<String> scope = GeneratedColumn<String>(
+    'scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _privacyModeMeta = const VerificationMeta(
+    'privacyMode',
+  );
+  @override
+  late final GeneratedColumn<String> privacyMode = GeneratedColumn<String>(
+    'privacy_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _useCountMeta = const VerificationMeta(
+    'useCount',
+  );
+  @override
+  late final GeneratedColumn<int> useCount = GeneratedColumn<int>(
+    'use_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _lastUsedAtMeta = const VerificationMeta(
+    'lastUsedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastUsedAt = GeneratedColumn<DateTime>(
+    'last_used_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerId,
+    kind,
+    descriptionKey,
+    categoryId,
+    walletId,
+    scope,
+    privacyMode,
+    useCount,
+    lastUsedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_description_hints';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalDescriptionHint> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_id')) {
+      context.handle(
+        _ownerIdMeta,
+        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('description_key')) {
+      context.handle(
+        _descriptionKeyMeta,
+        descriptionKey.isAcceptableOrUnknown(
+          data['description_key']!,
+          _descriptionKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionKeyMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('wallet_id')) {
+      context.handle(
+        _walletIdMeta,
+        walletId.isAcceptableOrUnknown(data['wallet_id']!, _walletIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_walletIdMeta);
+    }
+    if (data.containsKey('scope')) {
+      context.handle(
+        _scopeMeta,
+        scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeMeta);
+    }
+    if (data.containsKey('privacy_mode')) {
+      context.handle(
+        _privacyModeMeta,
+        privacyMode.isAcceptableOrUnknown(
+          data['privacy_mode']!,
+          _privacyModeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_privacyModeMeta);
+    }
+    if (data.containsKey('use_count')) {
+      context.handle(
+        _useCountMeta,
+        useCount.isAcceptableOrUnknown(data['use_count']!, _useCountMeta),
+      );
+    }
+    if (data.containsKey('last_used_at')) {
+      context.handle(
+        _lastUsedAtMeta,
+        lastUsedAt.isAcceptableOrUnknown(
+          data['last_used_at']!,
+          _lastUsedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastUsedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {
+    ownerId,
+    kind,
+    descriptionKey,
+    categoryId,
+    walletId,
+    scope,
+  };
+  @override
+  LocalDescriptionHint map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalDescriptionHint(
+      ownerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      descriptionKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description_key'],
+      )!,
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_id'],
+      )!,
+      walletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}wallet_id'],
+      )!,
+      scope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope'],
+      )!,
+      privacyMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}privacy_mode'],
+      )!,
+      useCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}use_count'],
+      )!,
+      lastUsedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_used_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalDescriptionHintsTable createAlias(String alias) {
+    return $LocalDescriptionHintsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalDescriptionHint extends DataClass
+    implements Insertable<LocalDescriptionHint> {
+  final String ownerId;
+  final String kind;
+  final String descriptionKey;
+  final String categoryId;
+  final String walletId;
+  final String scope;
+  final String privacyMode;
+  final int useCount;
+  final DateTime lastUsedAt;
+  const LocalDescriptionHint({
+    required this.ownerId,
+    required this.kind,
+    required this.descriptionKey,
+    required this.categoryId,
+    required this.walletId,
+    required this.scope,
+    required this.privacyMode,
+    required this.useCount,
+    required this.lastUsedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_id'] = Variable<String>(ownerId);
+    map['kind'] = Variable<String>(kind);
+    map['description_key'] = Variable<String>(descriptionKey);
+    map['category_id'] = Variable<String>(categoryId);
+    map['wallet_id'] = Variable<String>(walletId);
+    map['scope'] = Variable<String>(scope);
+    map['privacy_mode'] = Variable<String>(privacyMode);
+    map['use_count'] = Variable<int>(useCount);
+    map['last_used_at'] = Variable<DateTime>(lastUsedAt);
+    return map;
+  }
+
+  LocalDescriptionHintsCompanion toCompanion(bool nullToAbsent) {
+    return LocalDescriptionHintsCompanion(
+      ownerId: Value(ownerId),
+      kind: Value(kind),
+      descriptionKey: Value(descriptionKey),
+      categoryId: Value(categoryId),
+      walletId: Value(walletId),
+      scope: Value(scope),
+      privacyMode: Value(privacyMode),
+      useCount: Value(useCount),
+      lastUsedAt: Value(lastUsedAt),
+    );
+  }
+
+  factory LocalDescriptionHint.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalDescriptionHint(
+      ownerId: serializer.fromJson<String>(json['ownerId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      descriptionKey: serializer.fromJson<String>(json['descriptionKey']),
+      categoryId: serializer.fromJson<String>(json['categoryId']),
+      walletId: serializer.fromJson<String>(json['walletId']),
+      scope: serializer.fromJson<String>(json['scope']),
+      privacyMode: serializer.fromJson<String>(json['privacyMode']),
+      useCount: serializer.fromJson<int>(json['useCount']),
+      lastUsedAt: serializer.fromJson<DateTime>(json['lastUsedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerId': serializer.toJson<String>(ownerId),
+      'kind': serializer.toJson<String>(kind),
+      'descriptionKey': serializer.toJson<String>(descriptionKey),
+      'categoryId': serializer.toJson<String>(categoryId),
+      'walletId': serializer.toJson<String>(walletId),
+      'scope': serializer.toJson<String>(scope),
+      'privacyMode': serializer.toJson<String>(privacyMode),
+      'useCount': serializer.toJson<int>(useCount),
+      'lastUsedAt': serializer.toJson<DateTime>(lastUsedAt),
+    };
+  }
+
+  LocalDescriptionHint copyWith({
+    String? ownerId,
+    String? kind,
+    String? descriptionKey,
+    String? categoryId,
+    String? walletId,
+    String? scope,
+    String? privacyMode,
+    int? useCount,
+    DateTime? lastUsedAt,
+  }) => LocalDescriptionHint(
+    ownerId: ownerId ?? this.ownerId,
+    kind: kind ?? this.kind,
+    descriptionKey: descriptionKey ?? this.descriptionKey,
+    categoryId: categoryId ?? this.categoryId,
+    walletId: walletId ?? this.walletId,
+    scope: scope ?? this.scope,
+    privacyMode: privacyMode ?? this.privacyMode,
+    useCount: useCount ?? this.useCount,
+    lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+  );
+  LocalDescriptionHint copyWithCompanion(LocalDescriptionHintsCompanion data) {
+    return LocalDescriptionHint(
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      descriptionKey: data.descriptionKey.present
+          ? data.descriptionKey.value
+          : this.descriptionKey,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      walletId: data.walletId.present ? data.walletId.value : this.walletId,
+      scope: data.scope.present ? data.scope.value : this.scope,
+      privacyMode: data.privacyMode.present
+          ? data.privacyMode.value
+          : this.privacyMode,
+      useCount: data.useCount.present ? data.useCount.value : this.useCount,
+      lastUsedAt: data.lastUsedAt.present
+          ? data.lastUsedAt.value
+          : this.lastUsedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalDescriptionHint(')
+          ..write('ownerId: $ownerId, ')
+          ..write('kind: $kind, ')
+          ..write('descriptionKey: $descriptionKey, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('walletId: $walletId, ')
+          ..write('scope: $scope, ')
+          ..write('privacyMode: $privacyMode, ')
+          ..write('useCount: $useCount, ')
+          ..write('lastUsedAt: $lastUsedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    ownerId,
+    kind,
+    descriptionKey,
+    categoryId,
+    walletId,
+    scope,
+    privacyMode,
+    useCount,
+    lastUsedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalDescriptionHint &&
+          other.ownerId == this.ownerId &&
+          other.kind == this.kind &&
+          other.descriptionKey == this.descriptionKey &&
+          other.categoryId == this.categoryId &&
+          other.walletId == this.walletId &&
+          other.scope == this.scope &&
+          other.privacyMode == this.privacyMode &&
+          other.useCount == this.useCount &&
+          other.lastUsedAt == this.lastUsedAt);
+}
+
+class LocalDescriptionHintsCompanion
+    extends UpdateCompanion<LocalDescriptionHint> {
+  final Value<String> ownerId;
+  final Value<String> kind;
+  final Value<String> descriptionKey;
+  final Value<String> categoryId;
+  final Value<String> walletId;
+  final Value<String> scope;
+  final Value<String> privacyMode;
+  final Value<int> useCount;
+  final Value<DateTime> lastUsedAt;
+  final Value<int> rowid;
+  const LocalDescriptionHintsCompanion({
+    this.ownerId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.descriptionKey = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.walletId = const Value.absent(),
+    this.scope = const Value.absent(),
+    this.privacyMode = const Value.absent(),
+    this.useCount = const Value.absent(),
+    this.lastUsedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalDescriptionHintsCompanion.insert({
+    required String ownerId,
+    required String kind,
+    required String descriptionKey,
+    required String categoryId,
+    required String walletId,
+    required String scope,
+    required String privacyMode,
+    this.useCount = const Value.absent(),
+    required DateTime lastUsedAt,
+    this.rowid = const Value.absent(),
+  }) : ownerId = Value(ownerId),
+       kind = Value(kind),
+       descriptionKey = Value(descriptionKey),
+       categoryId = Value(categoryId),
+       walletId = Value(walletId),
+       scope = Value(scope),
+       privacyMode = Value(privacyMode),
+       lastUsedAt = Value(lastUsedAt);
+  static Insertable<LocalDescriptionHint> custom({
+    Expression<String>? ownerId,
+    Expression<String>? kind,
+    Expression<String>? descriptionKey,
+    Expression<String>? categoryId,
+    Expression<String>? walletId,
+    Expression<String>? scope,
+    Expression<String>? privacyMode,
+    Expression<int>? useCount,
+    Expression<DateTime>? lastUsedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerId != null) 'owner_id': ownerId,
+      if (kind != null) 'kind': kind,
+      if (descriptionKey != null) 'description_key': descriptionKey,
+      if (categoryId != null) 'category_id': categoryId,
+      if (walletId != null) 'wallet_id': walletId,
+      if (scope != null) 'scope': scope,
+      if (privacyMode != null) 'privacy_mode': privacyMode,
+      if (useCount != null) 'use_count': useCount,
+      if (lastUsedAt != null) 'last_used_at': lastUsedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalDescriptionHintsCompanion copyWith({
+    Value<String>? ownerId,
+    Value<String>? kind,
+    Value<String>? descriptionKey,
+    Value<String>? categoryId,
+    Value<String>? walletId,
+    Value<String>? scope,
+    Value<String>? privacyMode,
+    Value<int>? useCount,
+    Value<DateTime>? lastUsedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalDescriptionHintsCompanion(
+      ownerId: ownerId ?? this.ownerId,
+      kind: kind ?? this.kind,
+      descriptionKey: descriptionKey ?? this.descriptionKey,
+      categoryId: categoryId ?? this.categoryId,
+      walletId: walletId ?? this.walletId,
+      scope: scope ?? this.scope,
+      privacyMode: privacyMode ?? this.privacyMode,
+      useCount: useCount ?? this.useCount,
+      lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (descriptionKey.present) {
+      map['description_key'] = Variable<String>(descriptionKey.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (walletId.present) {
+      map['wallet_id'] = Variable<String>(walletId.value);
+    }
+    if (scope.present) {
+      map['scope'] = Variable<String>(scope.value);
+    }
+    if (privacyMode.present) {
+      map['privacy_mode'] = Variable<String>(privacyMode.value);
+    }
+    if (useCount.present) {
+      map['use_count'] = Variable<int>(useCount.value);
+    }
+    if (lastUsedAt.present) {
+      map['last_used_at'] = Variable<DateTime>(lastUsedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalDescriptionHintsCompanion(')
+          ..write('ownerId: $ownerId, ')
+          ..write('kind: $kind, ')
+          ..write('descriptionKey: $descriptionKey, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('walletId: $walletId, ')
+          ..write('scope: $scope, ')
+          ..write('privacyMode: $privacyMode, ')
+          ..write('useCount: $useCount, ')
+          ..write('lastUsedAt: $lastUsedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4273,6 +4858,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $LocalCreditNotificationsTable(this);
   late final $LocalCreditInstallmentsTable localCreditInstallments =
       $LocalCreditInstallmentsTable(this);
+  late final $LocalDescriptionHintsTable localDescriptionHints =
+      $LocalDescriptionHintsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4287,6 +4874,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localCreditBills,
     localCreditNotifications,
     localCreditInstallments,
+    localDescriptionHints,
   ];
 }
 
@@ -6539,6 +7127,309 @@ typedef $$LocalCreditInstallmentsTableProcessedTableManager =
       LocalCreditInstallment,
       PrefetchHooks Function()
     >;
+typedef $$LocalDescriptionHintsTableCreateCompanionBuilder =
+    LocalDescriptionHintsCompanion Function({
+      required String ownerId,
+      required String kind,
+      required String descriptionKey,
+      required String categoryId,
+      required String walletId,
+      required String scope,
+      required String privacyMode,
+      Value<int> useCount,
+      required DateTime lastUsedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalDescriptionHintsTableUpdateCompanionBuilder =
+    LocalDescriptionHintsCompanion Function({
+      Value<String> ownerId,
+      Value<String> kind,
+      Value<String> descriptionKey,
+      Value<String> categoryId,
+      Value<String> walletId,
+      Value<String> scope,
+      Value<String> privacyMode,
+      Value<int> useCount,
+      Value<DateTime> lastUsedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalDescriptionHintsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalDescriptionHintsTable> {
+  $$LocalDescriptionHintsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerId => $composableBuilder(
+    column: $table.ownerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get descriptionKey => $composableBuilder(
+    column: $table.descriptionKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get walletId => $composableBuilder(
+    column: $table.walletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get privacyMode => $composableBuilder(
+    column: $table.privacyMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get useCount => $composableBuilder(
+    column: $table.useCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastUsedAt => $composableBuilder(
+    column: $table.lastUsedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalDescriptionHintsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalDescriptionHintsTable> {
+  $$LocalDescriptionHintsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerId => $composableBuilder(
+    column: $table.ownerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get descriptionKey => $composableBuilder(
+    column: $table.descriptionKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get walletId => $composableBuilder(
+    column: $table.walletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get privacyMode => $composableBuilder(
+    column: $table.privacyMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get useCount => $composableBuilder(
+    column: $table.useCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastUsedAt => $composableBuilder(
+    column: $table.lastUsedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalDescriptionHintsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalDescriptionHintsTable> {
+  $$LocalDescriptionHintsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerId =>
+      $composableBuilder(column: $table.ownerId, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get descriptionKey => $composableBuilder(
+    column: $table.descriptionKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get walletId =>
+      $composableBuilder(column: $table.walletId, builder: (column) => column);
+
+  GeneratedColumn<String> get scope =>
+      $composableBuilder(column: $table.scope, builder: (column) => column);
+
+  GeneratedColumn<String> get privacyMode => $composableBuilder(
+    column: $table.privacyMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get useCount =>
+      $composableBuilder(column: $table.useCount, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastUsedAt => $composableBuilder(
+    column: $table.lastUsedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$LocalDescriptionHintsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalDescriptionHintsTable,
+          LocalDescriptionHint,
+          $$LocalDescriptionHintsTableFilterComposer,
+          $$LocalDescriptionHintsTableOrderingComposer,
+          $$LocalDescriptionHintsTableAnnotationComposer,
+          $$LocalDescriptionHintsTableCreateCompanionBuilder,
+          $$LocalDescriptionHintsTableUpdateCompanionBuilder,
+          (
+            LocalDescriptionHint,
+            BaseReferences<
+              _$AppDatabase,
+              $LocalDescriptionHintsTable,
+              LocalDescriptionHint
+            >,
+          ),
+          LocalDescriptionHint,
+          PrefetchHooks Function()
+        > {
+  $$LocalDescriptionHintsTableTableManager(
+    _$AppDatabase db,
+    $LocalDescriptionHintsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalDescriptionHintsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$LocalDescriptionHintsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalDescriptionHintsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> descriptionKey = const Value.absent(),
+                Value<String> categoryId = const Value.absent(),
+                Value<String> walletId = const Value.absent(),
+                Value<String> scope = const Value.absent(),
+                Value<String> privacyMode = const Value.absent(),
+                Value<int> useCount = const Value.absent(),
+                Value<DateTime> lastUsedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalDescriptionHintsCompanion(
+                ownerId: ownerId,
+                kind: kind,
+                descriptionKey: descriptionKey,
+                categoryId: categoryId,
+                walletId: walletId,
+                scope: scope,
+                privacyMode: privacyMode,
+                useCount: useCount,
+                lastUsedAt: lastUsedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerId,
+                required String kind,
+                required String descriptionKey,
+                required String categoryId,
+                required String walletId,
+                required String scope,
+                required String privacyMode,
+                Value<int> useCount = const Value.absent(),
+                required DateTime lastUsedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalDescriptionHintsCompanion.insert(
+                ownerId: ownerId,
+                kind: kind,
+                descriptionKey: descriptionKey,
+                categoryId: categoryId,
+                walletId: walletId,
+                scope: scope,
+                privacyMode: privacyMode,
+                useCount: useCount,
+                lastUsedAt: lastUsedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalDescriptionHintsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalDescriptionHintsTable,
+      LocalDescriptionHint,
+      $$LocalDescriptionHintsTableFilterComposer,
+      $$LocalDescriptionHintsTableOrderingComposer,
+      $$LocalDescriptionHintsTableAnnotationComposer,
+      $$LocalDescriptionHintsTableCreateCompanionBuilder,
+      $$LocalDescriptionHintsTableUpdateCompanionBuilder,
+      (
+        LocalDescriptionHint,
+        BaseReferences<
+          _$AppDatabase,
+          $LocalDescriptionHintsTable,
+          LocalDescriptionHint
+        >,
+      ),
+      LocalDescriptionHint,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6567,4 +7458,6 @@ class $AppDatabaseManager {
         _db,
         _db.localCreditInstallments,
       );
+  $$LocalDescriptionHintsTableTableManager get localDescriptionHints =>
+      $$LocalDescriptionHintsTableTableManager(_db, _db.localDescriptionHints);
 }
