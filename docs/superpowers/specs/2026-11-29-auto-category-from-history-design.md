@@ -72,7 +72,7 @@ Primary key: (`ownerId`, `kind`, `descriptionKey`, `categoryId`, `walletId`, `sc
 
 1. **Saat menyimpan** INCOME/EXPENSE dari form (status *committed* maupun *queued*), upsert hint: `useCount + 1`, `lastUsedAt = now`. Ini bekerja offline.
 2. **Seed dari server**: RPC baru `my_description_hints(since date)` (security definer, `owner_id = auth.uid()`, household aktif, kind INCOME/EXPENSE, status aktif/tidak di-reverse, 12 bulan terakhir) mengembalikan `description`, `kind`, `category_id`, `wallet_id`, `scope`, `privacy`, `use_count`, `last_used`. Normalisasi dilakukan di Flutter agar satu sumber aturan. Dipanggil saat login/sync bila online, paling sering sekali sehari; hasilnya menggantikan baris seed (upsert, bukan menghapus hint dari simpan lokal).
-3. **Ganti akun**: query selalu memfilter `ownerId`; logout tidak wajib menghapus tabel, tetapi tidak boleh ada jalur baca tanpa filter `ownerId`.
+3. **Ganti akun**: `clearUserScopedData` sudah mengosongkan semua tabel Drift saat akun berganti, termasuk tabel ini; query tetap memfilter `ownerId`. Timestamp seed disimpan per pengguna agar akun baru langsung di-seed.
 
 ### 5.3 Normalisasi dan pencocokan
 
@@ -117,7 +117,7 @@ Satu migration: fungsi `my_description_hints`. Tidak ada tabel baru, tidak mengu
 
 ## 6. Kendala
 
-- Pekerjaan dilakukan di worktree `D:\Project\Bekara-auto-category`. Form transaksi sedang diubah di `feat/warm-theme`; **implementasi bagian form sebaiknya dimulai setelah `feat/warm-theme` di-merge ke `main`** (atau branch ini di-rebase ke sana) agar tidak bentrok di `finance_home_page.dart`.
+- Pekerjaan dilakukan di worktree `D:\Project\Bekara-auto-category`. Branch ini dibangun di atas `feat/warm-theme` (main tertinggal 23 commit dan form transaksi ada di sana). Bila `feat/warm-theme` berubah lagi sebelum di-merge, rebase branch ini ke atasnya.
 - Logika normalisasi, pencocokan, dan validasi diletakkan di `lib/features/finance/domain/` sebagai kode murni agar mudah di-unit test.
 - Tidak mencatat keterangan transaksi di log (aturan logging yang berlaku).
 
