@@ -25,6 +25,67 @@ void main() {
     }
   });
 
+  final allPalettes = [...BekaraThemeId.values.map(paletteFor), malamHangat];
+
+  test('tonal containers meet AA text contrast on every palette', () {
+    for (final p in allPalettes) {
+      final s = buildAppTheme(p).colorScheme;
+      expect(
+        contrastRatio(s.onSecondaryContainer, s.secondaryContainer),
+        greaterThanOrEqualTo(4.5),
+        reason: '${p.accent} secondaryContainer',
+      );
+      expect(
+        contrastRatio(s.onTertiaryContainer, s.tertiaryContainer),
+        greaterThanOrEqualTo(4.5),
+        reason: '${p.accent} tertiaryContainer',
+      );
+      expect(
+        contrastRatio(s.onPrimaryContainer, s.primaryContainer),
+        greaterThanOrEqualTo(4.5),
+        reason: '${p.accent} primaryContainer',
+      );
+    }
+  });
+
+  test('filled button, FAB and primary labels meet AA on every palette', () {
+    for (final p in allPalettes) {
+      final t = buildAppTheme(p);
+      final filled = t.filledButtonTheme.style!;
+      final elevated = t.elevatedButtonTheme.style!;
+      final fab = t.floatingActionButtonTheme;
+      for (final (bg, fg) in [
+        (
+          filled.backgroundColor!.resolve({})!,
+          filled.foregroundColor!.resolve({})!,
+        ),
+        (
+          elevated.backgroundColor!.resolve({})!,
+          elevated.foregroundColor!.resolve({})!,
+        ),
+        (fab.backgroundColor!, fab.foregroundColor!),
+        (t.colorScheme.primary, t.colorScheme.onPrimary),
+      ]) {
+        expect(
+          contrastRatio(fg, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: '${p.accent} button',
+        );
+      }
+    }
+  });
+
+  test('filled background keeps the accent hue, only darker', () {
+    for (final p in allPalettes) {
+      final bg = buildAppTheme(p).filledButtonTheme.style!.backgroundColor!
+          .resolve({})!;
+      final a = HSLColor.fromColor(p.accent);
+      final b = HSLColor.fromColor(bg);
+      expect((a.hue - b.hue).abs(), lessThan(3));
+      expect(b.lightness, lessThanOrEqualTo(a.lightness + 0.001));
+    }
+  });
+
   test('theme labels are Indonesian names', () {
     expect(BekaraThemeId.jingga.label, 'Jingga Senja');
     expect(BekaraThemeId.daun.label, 'Hijau Daun');

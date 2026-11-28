@@ -11,7 +11,7 @@ ThemeData buildAppTheme(BekaraPalette p) {
   final onPrimary = dark ? const Color(0xFF1B1A1F) : Colors.white;
   final scheme = ColorScheme(
     brightness: p.brightness,
-    primary: p.accent,
+    primary: p.accentStrong,
     onPrimary: onPrimary,
     secondary: p.accent2,
     onSecondary: onPrimary,
@@ -24,6 +24,10 @@ ThemeData buildAppTheme(BekaraPalette p) {
     outlineVariant: p.track,
     primaryContainer: p.soft,
     onPrimaryContainer: p.accentInk,
+    secondaryContainer: p.soft,
+    onSecondaryContainer: p.accentInk,
+    tertiaryContainer: p.soft,
+    onTertiaryContainer: p.ink,
     surfaceContainerHighest: p.soft,
   );
 
@@ -96,7 +100,7 @@ ThemeData buildAppTheme(BekaraPalette p) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: p.accent,
+        backgroundColor: p.accentStrong,
         foregroundColor: onPrimary,
         minimumSize: buttonSize,
         shape: buttonShape,
@@ -105,7 +109,7 @@ ThemeData buildAppTheme(BekaraPalette p) {
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: p.accent,
+        backgroundColor: p.accentStrong,
         foregroundColor: onPrimary,
         minimumSize: buttonSize,
         elevation: 0,
@@ -132,7 +136,7 @@ ThemeData buildAppTheme(BekaraPalette p) {
       }),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: p.accent,
+      backgroundColor: p.accentStrong,
       foregroundColor: onPrimary,
       elevation: 2,
       extendedTextStyle: buttonText,

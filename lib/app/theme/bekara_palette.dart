@@ -31,11 +31,12 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
     required this.accent,
     required this.accent2,
     required this.accentInk,
+    Color? accentStrong,
     required this.number,
     required this.income,
     required this.expense,
     required this.error,
-  });
+  }) : accentStrong = accentStrong ?? accent;
 
   final Brightness brightness;
   final Color background;
@@ -47,6 +48,10 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
   final Color accent;
   final Color accent2;
   final Color accentInk;
+
+  /// Background for filled buttons and the FAB: [accent] darkened just
+  /// enough (same hue) for their label to reach WCAG AA.
+  final Color accentStrong;
   final Color number;
   final Color income;
   final Color expense;
@@ -64,6 +69,7 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
     Color? accent,
     Color? accent2,
     Color? accentInk,
+    Color? accentStrong,
     Color? number,
     Color? income,
     Color? expense,
@@ -80,6 +86,7 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
       accent: accent ?? this.accent,
       accent2: accent2 ?? this.accent2,
       accentInk: accentInk ?? this.accentInk,
+      accentStrong: accentStrong ?? this.accentStrong,
       number: number ?? this.number,
       income: income ?? this.income,
       expense: expense ?? this.expense,
@@ -102,6 +109,7 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
       accent: l(accent, other.accent),
       accent2: l(accent2, other.accent2),
       accentInk: l(accentInk, other.accentInk),
+      accentStrong: l(accentStrong, other.accentStrong),
       number: l(number, other.number),
       income: l(income, other.income),
       expense: l(expense, other.expense),
@@ -124,7 +132,9 @@ const _jingga = BekaraPalette(
   track: Color(0xFFF3E6D6),
   accent: Color(0xFFE07A3F),
   accent2: Color(0xFFF2A541),
-  accentInk: Color(0xFFB5651D),
+  // Mockup #B5651D darkened slightly for AA on soft (spec allows this).
+  accentInk: Color(0xFF9B5619),
+  accentStrong: Color(0xFFBC581E),
   number: Color(0xFF2D6A5F),
   income: _lightIncome,
   expense: _lightExpense,
@@ -142,6 +152,7 @@ const _daun = BekaraPalette(
   accent: Color(0xFF5E8B3E),
   accent2: Color(0xFFA3C26B),
   accentInk: Color(0xFF4A7030),
+  accentStrong: Color(0xFF578039),
   number: Color(0xFF3E6B2A),
   income: _lightIncome,
   expense: _lightExpense,
