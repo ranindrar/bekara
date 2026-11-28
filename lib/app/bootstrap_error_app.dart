@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../ui/bekara_logo.dart';
+
 class BootstrapErrorApp extends StatelessWidget {
   const BootstrapErrorApp({super.key});
 
@@ -17,7 +19,7 @@ class BootstrapErrorApp extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.error_outline, size: 48),
+                    BekaraLogo(size: 72),
                     SizedBox(height: 16),
                     Text(
                       'Bekara tidak dapat dimulai',

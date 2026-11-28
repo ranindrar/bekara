@@ -6,6 +6,7 @@ import 'package:bekara/app/theme.dart';
 import 'package:bekara/app/theme/theme_preferences.dart';
 import 'package:bekara/features/auth/data/auth_service.dart';
 import 'package:bekara/features/auth/presentation/auth_controller.dart';
+import 'package:bekara/ui/bekara_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,6 +118,8 @@ void main() {
     expect(_Counted.inits, 0);
     expect(find.text('Bekara terkunci'), findsOneWidget);
     expect(find.text('Buka kunci'), findsOneWidget);
+    expect(find.byType(BekaraLogo), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsNothing);
     expect(find.text('Keluar dari akun'), findsOneWidget);
   });
 
@@ -219,6 +222,13 @@ void main() {
 
     await _lifecycle(t, [AppLifecycleState.inactive]);
     expect(find.byType(PrivacyCover), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(PrivacyCover),
+        matching: find.byType(BekaraLogo),
+      ),
+      findsOneWidget,
+    );
 
     await _lifecycle(t, [AppLifecycleState.hidden, AppLifecycleState.paused]);
     expect(find.byType(PrivacyCover), findsOneWidget);

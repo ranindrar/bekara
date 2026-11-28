@@ -1,3 +1,4 @@
+import 'package:bekara/app/bootstrap_error_app.dart';
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/ui/bekara_logo.dart';
 import 'package:flutter/material.dart';
@@ -56,5 +57,12 @@ void main() {
       ),
     );
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('BootstrapErrorApp shows the logo above its message', (t) async {
+    await t.pumpWidget(const BootstrapErrorApp());
+    expect(find.byType(BekaraLogo), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+    expect(find.text('Bekara tidak dapat dimulai'), findsOneWidget);
   });
 }

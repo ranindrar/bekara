@@ -39,6 +39,11 @@ class _HouseholdOnboardingPageState
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: BekaraLogo(size: 56),
+          ),
+          const SizedBox(height: 12),
           Text(
             'Selamat datang!',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
