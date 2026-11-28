@@ -30,6 +30,7 @@ final financeServiceProvider = Provider<FinanceService>(
 final financeRefreshProvider = StateProvider<int>((ref) => 0);
 final financeDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   ref.watch(financeRefreshProvider);
+  ref.watch(currentUserIdProvider);
   final service = ref.watch(financeServiceProvider);
   final values = await Future.wait([
     service.dashboard(),

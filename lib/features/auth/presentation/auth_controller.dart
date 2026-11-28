@@ -46,3 +46,23 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
     }
   }
 }
+
+/// Id of the signed-in user, kept current from auth events. User-scoped
+/// providers watch it so a sign-out or account switch drops cached data.
+final currentUserIdProvider = NotifierProvider<CurrentUserIdNotifier, String?>(
+  CurrentUserIdNotifier.new,
+);
+
+class CurrentUserIdNotifier extends Notifier<String?> {
+  @override
+  String? build() {
+    final service = ref.watch(authServiceProvider);
+    if (service == null) return null;
+    final subscription = service.authStateChanges.listen((_) {
+      final id = service.currentUserId;
+      if (id != state) state = id;
+    });
+    ref.onDispose(subscription.cancel);
+    return service.currentUserId;
+  }
+}

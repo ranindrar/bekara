@@ -7,6 +7,7 @@ import '../../../app/theme.dart';
 import '../../../core/backup/backup_service.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/sync/sync_service.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
 import '../../../ui/ui.dart';
@@ -19,6 +20,7 @@ final cashFlowServiceProvider = Provider<CashFlowService>(
 final cashFlowRefreshProvider = StateProvider<int>((ref) => 0);
 final cashFlowDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   ref.watch(cashFlowRefreshProvider);
+  ref.watch(currentUserIdProvider);
   final service = ref.watch(cashFlowServiceProvider);
   final finance = FinanceService(
     ref.watch(supabaseClientProvider)!,

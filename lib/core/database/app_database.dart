@@ -139,6 +139,14 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 3;
 
+  /// Deletes every cached row and queued mutation. All local tables belong to
+  /// the account that wrote them, so this runs when a different user signs in.
+  Future<void> clearUserScopedData() => transaction(() async {
+    for (final table in allTables) {
+      await delete(table).go();
+    }
+  });
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (migrator) => migrator.createAll(),

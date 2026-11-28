@@ -7,6 +7,11 @@ class AuthService {
 
   Stream<AuthState> get authStateChanges => client.auth.onAuthStateChange;
 
+  /// Id of the signed-in user, or null when there is no session.
+  String? get currentUserId => client.auth.currentSession?.user.id;
+
+  bool get hasSession => client.auth.currentSession != null;
+
   Future<void> signIn(String email, String password) =>
       client.auth.signInWithPassword(email: email.trim(), password: password);
 

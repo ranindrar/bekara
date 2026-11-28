@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/database/local_data_owner.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../finance/presentation/finance_home_page.dart';
 import '../data/household_service.dart';
 import '../domain/household_context.dart';
@@ -11,8 +13,12 @@ final householdServiceProvider = Provider<HouseholdService>((ref) {
   return HouseholdService(ref.watch(supabaseClientProvider)!);
 });
 
-final householdContextProvider = FutureProvider<HouseholdContext>((ref) {
-  return ref.watch(householdServiceProvider).getMyContext();
+final householdContextProvider = FutureProvider<HouseholdContext>((ref) async {
+  // Re-fetched for every account change; never reuse the previous user's.
+  ref.watch(currentUserIdProvider);
+  final service = ref.watch(householdServiceProvider);
+  await ref.watch(localDataOwnerProvider.future);
+  return service.getMyContext();
 });
 
 class HouseholdGate extends ConsumerWidget {
@@ -35,7 +41,9 @@ class HouseholdGate extends ConsumerWidget {
                     const Text('Konteks keluarga gagal dimuat.'),
                     const SizedBox(height: 12),
                     FilledButton(
-                      onPressed: () => ref.invalidate(householdContextProvider),
+                      onPressed: () => ref
+                        ..invalidate(localDataOwnerProvider)
+                        ..invalidate(householdContextProvider),
                       child: const Text('Coba lagi'),
                     ),
                   ],
