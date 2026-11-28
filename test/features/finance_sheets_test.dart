@@ -1,6 +1,8 @@
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/core/providers/core_providers.dart';
+import 'package:bekara/features/finance/data/description_hint_store.dart';
 import 'package:bekara/features/finance/data/finance_service.dart';
+import 'package:bekara/features/finance/domain/description_hints.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
 import 'package:flutter/material.dart';
@@ -61,19 +63,91 @@ class _FakeFinance implements FinanceService {
       'scope': 'HOUSEHOLD',
       'active': true,
     },
+    {
+      'id': 'c2',
+      'name': 'Belanja Rumah',
+      'direction': 'EXPENSE',
+      'scope': 'HOUSEHOLD',
+      'active': true,
+    },
+    {
+      'id': 'c3',
+      'name': 'Perawatan',
+      'direction': 'EXPENSE',
+      'scope': 'PRIVATE',
+      'active': true,
+    },
   ];
 
   @override
-  dynamic noSuchMethod(Invocation invocation) {
-    if (invocation.memberName == #postTransaction) postCalls++;
-    return super.noSuchMethod(invocation);
+  Future<FinancialMutationResult> postTransaction({
+    required String walletId,
+    required String categoryId,
+    required String kind,
+    required String amount,
+    required String description,
+    required String scope,
+    required String privacyMode,
+    required DateTime transactionDate,
+  }) async {
+    postCalls++;
+    return FinancialMutationResult.committed;
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Widget _host(_FakeFinance fake) => ProviderScope(
+class _FakeHintStore implements DescriptionHintStore {
+  _FakeHintStore([this.hints = const [], this.failRecord = false]);
+  final List<DescriptionHint> hints;
+  final bool failRecord;
+  final recorded = <String>[];
+
+  @override
+  Future<List<DescriptionHint>> forOwner(String ownerId) async => hints;
+
+  @override
+  Future<void> record({
+    required String ownerId,
+    required String kind,
+    required String description,
+    required String categoryId,
+    required String walletId,
+    required String scope,
+    required String privacyMode,
+    required DateTime at,
+  }) async {
+    if (failRecord) throw StateError('database closed');
+    recorded.add('$ownerId|$kind|$description|$categoryId|$walletId|$scope');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+DescriptionHint _hint(
+  String key,
+  String category, {
+  String scope = 'HOUSEHOLD',
+  String privacy = 'HOUSEHOLD_VISIBLE',
+}) => DescriptionHint(
+  kind: 'EXPENSE',
+  descriptionKey: key,
+  categoryId: category,
+  walletId: 'w1',
+  scope: scope,
+  privacyMode: privacy,
+  useCount: 3,
+  lastUsedAt: DateTime.now(),
+);
+
+Widget _host(_FakeFinance fake, [_FakeHintStore? hints]) => ProviderScope(
   overrides: [
     supabaseClientProvider.overrideWithValue(_FakeClient()),
     financeServiceProvider.overrideWithValue(fake),
+    descriptionHintStoreProvider.overrideWithValue(hints ?? _FakeHintStore()),
+    descriptionHintSeedProvider.overrideWith((ref) async {}),
     financeDataProvider.overrideWith(
       (ref) async => {
         'dashboard': <String, dynamic>{
@@ -199,5 +273,107 @@ void main() {
       find.text('Belum ada kategori untuk jenis dan cakupan ini.'),
       findsOneWidget,
     );
+  });
+
+  Finder description() => find.widgetWithText(TextField, 'Keterangan');
+  Finder categoryField(String label) => find.descendant(
+    of: find.widgetWithText(DropdownButtonFormField<String>, 'Kategori'),
+    matching: find.text(label),
+  );
+  const chip = ValueKey('hint-suggestion');
+
+  testWidgets(
+    'typing a known description shows a suggestion without changing fields',
+    (t) async {
+      final hints = _FakeHintStore([_hint('indomaret', 'c2')]);
+      await t.pumpWidget(_host(_FakeFinance(), hints));
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+
+      await t.enterText(description(), 'Indom');
+      await t.pumpAndSettle();
+
+      expect(
+        find.text('Saran: Belanja Rumah · BCA · Keluarga'),
+        findsOneWidget,
+      );
+      expect(categoryField('Makanan'), findsOneWidget);
+    },
+  );
+
+  testWidgets('tapping the suggestion fills category, wallet and scope', (
+    t,
+  ) async {
+    final hints = _FakeHintStore([
+      _hint('skincare', 'c3', scope: 'PRIVATE', privacy: 'PRIVATE_SUMMARY'),
+    ]);
+    await t.pumpWidget(_host(_FakeFinance(), hints));
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+
+    await t.enterText(description(), 'skincare');
+    await t.pumpAndSettle();
+    expect(find.text('Saran: Perawatan · BCA · Pribadi'), findsOneWidget);
+    await t.tap(find.byKey(chip));
+    await t.pumpAndSettle();
+
+    expect(categoryField('Perawatan (Pribadi)'), findsOneWidget);
+    expect(find.text('Ringkasan — nominal & tanggal'), findsOneWidget);
+    expect(find.byKey(chip), findsNothing);
+  });
+
+  testWidgets('no suggestion under three letters or in transfer mode', (
+    t,
+  ) async {
+    final hints = _FakeHintStore([_hint('indomaret', 'c2')]);
+    await t.pumpWidget(_host(_FakeFinance(), hints));
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+
+    await t.enterText(description(), 'In');
+    await t.pumpAndSettle();
+    expect(find.byKey(chip), findsNothing);
+
+    await t.tap(find.text('Transfer'));
+    await t.pumpAndSettle();
+    await t.enterText(description(), 'Indomaret');
+    await t.pumpAndSettle();
+    expect(find.byKey(chip), findsNothing);
+  });
+
+  testWidgets('saving records the description hint', (t) async {
+    final fake = _FakeFinance();
+    final hints = _FakeHintStore();
+    await t.pumpWidget(_host(fake, hints));
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+
+    await t.enterText(find.widgetWithText(TextField, 'Nominal'), '25000');
+    await t.enterText(description(), 'Indomaret susu');
+    await t.ensureVisible(find.text('Simpan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+
+    expect(fake.postCalls, 1);
+    expect(hints.recorded, ['me|EXPENSE|Indomaret susu|c1|w1|HOUSEHOLD']);
+  });
+
+  testWidgets('hint store failure does not fail the save', (t) async {
+    final fake = _FakeFinance();
+    await t.pumpWidget(_host(fake, _FakeHintStore(const [], true)));
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+
+    await t.enterText(find.widgetWithText(TextField, 'Nominal'), '25000');
+    await t.enterText(description(), 'Indomaret');
+    await t.ensureVisible(find.text('Simpan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+
+    expect(fake.postCalls, 1);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Transaksi berhasil disimpan.'), findsOneWidget);
   });
 }

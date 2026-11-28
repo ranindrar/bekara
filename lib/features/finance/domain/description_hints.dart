@@ -160,7 +160,7 @@ abstract final class DescriptionHints {
 
   static String _privacy(DescriptionHint hint) {
     if (hint.scope == 'HOUSEHOLD') return 'HOUSEHOLD_VISIBLE';
-    const private = {'PRIVATE_FULL', 'PRIVATE_SUMMARY'};
+    const private = {'PRIVATE_FULL', 'PRIVATE_SUMMARY', 'HOUSEHOLD_VISIBLE'};
     return private.contains(hint.privacyMode)
         ? hint.privacyMode
         : 'PRIVATE_FULL';

@@ -214,6 +214,15 @@ void main() {
       hint('skincare', category: 'c-skin', scope: 'PRIVATE', privacy: 'X'),
     ], 'skincare')!;
     expect(invalid.privacyMode, 'PRIVATE_FULL');
+    final visible = suggest([
+      hint(
+        'skincare',
+        category: 'c-skin',
+        scope: 'PRIVATE',
+        privacy: 'HOUSEHOLD_VISIBLE',
+      ),
+    ], 'skincare')!;
+    expect(visible.privacyMode, 'HOUSEHOLD_VISIBLE');
   });
 
   test('importCategories assigns only matching rows within batch scope', () {
