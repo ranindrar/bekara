@@ -182,12 +182,80 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Simpan'));
     await t.pump();
-    await t.tapAt(const Offset(10, 10)); // barrier
-    await t.pumpAndSettle();
-    expect(find.text('isi'), findsNothing);
+    await t.tapAt(const Offset(10, 10)); // barrier: blocked while saving
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('isi'), findsOneWidget);
     completer.complete('ok');
     await t.pumpAndSettle();
+    expect(find.text('isi'), findsNothing);
     expect(find.text('Halaman 2'), findsOneWidget);
+  });
+
+  testWidgets('while saving, Batal, back and drag cannot dismiss', (t) async {
+    final completer = Completer<String?>();
+    String? result;
+    await t.pumpWidget(
+      _host((c) async {
+        result = await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => const Text('isi'),
+          primaryLabel: 'Simpan',
+          onPrimary: () => completer.future,
+        );
+      }),
+    );
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pump();
+
+    expect(
+      t.widget<TextButton>(find.widgetWithText(TextButton, 'Batal')).onPressed,
+      isNull,
+    );
+    await t.binding.handlePopRoute();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('isi'), findsOneWidget);
+
+    final top = t.getTopLeft(find.byType(BottomSheet));
+    final width = t.getSize(find.byType(BottomSheet)).width;
+    await t.dragFrom(top + Offset(width / 2, 12), const Offset(0, 500));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('isi'), findsOneWidget);
+    await t.drag(find.text('isi'), const Offset(0, 500));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('isi'), findsOneWidget);
+
+    completer.complete('ok');
+    await t.pumpAndSettle();
+    expect(result, 'ok');
+    expect(find.text('isi'), findsNothing);
+  });
+
+  testWidgets('idle sheet still closes by dragging the handle down', (t) async {
+    await t.pumpWidget(
+      _host((c) async {
+        await BekaraSheet.show<String>(
+          c,
+          title: 'T',
+          builder: (_) => const Text('isi'),
+          primaryLabel: 'Simpan',
+          onPrimary: () => 'ok',
+        );
+      }),
+    );
+    await t.tap(find.text('Buka'));
+    await t.pumpAndSettle();
+    final top = t.getTopLeft(find.byType(BottomSheet));
+    final width = t.getSize(find.byType(BottomSheet)).width;
+    await t.dragFrom(top + Offset(width / 2, 12), const Offset(0, 500));
+    await t.pumpAndSettle();
+    expect(find.text('isi'), findsNothing);
   });
 
   testWidgets('onPrimary throwing keeps sheet open and re-enables button', (

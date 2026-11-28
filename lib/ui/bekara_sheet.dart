@@ -23,6 +23,8 @@ class BekaraSheet {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      // The body draws its own handle so a save in progress can hold drags.
+      showDragHandle: false,
       builder: (ctx) => _SheetBody<T>(
         title: title,
         subtitle: subtitle,
@@ -93,7 +95,7 @@ class _SheetBodyState<T> extends State<_SheetBody<T>> {
     final primaryLabel = widget.primaryLabel;
     final p = context.palette;
     final theme = Theme.of(context);
-    return Padding(
+    final body = Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -101,6 +103,22 @@ class _SheetBodyState<T> extends State<_SheetBody<T>> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Center(
+              child: SizedBox(
+                height: kMinInteractiveDimension,
+                width: kMinInteractiveDimension,
+                child: Center(
+                  child: Container(
+                    width: 32,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: p.track,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             Text(
               title,
               style: theme.textTheme.titleLarge?.copyWith(
@@ -122,7 +140,7 @@ class _SheetBodyState<T> extends State<_SheetBody<T>> {
             Row(
               children: [
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
                   child: Text(
                     widget.cancelLabel,
                     style: TextStyle(color: p.muted),
@@ -149,6 +167,18 @@ class _SheetBodyState<T> extends State<_SheetBody<T>> {
             ),
           ],
         ),
+      ),
+    );
+    // While saving, the sheet must not close (Batal, back, barrier or drag):
+    // otherwise the save could finish unseen after the user cancelled.
+    return PopScope(
+      canPop: !_busy,
+      // Always present (handlers only while busy) so the form keeps its state.
+      child: GestureDetector(
+        onVerticalDragStart: _busy ? (_) {} : null,
+        onVerticalDragUpdate: _busy ? (_) {} : null,
+        onVerticalDragEnd: _busy ? (_) {} : null,
+        child: body,
       ),
     );
   }

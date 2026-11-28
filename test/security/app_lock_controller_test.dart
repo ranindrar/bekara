@@ -187,6 +187,51 @@ void main() {
     expect(h.container.read(appLockControllerProvider).locked, isTrue);
   });
 
+  test('failed save of the lock switch reverts state and rethrows', () async {
+    final prefs = _FailingWritePrefs();
+    final container = ProviderContainer(
+      overrides: [
+        themePreferencesProvider.overrideWithValue(prefs),
+        deviceAuthenticatorProvider.overrideWithValue(
+          FakeAuthenticator(available: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final c = container.read(appLockControllerProvider.notifier);
+    await c.load();
+    prefs.fail = true;
+    await expectLater(c.setEnabled(true), throwsStateError);
+    expect(container.read(appLockControllerProvider).enabled, isFalse);
+
+    prefs.fail = false;
+    await c.setEnabled(true);
+    prefs.fail = true;
+    await expectLater(c.setEnabled(false), throwsStateError);
+    expect(container.read(appLockControllerProvider).enabled, isTrue);
+    expect(await prefs.read('lock.enabled'), 'true');
+
+    await expectLater(c.setTimeout(Duration.zero), throwsStateError);
+    expect(
+      container.read(appLockControllerProvider).timeout,
+      const Duration(seconds: 60),
+    );
+  });
+
+  test('refreshAvailability picks up a newly set screen lock', () async {
+    final auth = FakeAuthenticator(available: false);
+    final h = _make(auth);
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    expect(h.container.read(appLockControllerProvider).available, isFalse);
+    auth.available = true;
+    await c.refreshAvailability();
+    expect(h.container.read(appLockControllerProvider).available, isTrue);
+    auth.available = null; // unknown: keep the last known value
+    await c.refreshAvailability();
+    expect(h.container.read(appLockControllerProvider).available, isTrue);
+  });
+
   test('unlock clears lock only when authentication succeeds', () async {
     final auth = FakeAuthenticator(available: true, result: false);
     final h = _make(auth, stored: {'lock.enabled': 'true'});
@@ -283,6 +328,16 @@ void main() {
     expect(s.locked, isFalse);
     expect(await h.prefs.read('lock.enabled'), 'false');
   });
+}
+
+class _FailingWritePrefs extends InMemoryThemePreferences {
+  bool fail = false;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (fail) throw StateError('disk full');
+    return super.write(key, value);
+  }
 }
 
 class _ThrowingPrefs implements ThemePreferences {

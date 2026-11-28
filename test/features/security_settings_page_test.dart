@@ -11,10 +11,13 @@ Future<ProviderContainer> _pump(
   WidgetTester t,
   AppLockState initial, {
   FakeAuthenticator? auth,
+  ThemePreferences? prefs,
 }) async {
   final container = ProviderContainer(
     overrides: [
-      themePreferencesProvider.overrideWithValue(InMemoryThemePreferences()),
+      themePreferencesProvider.overrideWithValue(
+        prefs ?? InMemoryThemePreferences(),
+      ),
       deviceAuthenticatorProvider.overrideWithValue(
         auth ?? FakeAuthenticator(),
       ),
@@ -41,7 +44,12 @@ SwitchListTile _switch(WidgetTester t) =>
 
 void main() {
   testWidgets('security page disables switch on unsupported device', (t) async {
-    await _pump(t, const AppLockState(available: false));
+    await _pump(
+      t,
+      const AppLockState(available: false),
+      auth: FakeAuthenticator(available: false),
+    );
+    await t.pump();
     expect(find.text('Atur kunci layar HP terlebih dahulu'), findsOneWidget);
     expect(_switch(t).onChanged, isNull);
     expect(_switch(t).value, isFalse);
@@ -101,4 +109,60 @@ void main() {
     await t.pumpAndSettle();
     expect(c.read(appLockControllerProvider).enabled, isFalse);
   });
+
+  testWidgets('opening the page re-checks availability', (t) async {
+    await _pump(
+      t,
+      const AppLockState(available: false),
+      auth: FakeAuthenticator(available: true),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Atur kunci layar HP terlebih dahulu'), findsNothing);
+    expect(_switch(t).onChanged, isNotNull);
+  });
+
+  testWidgets('returning to the app re-checks availability', (t) async {
+    final auth = FakeAuthenticator(available: false);
+    await _pump(t, const AppLockState(available: false), auth: auth);
+    await t.pumpAndSettle();
+    expect(_switch(t).onChanged, isNull);
+
+    // The user sets a screen lock in Android settings, then comes back.
+    auth.available = true;
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(_switch(t).onChanged, isNotNull);
+    expect(find.text('Atur kunci layar HP terlebih dahulu'), findsNothing);
+  });
+
+  testWidgets('a failed save reverts the switch and shows a message', (
+    t,
+  ) async {
+    final c = await _pump(
+      t,
+      const AppLockState(available: true),
+      prefs: _FailingWritePrefs(),
+    );
+    await t.tap(_switchFinder);
+    await t.pumpAndSettle();
+    expect(c.read(appLockControllerProvider).enabled, isFalse);
+    expect(_switch(t).value, isFalse);
+    expect(find.text('Pengaturan kunci gagal disimpan.'), findsOneWidget);
+  });
+}
+
+class _FailingWritePrefs extends InMemoryThemePreferences {
+  @override
+  Future<void> write(String key, String value) async =>
+      throw StateError('disk full');
 }

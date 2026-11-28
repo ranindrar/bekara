@@ -1,6 +1,7 @@
 import 'package:bekara/app/security/app_lock_controller.dart';
 import 'package:bekara/app/security/device_authenticator.dart';
 import 'package:bekara/app/security/lock_gate.dart';
+import 'package:bekara/app/security/recents_privacy.dart';
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/app/theme/theme_preferences.dart';
 import 'package:bekara/features/auth/data/auth_service.dart';
@@ -15,14 +16,29 @@ class _FakeAuthService implements AuthService {
   int signOuts = 0;
   bool fail = false;
 
+  /// Simulates a sign-out call that returns but leaves the session in place.
+  bool keepSession = false;
+  bool _session = true;
+
+  @override
+  bool get hasSession => _session;
+
   @override
   Future<void> signOut() async {
     signOuts++;
     if (fail) throw Exception('offline');
+    if (!keepSession) _session = false;
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeRecents implements RecentsPrivacy {
+  final calls = <bool>[];
+
+  @override
+  Future<void> setScreenshotEnabled(bool enabled) async => calls.add(enabled);
 }
 
 class _Counted extends StatefulWidget {
@@ -49,6 +65,7 @@ Future<ProviderContainer> _pump(
   required AppLockState initial,
   FakeAuthenticator? auth,
   AuthService? authService,
+  RecentsPrivacy? recents,
 }) async {
   final container = ProviderContainer(
     overrides: [
@@ -58,6 +75,7 @@ Future<ProviderContainer> _pump(
       ),
       initialAppLockStateProvider.overrideWithValue(initial),
       authServiceProvider.overrideWithValue(authService),
+      if (recents != null) recentsPrivacyProvider.overrideWithValue(recents),
     ],
   );
   addTearDown(container.dispose);
@@ -166,6 +184,35 @@ void main() {
     expect(find.text('Bekara terkunci'), findsOneWidget);
   });
 
+  testWidgets('sign out that leaves the session keeps the lock', (t) async {
+    final service = _FakeAuthService()..keepSession = true;
+    await _pump(
+      t,
+      initial: _locked,
+      auth: FakeAuthenticator(result: false),
+      authService: service,
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keluar dari akun'));
+    await t.pumpAndSettle();
+    expect(service.signOuts, 1);
+    expect(find.text(_secret), findsNothing);
+    expect(find.text('Bekara terkunci'), findsOneWidget);
+    // The button is usable again for another try.
+    await t.tap(find.text('Keluar dari akun'));
+    await t.pumpAndSettle();
+    expect(service.signOuts, 2);
+  });
+
+  testWidgets('without an auth service sign out keeps the lock', (t) async {
+    await _pump(t, initial: _locked, auth: FakeAuthenticator(result: false));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keluar dari akun'));
+    await t.pumpAndSettle();
+    expect(find.text(_secret), findsNothing);
+    expect(find.text('Bekara terkunci'), findsOneWidget);
+  });
+
   testWidgets('paused lifecycle shows privacy cover when enabled', (t) async {
     await _pump(t, initial: _enabled);
     expect(find.byType(PrivacyCover), findsNothing);
@@ -220,5 +267,27 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text(_secret), findsNothing);
     expect(find.text('Bekara terkunci'), findsOneWidget);
+  });
+
+  testWidgets('recents screenshot follows the lock setting', (t) async {
+    final recents = _FakeRecents();
+    final c = await _pump(t, initial: _enabled, recents: recents);
+    expect(recents.calls, [false]);
+    await c.read(appLockControllerProvider.notifier).setEnabled(false);
+    await t.pump();
+    expect(recents.calls, [false, true]);
+    await c.read(appLockControllerProvider.notifier).setEnabled(true);
+    await t.pump();
+    expect(recents.calls, [false, true, false]);
+  });
+
+  testWidgets('recents screenshot stays allowed without a lock', (t) async {
+    final recents = _FakeRecents();
+    await _pump(
+      t,
+      initial: const AppLockState(available: true),
+      recents: recents,
+    );
+    expect(recents.calls, [true]);
   });
 }

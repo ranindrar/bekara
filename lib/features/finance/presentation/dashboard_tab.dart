@@ -35,7 +35,9 @@ class DashboardTab extends StatelessWidget {
 
   String _walletLabel(Map<String, dynamic> w) {
     if (w['isShared'] == true) return 'Bersama';
-    if (w['ownerId'] == currentUserId && w['partnerVisible'] == false) {
+    // Same wording as the Dompet tab.
+    if (w['ownerId'] != currentUserId) return 'Milik pasangan';
+    if (w['partnerVisible'] == false) {
       return 'Pribadi · disembunyikan';
     }
     return 'Pribadi';
