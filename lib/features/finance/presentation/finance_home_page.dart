@@ -271,7 +271,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
 
   /// Galat dari sheet: tampil di dalam sheet bila masih terbuka; bila sheet
   /// sudah ditutup, jatuh ke SnackBar seperti sebelumnya.
-  void _sheetError(_SheetError error, String message) {
+  void _sheetError(SheetError error, String message) {
     if (error.show(message) || !mounted) return;
     ScaffoldMessenger.of(
       context,
@@ -284,7 +284,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     var type = 'BANK_ACCOUNT';
     var shared = false;
     var partnerVisible = true;
-    final error = _SheetError();
+    final error = SheetError();
     await BekaraSheet.show<bool>(
       context,
       title: 'Tambah dompet',
@@ -308,7 +308,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         _sheetError(error, failure);
         return null;
       },
-      builder: (_) => _DisposeWith(
+      builder: (_) => DisposeWith(
         controllers: [name, balance],
         child: StatefulBuilder(
           builder: (context, setSheetState) {
@@ -391,7 +391,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     onChanged: (value) =>
                         setSheetState(() => partnerVisible = value),
                   ),
-                _SheetErrorText(error.message),
+                SheetErrorText(error.message),
               ],
             );
           },
@@ -404,7 +404,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     final name = TextEditingController();
     var direction = 'EXPENSE';
     var scope = 'HOUSEHOLD';
-    final error = _SheetError();
+    final error = SheetError();
     await BekaraSheet.show<bool>(
       context,
       title: 'Tambah kategori',
@@ -425,7 +425,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         _sheetError(error, failure);
         return null;
       },
-      builder: (_) => _DisposeWith(
+      builder: (_) => DisposeWith(
         controllers: [name],
         child: StatefulBuilder(
           builder: (context, setSheetState) {
@@ -481,7 +481,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     ),
                   ],
                 ),
-                _SheetErrorText(error.message),
+                SheetErrorText(error.message),
               ],
             );
           },
@@ -544,7 +544,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     );
     String? destinationId;
     // Pesan validasi inline; juga dipakai untuk galat service.
-    final validation = _SheetError();
+    final validation = SheetError();
     String? categoryId = TransactionSelection.firstId(
       TransactionSelection.categories(allCategories, kind, scope),
     );
@@ -639,7 +639,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         _sheetError(validation, failure);
         return null;
       },
-      builder: (_) => _DisposeWith(
+      builder: (_) => DisposeWith(
         controllers: [amount, description],
         child: StatefulBuilder(
           builder: (context, setSheetState) {
@@ -891,7 +891,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         ),
                     ],
                   ),
-                _SheetErrorText(validation.message),
+                SheetErrorText(validation.message),
               ],
             );
           },
@@ -963,7 +963,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     final description = TextEditingController(
       text: transaction['description'] as String? ?? '',
     );
-    final error = _SheetError();
+    final error = SheetError();
     await BekaraSheet.show<bool>(
       context,
       title: 'Koreksi transaksi',
@@ -993,7 +993,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         _sheetError(error, failure);
         return null;
       },
-      builder: (_) => _DisposeWith(
+      builder: (_) => DisposeWith(
         controllers: [reason, amount, description],
         child: StatefulBuilder(
           builder: (context, setSheetState) {
@@ -1025,7 +1025,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 const HintBox(
                   'Transaksi asli tidak dihapus. Sistem membuat reversal dan pengganti yang dapat diaudit.',
                 ),
-                _SheetErrorText(error.message),
+                SheetErrorText(error.message),
               ],
             );
           },
@@ -1037,7 +1037,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   Future<void> _reconcileWallet(Map<String, dynamic> wallet) async {
     final balance = TextEditingController(text: wallet['balance'].toString());
     final reason = TextEditingController();
-    final error = _SheetError();
+    final error = SheetError();
     await BekaraSheet.show<bool>(
       context,
       title: 'Rekonsiliasi ${wallet['name']}',
@@ -1058,7 +1058,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         _sheetError(error, failure);
         return null;
       },
-      builder: (_) => _DisposeWith(
+      builder: (_) => DisposeWith(
         controllers: [balance, reason],
         child: StatefulBuilder(
           builder: (context, setSheetState) {
@@ -1076,7 +1076,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                   controller: reason,
                   decoration: const InputDecoration(labelText: 'Alasan'),
                 ),
-                _SheetErrorText(error.message),
+                SheetErrorText(error.message),
               ],
             );
           },
@@ -1194,70 +1194,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Membuang controller saat sheet benar-benar dilepas (setelah animasi
-/// tutup), bukan saat Future show selesai.
-class _DisposeWith extends StatefulWidget {
-  const _DisposeWith({required this.controllers, required this.child});
-
-  final List<ChangeNotifier> controllers;
-  final Widget child;
-
-  @override
-  State<_DisposeWith> createState() => _DisposeWithState();
-}
-
-class _DisposeWithState extends State<_DisposeWith> {
-  @override
-  void dispose() {
-    for (final controller in widget.controllers) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
-/// Pesan galat sheet; [show] hanya bila sheet masih terpasang.
-class _SheetError {
-  String? message;
-  BuildContext? _context;
-  StateSetter? _setState;
-
-  void bind(BuildContext context, StateSetter setState) {
-    _context = context;
-    _setState = setState;
-  }
-
-  bool show(String value) {
-    final context = _context;
-    final setState = _setState;
-    if (context == null || setState == null || !context.mounted) return false;
-    setState(() => message = value);
-    return true;
-  }
-}
-
-class _SheetErrorText extends StatelessWidget {
-  const _SheetErrorText(this.message);
-
-  final String? message;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = message;
-    if (text == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        text,
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),
     );
   }

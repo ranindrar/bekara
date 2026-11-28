@@ -1,15 +1,30 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../../ui/money.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../ui/ui.dart';
 import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
+import '../../finance/presentation/finance_home_page.dart'
+    show financeServiceProvider;
 import '../../importer/data/import_service.dart';
 import '../../importer/domain/csv_import_parser.dart';
 import '../data/credit_service.dart';
+
+final creditServiceProvider = Provider<CreditService>(
+  (ref) => CreditService(
+    ref.read(supabaseClientProvider)!,
+    ref.read(appDatabaseProvider),
+  ),
+);
+
+const _cycleHint =
+    'Lihat tanggal tutup & jatuh tempo di lembar tagihan kartu Anda.';
 
 class CreditPage extends ConsumerStatefulWidget {
   const CreditPage({required this.householdId, this.onChanged, super.key});
@@ -29,15 +44,9 @@ class _CreditPageState extends ConsumerState<CreditPage> {
   Object? _error;
   bool _loading = true;
 
-  CreditService get _credit => CreditService(
-    ref.read(supabaseClientProvider)!,
-    ref.read(appDatabaseProvider),
-  );
+  CreditService get _credit => ref.read(creditServiceProvider);
 
-  FinanceService get _finance => FinanceService(
-    ref.read(supabaseClientProvider)!,
-    ref.read(appDatabaseProvider),
-  );
+  FinanceService get _finance => ref.read(financeServiceProvider);
 
   @override
   void initState() {
@@ -83,6 +92,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
         ),
       );
     }
+    final p = context.palette;
     final dashboard = _dashboard ?? const <String, dynamic>{};
     final accounts = (dashboard['accounts'] as List? ?? const [])
         .map((item) => Map<String, dynamic>.from(item as Map))
@@ -90,47 +100,47 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     final forecast = Map<String, dynamic>.from(
       dashboard['forecast'] as Map? ?? const {},
     );
+    num totalOutstanding = 0;
+    num totalLimit = 0;
+    for (final account in accounts) {
+      totalOutstanding += num.tryParse('${account['outstanding']}') ?? 0;
+      totalLimit += num.tryParse('${account['creditLimit']}') ?? 0;
+    }
+    final usage = totalLimit > 0 ? totalOutstanding / totalLimit : null;
+    final nearestDue = dashboard['nearestDue'];
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
           if (dashboard['offline'] == true)
             const Card(
+              margin: EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: ListTile(
                 leading: Icon(Icons.cloud_off),
                 title: Text('Menampilkan cache akun kredit'),
                 subtitle: Text('Pembayaran tetap memerlukan koneksi.'),
               ),
             ),
-          Row(
-            children: [
-              Expanded(
-                child: _MetricCard(
-                  label: 'Tagihan pribadi',
-                  value: formatRupiah(forecast['personalDue']),
-                ),
-              ),
-              Expanded(
-                child: _MetricCard(
-                  label: 'Reserve household',
-                  value: formatRupiah(forecast['householdReserve']),
-                ),
-              ),
-            ],
+          HeroBalanceCard(
+            title: 'Total kewajiban',
+            amount: totalOutstanding,
+            caption:
+                'Tagihan pribadi ${formatRupiah(forecast['personalDue'])} · '
+                'Reserve keluarga ${formatRupiah(forecast['householdReserve'])}'
+                '${nearestDue == null ? '' : '\nJatuh tempo terdekat: $nearestDue'}',
+            progress: usage?.toDouble(),
+            progressLabel: usage == null
+                ? null
+                : '${(usage * 100).round()}% dari total limit terpakai',
           ),
-          if (dashboard['nearestDue'] != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('Jatuh tempo terdekat: ${dashboard['nearestDue']}'),
-            ),
           if (_notifications.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text('Pengingat', style: Theme.of(context).textTheme.titleMedium),
+            const SectionHeader('Pengingat'),
             for (final notification in _notifications)
               Card(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.notifications_active_outlined),
+                  leading: const IconTile(Icons.notifications_active_outlined),
                   title: Text(
                     '${notification['eventType']} · ${notification['accountName']}',
                   ),
@@ -167,33 +177,28 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                 ),
               ),
           ],
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Akun kredit',
-                  style: Theme.of(context).textTheme.titleLarge,
+          SectionHeader(
+            'Akun kredit',
+            action: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Impor CSV',
+                  onPressed: _showImport,
+                  icon: Icon(Icons.upload_file, color: p.accentInk),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Impor CSV',
-                onPressed: _showImport,
-                icon: const Icon(Icons.upload_file),
-              ),
-              FilledButton.icon(
-                onPressed: _showCreateAccount,
-                icon: const Icon(Icons.add_card),
-                label: const Text('Tambah'),
-              ),
-            ],
+                TextButton.icon(
+                  onPressed: _showCreateAccount,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Tambah'),
+                ),
+              ],
+            ),
           ),
           if (accounts.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(
-                child: Text('Belum ada kartu kredit atau PayLater.'),
-              ),
+            const EmptyState(
+              icon: Icons.credit_card,
+              message: 'Belum ada kartu kredit atau PayLater.',
             ),
           for (final account in accounts) _accountCard(account),
         ],
@@ -201,65 +206,164 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     );
   }
 
-  Widget _accountCard(Map<String, dynamic> account) => Card(
-    margin: const EdgeInsets.only(top: 10),
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              account['accountType'] == 'PAYLATER'
-                  ? Icons.shopping_bag_outlined
-                  : Icons.credit_card,
+  Widget _accountCard(Map<String, dynamic> account) {
+    final p = context.palette;
+    final active = account['status'] == 'ACTIVE';
+    final overLimit = (num.tryParse('${account['remainingLimit']}') ?? 0) < 0;
+    final details = [
+      '${account['providerName']}',
+      account['scope'] == 'HOUSEHOLD' ? 'Keluarga' : 'Pribadi',
+      if (account['lastFour'] != null) '•••• ${account['lastFour']}',
+      if (account['dueDay'] != null) 'jatuh tempo ${account['dueDay']}',
+    ].join(' · ');
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                IconTile(
+                  account['accountType'] == 'PAYLATER'
+                      ? Icons.shopping_bag
+                      : Icons.credit_card,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${account['accountName']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: p.ink,
+                        ),
+                      ),
+                      Text(
+                        details,
+                        style: TextStyle(fontSize: 11, color: p.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                MoneyText(
+                  account['outstanding'],
+                  compact: true,
+                  tone: MoneyTone.number,
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ],
             ),
-            title: Text('${account['accountName']}'),
-            subtitle: Text(
-              '${account['providerName']} · ${account['scope'] == 'HOUSEHOLD' ? 'Household' : 'Pribadi'}'
-              '${account['lastFour'] == null ? '' : ' · •••• ${account['lastFour']}'}',
+            const SizedBox(height: 8),
+            Text(
+              'Sisa limit ${formatRupiah(account['remainingLimit'])}'
+              '${active ? '' : ' · ${account['status']}'}',
+              style: TextStyle(fontSize: 12, color: p.muted),
             ),
-            trailing: Text('${account['status']}'),
-          ),
-          Text('Terpakai ${formatRupiah(account['outstanding'])}'),
-          Text('Sisa limit ${formatRupiah(account['remainingLimit'])}'),
-          if ((num.tryParse('${account['remainingLimit']}') ?? 0) < 0)
-            const Text('Limit terlampaui', style: TextStyle(color: Colors.red)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              FilledButton.tonal(
-                onPressed: account['status'] == 'ACTIVE'
-                    ? () => _showPurchase(account)
-                    : null,
-                child: const Text('Belanja'),
+            if (overLimit)
+              Text(
+                'Limit terlampaui',
+                style: TextStyle(fontSize: 12, color: p.expense),
               ),
-              OutlinedButton(
-                onPressed: account['status'] == 'ACTIVE'
-                    ? () => _showPayment(account)
-                    : null,
-                child: const Text('Bayar'),
-              ),
-              TextButton(
-                onPressed: () => _showDetails(account),
-                child: const Text('Tagihan'),
-              ),
-              TextButton(
-                onPressed: () => _showReconcile(account),
-                child: const Text('Rekonsiliasi'),
-              ),
-              TextButton(
-                onPressed: () => _showManageAccount(account),
-                child: const Text('Kelola'),
-              ),
-            ],
-          ),
-        ],
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                FilledButton.tonal(
+                  onPressed: active ? () => _showPurchase(account) : null,
+                  child: const Text('Belanja'),
+                ),
+                OutlinedButton(
+                  onPressed: active ? () => _showPayment(account) : null,
+                  child: const Text('Bayar'),
+                ),
+                TextButton(
+                  onPressed: () => _showDetails(account),
+                  child: const Text('Tagihan'),
+                ),
+                TextButton(
+                  onPressed: () => _showReconcile(account),
+                  child: const Text('Rekonsiliasi'),
+                ),
+                TextButton(
+                  onPressed: () => _showManageAccount(account),
+                  child: const Text('Kelola'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  // ---------------------------------------------------------------- sheets
+
+  /// Sheet form standar. [submit] berisi validasi + panggilan layanan dan
+  /// mengembalikan pesan galat (null = selesai, sheet ditutup). Galat tampil
+  /// di dalam sheet; bila sheet sudah tidak teratas, jatuh ke SnackBar.
+  Future<void> _formSheet({
+    required String title,
+    String? subtitle,
+    required String primaryLabel,
+    required List<ChangeNotifier> controllers,
+    required Future<String?> Function() submit,
+    required List<Widget> Function(BuildContext, StateSetter) fields,
+  }) async {
+    final error = SheetError();
+    await BekaraSheet.show<bool>(
+      context,
+      title: title,
+      subtitle: subtitle,
+      primaryLabel: primaryLabel,
+      onPrimary: () async {
+        final failure = await submit();
+        if (failure == null) return true;
+        _sheetError(error, failure);
+        return null;
+      },
+      builder: (_) => DisposeWith(
+        controllers: controllers,
+        child: StatefulBuilder(
+          builder: (context, setSheetState) {
+            error.bind(context, setSheetState);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...fields(context, setSheetState),
+                SheetErrorText(error.message),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _sheetError(SheetError error, String message) {
+    if (error.show(message)) return;
+    _message(message);
+  }
+
+  /// Seperti [_run], tetapi galat dikembalikan sebagai pesan (null = sukses)
+  /// agar sheet tetap terbuka. Sukses: muat ulang lalu [CreditPage.onChanged].
+  Future<String?> _attempt(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      return FinanceValidation.friendlyError(error);
+    }
+    unawaited(_run(() async {}));
+    return null;
+  }
 
   Future<void> _showCreateAccount() async {
     final provider = TextEditingController();
@@ -271,110 +375,22 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     var scope = 'PRIVATE';
     var statementDay = 25;
     var dueDay = 10;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (_, setDialogState) => AlertDialog(
-          title: const Text('Tambah akun kredit'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: type,
-                  decoration: const InputDecoration(labelText: 'Jenis'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'PAYLATER',
-                      child: Text('PayLater pribadi'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'CREDIT_CARD',
-                      child: Text('Kartu kredit'),
-                    ),
-                  ],
-                  onChanged: (value) => setDialogState(() {
-                    type = value!;
-                    if (type == 'PAYLATER') scope = 'PRIVATE';
-                  }),
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: scope,
-                  decoration: const InputDecoration(labelText: 'Kepemilikan'),
-                  items: const [
-                    DropdownMenuItem(value: 'PRIVATE', child: Text('Pribadi')),
-                    DropdownMenuItem(
-                      value: 'HOUSEHOLD',
-                      child: Text('Household'),
-                    ),
-                  ],
-                  onChanged: type == 'PAYLATER'
-                      ? null
-                      : (value) => scope = value!,
-                ),
-                TextField(
-                  controller: provider,
-                  decoration: const InputDecoration(labelText: 'Penyedia'),
-                ),
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Nama akun'),
-                ),
-                TextField(
-                  controller: lastFour,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  decoration: const InputDecoration(
-                    labelText: '4 digit terakhir (opsional)',
-                  ),
-                ),
-                TextField(
-                  controller: limit,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Limit'),
-                ),
-                TextField(
-                  controller: opening,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Tagihan awal'),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _dayField(
-                        'Cutoff',
-                        statementDay,
-                        (v) => statementDay = v,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _dayField(
-                        'Jatuh tempo',
-                        dueDay,
-                        (v) => dueDay = v,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (accepted == true) {
-      await _run(
+    final statementText = TextEditingController(text: '$statementDay');
+    final dueText = TextEditingController(text: '$dueDay');
+    await _formSheet(
+      title: 'Tambah akun kredit',
+      subtitle: 'Biar tagihan tidak terlewat.',
+      primaryLabel: 'Simpan',
+      controllers: [
+        provider,
+        name,
+        lastFour,
+        limit,
+        opening,
+        statementText,
+        dueText,
+      ],
+      submit: () => _attempt(
         () => _credit.createAccount(
           accountType: type,
           scope: scope,
@@ -386,26 +402,154 @@ class _CreditPageState extends ConsumerState<CreditPage> {
           statementDay: statementDay,
           dueDay: dueDay,
         ),
-      );
-    }
-    provider.dispose();
-    name.dispose();
-    lastFour.dispose();
-    limit.dispose();
-    opening.dispose();
+      ),
+      fields: (context, setSheetState) => [
+        FormSection(
+          'Jenis',
+          children: [
+            ChoiceCards<String>(
+              options: const [
+                ChoiceOption(
+                  value: 'CREDIT_CARD',
+                  label: 'Kartu kredit',
+                  icon: Icons.credit_card,
+                ),
+                ChoiceOption(
+                  value: 'PAYLATER',
+                  label: 'PayLater',
+                  icon: Icons.shopping_bag,
+                ),
+              ],
+              value: type,
+              onChanged: (value) => setSheetState(() {
+                type = value;
+                if (type == 'PAYLATER') scope = 'PRIVATE';
+              }),
+            ),
+          ],
+        ),
+        FormSection(
+          'Kepemilikan',
+          children: [
+            ChoiceCards<String>(
+              options: [
+                const ChoiceOption(
+                  value: 'PRIVATE',
+                  label: 'Pribadi',
+                  icon: Icons.person_outline,
+                ),
+                if (type != 'PAYLATER')
+                  const ChoiceOption(
+                    value: 'HOUSEHOLD',
+                    label: 'Keluarga',
+                    icon: Icons.family_restroom,
+                  ),
+              ],
+              value: scope,
+              onChanged: (value) => setSheetState(() {
+                if (type != 'PAYLATER') scope = value;
+              }),
+            ),
+            if (type == 'PAYLATER')
+              const HintBox('PayLater selalu tercatat sebagai akun pribadi.'),
+          ],
+        ),
+        FormSection(
+          'Detail kartu',
+          children: [
+            _pair(
+              _LabeledField(
+                fieldKey: 'provider',
+                label: 'Penyedia',
+                hint: 'mis. BCA',
+                controller: provider,
+              ),
+              _LabeledField(
+                fieldKey: 'lastFour',
+                label: '4 digit akhir',
+                hint: 'opsional',
+                controller: lastFour,
+                number: true,
+                maxLength: 4,
+              ),
+            ),
+            _LabeledField(
+              fieldKey: 'name',
+              label: 'Nama akun',
+              hint: 'mis. Kartu belanja',
+              controller: name,
+            ),
+            _pair(
+              _LabeledField(
+                fieldKey: 'limit',
+                label: 'Limit',
+                hint: 'Rp 0',
+                controller: limit,
+                number: true,
+              ),
+              _LabeledField(
+                fieldKey: 'opening',
+                label: 'Tagihan saat ini',
+                controller: opening,
+                number: true,
+              ),
+            ),
+          ],
+        ),
+        FormSection(
+          'Siklus tagihan',
+          children: _cycleFields(
+            statementText,
+            dueText,
+            (v) => statementDay = v,
+            (v) => dueDay = v,
+          ),
+        ),
+      ],
+    );
   }
 
-  Widget _dayField(String label, int value, ValueChanged<int> onChanged) {
-    final controller = TextEditingController(text: '$value');
-    return TextField(
-      controller: controller,
-      keyboardType: TextInputType.number,
-      decoration: InputDecoration(labelText: '$label (1–31)'),
-      onChanged: (text) {
-        final parsed = int.tryParse(text);
-        if (parsed != null) onChanged(parsed);
-      },
-    );
+  Widget _pair(Widget left, Widget right) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: left),
+      const SizedBox(width: 10),
+      Expanded(child: right),
+    ],
+  );
+
+  /// Isian tanggal siklus: nilai terakhir yang valid dipakai (seperti dulu).
+  List<Widget> _cycleFields(
+    TextEditingController statementText,
+    TextEditingController dueText,
+    ValueChanged<int> onStatement,
+    ValueChanged<int> onDue,
+  ) {
+    ValueChanged<String> parse(ValueChanged<int> onChanged) => (text) {
+      final parsed = int.tryParse(text);
+      if (parsed != null) onChanged(parsed);
+    };
+    return [
+      _pair(
+        _LabeledField(
+          fieldKey: 'statementDay',
+          label: 'Tanggal tutup tagihan',
+          hint: '1–31',
+          controller: statementText,
+          number: true,
+          onChanged: parse(onStatement),
+        ),
+        _LabeledField(
+          fieldKey: 'dueDay',
+          label: 'Tanggal jatuh tempo',
+          hint: '1–31',
+          controller: dueText,
+          number: true,
+          onChanged: parse(onDue),
+        ),
+      ),
+      const HintBox(_cycleHint),
+    ];
   }
 
   Future<void> _showManageAccount(Map<String, dynamic> account) async {
@@ -417,84 +561,14 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     final limit = TextEditingController(text: '${account['creditLimit']}');
     var statementDay = account['statementDay'] as int;
     var dueDay = account['dueDay'] as int;
+    final statementText = TextEditingController(text: '$statementDay');
+    final dueText = TextEditingController(text: '$dueDay');
     var archive = false;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (_, setDialogState) => AlertDialog(
-          title: Text('Kelola ${account['accountName']}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: provider,
-                  decoration: const InputDecoration(labelText: 'Penyedia'),
-                ),
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Nama akun'),
-                ),
-                TextField(
-                  controller: lastFour,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  decoration: const InputDecoration(
-                    labelText: '4 digit terakhir',
-                  ),
-                ),
-                TextField(
-                  controller: limit,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Limit'),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _dayField(
-                        'Cutoff',
-                        statementDay,
-                        (v) => statementDay = v,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _dayField(
-                        'Jatuh tempo',
-                        dueDay,
-                        (v) => dueDay = v,
-                      ),
-                    ),
-                  ],
-                ),
-                if (account['status'] == 'ACTIVE')
-                  CheckboxListTile(
-                    value: archive,
-                    title: const Text('Arsipkan akun'),
-                    subtitle: const Text(
-                      'Hanya bisa jika kewajiban sudah nol.',
-                    ),
-                    onChanged: (value) =>
-                        setDialogState(() => archive = value ?? false),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (accepted == true) {
-      await _run(() async {
+    await _formSheet(
+      title: 'Kelola ${account['accountName']}',
+      primaryLabel: 'Simpan',
+      controllers: [provider, name, lastFour, limit, statementText, dueText],
+      submit: () => _attempt(() async {
         if (archive) {
           await _credit.archiveAccount(
             account['id'] as String,
@@ -512,12 +586,57 @@ class _CreditPageState extends ConsumerState<CreditPage> {
             dueDay: dueDay,
           );
         }
-      });
-    }
-    provider.dispose();
-    name.dispose();
-    lastFour.dispose();
-    limit.dispose();
+      }),
+      fields: (context, setSheetState) => [
+        FormSection(
+          'Detail kartu',
+          children: [
+            _pair(
+              _LabeledField(
+                fieldKey: 'provider',
+                label: 'Penyedia',
+                controller: provider,
+              ),
+              _LabeledField(
+                fieldKey: 'lastFour',
+                label: '4 digit akhir',
+                controller: lastFour,
+                number: true,
+                maxLength: 4,
+              ),
+            ),
+            _LabeledField(
+              fieldKey: 'name',
+              label: 'Nama akun',
+              controller: name,
+            ),
+            _LabeledField(
+              fieldKey: 'limit',
+              label: 'Limit',
+              controller: limit,
+              number: true,
+            ),
+          ],
+        ),
+        FormSection(
+          'Siklus tagihan',
+          children: _cycleFields(
+            statementText,
+            dueText,
+            (v) => statementDay = v,
+            (v) => dueDay = v,
+          ),
+        ),
+        if (account['status'] == 'ACTIVE')
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: archive,
+            title: const Text('Arsipkan akun'),
+            subtitle: const Text('Hanya bisa jika kewajiban sudah nol.'),
+            onChanged: (value) => setSheetState(() => archive = value ?? false),
+          ),
+      ],
+    );
   }
 
   Future<void> _showPurchase(Map<String, dynamic> account) async {
@@ -531,149 +650,155 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     final fee = TextEditingController(text: '0');
     final description = TextEditingController();
     String? categoryId = expenses.first['id'] as String?;
-    var scope = account['scope'] == 'HOUSEHOLD' ? 'HOUSEHOLD' : 'PRIVATE';
+    final householdAccount = account['scope'] == 'HOUSEHOLD';
+    var scope = householdAccount ? 'HOUSEHOLD' : 'PRIVATE';
     var privacy = 'PRIVATE_FULL';
     var tenor = 1;
     var date = DateTime.now();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (_, setDialogState) => AlertDialog(
-          title: Text('Belanja · ${account['accountName']}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: principal,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Pokok'),
-                  onChanged: (_) => setDialogState(() {}),
+    await _formSheet(
+      title: 'Belanja',
+      subtitle: '${account['accountName']}',
+      primaryLabel: 'Catat',
+      controllers: [principal, fee, description],
+      submit: () async {
+        // Sama seperti dialog lama: tanpa kategori, tutup tanpa menyimpan.
+        if (categoryId == null) return null;
+        return _attempt(() async {
+          final result = await _credit.postPurchase(
+            accountId: account['id'] as String,
+            categoryId: categoryId!,
+            principal: principal.text,
+            financingCost: fee.text,
+            tenor: tenor,
+            description: description.text,
+            scope: scope,
+            privacyMode: privacy,
+            transactionDate: date,
+          );
+          if (result == FinancialMutationResult.queued) {
+            _message('Pembelian disimpan dan menunggu sinkronisasi.');
+          }
+        });
+      },
+      fields: (context, setSheetState) => [
+        _gap(
+          TextField(
+            controller: principal,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Pokok'),
+            onChanged: (_) => setSheetState(() {}),
+          ),
+        ),
+        _gap(
+          TextField(
+            controller: fee,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Biaya pembiayaan diketahui',
+            ),
+            onChanged: (_) => setSheetState(() {}),
+          ),
+        ),
+        _gap(
+          TextField(
+            controller: description,
+            decoration: const InputDecoration(labelText: 'Deskripsi'),
+          ),
+        ),
+        _gap(
+          DropdownButtonFormField<String>(
+            initialValue: categoryId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Kategori'),
+            items: [
+              for (final c in expenses)
+                DropdownMenuItem(
+                  value: c['id'] as String,
+                  child: Text('${c['name']}'),
                 ),
-                TextField(
-                  controller: fee,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Biaya pembiayaan diketahui',
+            ],
+            onChanged: (value) => categoryId = value,
+          ),
+        ),
+        _gap(
+          DropdownButtonFormField<int>(
+            initialValue: tenor,
+            decoration: const InputDecoration(labelText: 'Tenor'),
+            items: [
+              for (var i = 1; i <= 36; i++)
+                DropdownMenuItem(value: i, child: Text('$i bulan')),
+            ],
+            onChanged: (value) => setSheetState(() => tenor = value!),
+          ),
+        ),
+        _InstallmentPreview(
+          principal: principal.text,
+          fee: fee.text,
+          tenor: tenor,
+        ),
+        FormSection(
+          'Cakupan transaksi',
+          children: [
+            ChoiceCards<String>(
+              options: [
+                if (!householdAccount)
+                  const ChoiceOption(
+                    value: 'PRIVATE',
+                    label: 'Pribadi',
+                    icon: Icons.person_outline,
                   ),
-                  onChanged: (_) => setDialogState(() {}),
-                ),
-                TextField(
-                  controller: description,
-                  decoration: const InputDecoration(labelText: 'Deskripsi'),
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: categoryId,
-                  decoration: const InputDecoration(labelText: 'Kategori'),
-                  items: [
-                    for (final c in expenses)
-                      DropdownMenuItem(
-                        value: c['id'] as String,
-                        child: Text('${c['name']}'),
-                      ),
-                  ],
-                  onChanged: (value) => categoryId = value,
-                ),
-                DropdownButtonFormField<int>(
-                  initialValue: tenor,
-                  decoration: const InputDecoration(labelText: 'Tenor'),
-                  items: [
-                    for (var i = 1; i <= 36; i++)
-                      DropdownMenuItem(value: i, child: Text('$i bulan')),
-                  ],
-                  onChanged: (value) => setDialogState(() => tenor = value!),
-                ),
-                _InstallmentPreview(
-                  principal: principal.text,
-                  fee: fee.text,
-                  tenor: tenor,
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: scope,
-                  decoration: const InputDecoration(
-                    labelText: 'Cakupan transaksi',
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'PRIVATE', child: Text('Pribadi')),
-                    DropdownMenuItem(
-                      value: 'HOUSEHOLD',
-                      child: Text('Household'),
-                    ),
-                  ],
-                  onChanged: account['scope'] == 'HOUSEHOLD'
-                      ? null
-                      : (value) => setDialogState(() => scope = value!),
-                ),
-                if (scope == 'PRIVATE')
-                  DropdownButtonFormField<String>(
-                    initialValue: privacy,
-                    decoration: const InputDecoration(labelText: 'Privasi'),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'PRIVATE_FULL',
-                        child: Text('Detail pribadi'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'PRIVATE_SUMMARY',
-                        child: Text('Ringkasan pribadi'),
-                      ),
-                    ],
-                    onChanged: (value) => privacy = value!,
-                  ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Tanggal transaksi'),
-                  subtitle: Text(
-                    DateFormat('dd MMM yyyy', 'id_ID').format(date),
-                  ),
-                  trailing: const Icon(Icons.calendar_month),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: dialogContext,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime.now(),
-                      initialDate: date,
-                    );
-                    if (picked != null) setDialogState(() => date = picked);
-                  },
+                const ChoiceOption(
+                  value: 'HOUSEHOLD',
+                  label: 'Keluarga',
+                  icon: Icons.family_restroom,
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Catat'),
+              value: scope,
+              onChanged: (value) => setSheetState(() {
+                if (!householdAccount) scope = value;
+              }),
             ),
           ],
         ),
-      ),
+        if (scope == 'PRIVATE')
+          FormSection(
+            'Privasi',
+            children: [
+              ChoiceCards<String>(
+                options: const [
+                  ChoiceOption(
+                    value: 'PRIVATE_FULL',
+                    label: 'Detail pribadi',
+                    icon: Icons.visibility_off_outlined,
+                  ),
+                  ChoiceOption(
+                    value: 'PRIVATE_SUMMARY',
+                    label: 'Ringkasan pribadi',
+                    icon: Icons.summarize_outlined,
+                  ),
+                ],
+                value: privacy,
+                onChanged: (value) => setSheetState(() => privacy = value),
+              ),
+            ],
+          ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Tanggal transaksi'),
+          subtitle: Text(DateFormat('dd MMM yyyy', 'id_ID').format(date)),
+          trailing: const Icon(Icons.calendar_month),
+          onTap: () async {
+            final picked = await showDatePicker(
+              context: context,
+              firstDate: DateTime(2000),
+              lastDate: DateTime.now(),
+              initialDate: date,
+            );
+            if (picked != null) setSheetState(() => date = picked);
+          },
+        ),
+      ],
     );
-    if (accepted == true && categoryId != null) {
-      await _run(() async {
-        final result = await _credit.postPurchase(
-          accountId: account['id'] as String,
-          categoryId: categoryId!,
-          principal: principal.text,
-          financingCost: fee.text,
-          tenor: tenor,
-          description: description.text,
-          scope: scope,
-          privacyMode: privacy,
-          transactionDate: date,
-        );
-        if (result == FinancialMutationResult.queued) {
-          _message('Pembelian disimpan dan menunggu sinkronisasi.');
-        }
-      });
-    }
-    principal.dispose();
-    fee.dispose();
-    description.dispose();
   }
 
   Future<void> _showPayment(Map<String, dynamic> account) async {
@@ -685,65 +810,86 @@ class _CreditPageState extends ConsumerState<CreditPage> {
       text: 'Pembayaran ${account['accountName']}',
     );
     String? walletId = _wallets.first['id'] as String?;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Bayar tagihan (online)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+    await _formSheet(
+      title: 'Bayar tagihan',
+      subtitle: '${account['accountName']} · memerlukan koneksi',
+      primaryLabel: 'Bayar',
+      controllers: [amount, description],
+      submit: () async {
+        // Sama seperti dialog lama: tanpa dompet, tutup tanpa membayar.
+        if (walletId == null) return null;
+        return _attempt(() async {
+          await _credit.payBill(
+            accountId: account['id'] as String,
+            sourceWalletId: walletId!,
+            amount: amount.text,
+            description: description.text,
+            paymentDate: DateTime.now(),
+          );
+        });
+      },
+      fields: (context, setSheetState) {
+        final p = context.palette;
+        return [
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              border: Border.all(color: p.track),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Sisa tagihan',
+                    style: TextStyle(fontSize: 12, color: p.muted),
+                  ),
+                ),
+                MoneyText(
+                  account['outstanding'],
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          _gap(
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Nominal bayar'),
+            ),
+          ),
+          _gap(
             DropdownButtonFormField<String>(
               initialValue: walletId,
-              decoration: const InputDecoration(labelText: 'Dompet kas'),
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Bayar dari'),
               items: [
                 for (final w in _wallets)
                   DropdownMenuItem(
                     value: w['id'] as String,
-                    child: Text('${w['name']} · ${formatRupiah(w['balance'])}'),
+                    child: Text(
+                      '${w['name']} · ${formatRupiah(w['balance'])}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
               onChanged: (value) => walletId = value,
             ),
-            TextField(
-              controller: amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Nominal'),
-            ),
+          ),
+          _gap(
             TextField(
               controller: description,
               decoration: const InputDecoration(labelText: 'Keterangan'),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Pembayaran dialokasikan ke tagihan tertua, lalu proporsional per scope.',
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Batal'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Bayar'),
+          const HintBox(
+            'Pembayaran dialokasikan ke tagihan tertua, lalu proporsional per scope.',
           ),
-        ],
-      ),
+        ];
+      },
     );
-    if (accepted == true && walletId != null) {
-      await _run(() async {
-        await _credit.payBill(
-          accountId: account['id'] as String,
-          sourceWalletId: walletId!,
-          amount: amount.text,
-          description: description.text,
-          paymentDate: DateTime.now(),
-        );
-      });
-    }
-    amount.dispose();
-    description.dispose();
   }
 
   Future<void> _showDetails(Map<String, dynamic> account) async {
@@ -757,76 +903,66 @@ class _CreditPageState extends ConsumerState<CreditPage> {
       final bills = values[0];
       final installments = values[1];
       final payments = values[2];
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text('Tagihan · ${account['accountName']}'),
-          content: SizedBox(
-            width: 560,
-            child: DefaultTabController(
-              length: 3,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const TabBar(
-                    tabs: [
-                      Tab(text: 'Tagihan'),
-                      Tab(text: 'Cicilan'),
-                      Tab(text: 'Bayar'),
-                    ],
-                  ),
-                  SizedBox(
-                    height: 360,
-                    child: TabBarView(
-                      children: [
-                        _detailList(
-                          bills,
-                          (x) => '${x['periodStart']}–${x['periodEnd']}',
-                          (x) => '${x['status']} · ${formatRupiah(x['outstanding'])}',
-                        ),
-                        installments.isEmpty
-                            ? const Center(child: Text('Belum ada data.'))
-                            : ListView.builder(
-                                itemCount: installments.length,
-                                itemBuilder: (_, index) {
-                                  final item = installments[index];
-                                  return ListTile(
-                                    title: Text(
-                                      '${item['description'] ?? 'Cicilan'} #${item['installmentNumber']}',
-                                    ),
-                                    subtitle: Text(
-                                      '${item['dueDate']} · ${formatRupiah(item['remaining'])} · ${item['scope']}',
-                                    ),
-                                    trailing:
-                                        num.tryParse('${item['remaining']}') ==
-                                            0
-                                        ? null
-                                        : IconButton(
-                                            tooltip: 'Catat refund',
-                                            onPressed: () => _showRefund(item),
-                                            icon: const Icon(Icons.undo),
-                                          ),
-                                  );
-                                },
-                              ),
-                        _detailList(
-                          payments,
-                          (x) => '${x['paymentDate']} · ${x['sourceWallet']}',
-                          (x) => formatRupiah(x['amount']),
-                        ),
-                      ],
-                    ),
-                  ),
+      await BekaraSheet.show<void>(
+        context,
+        title: 'Tagihan',
+        subtitle: '${account['accountName']}',
+        builder: (_) => DefaultTabController(
+          length: 3,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const TabBar(
+                tabs: [
+                  Tab(text: 'Tagihan'),
+                  Tab(text: 'Cicilan'),
+                  Tab(text: 'Bayar'),
                 ],
               ),
-            ),
+              SizedBox(
+                height: 360,
+                child: TabBarView(
+                  children: [
+                    _detailList(
+                      bills,
+                      (x) => '${x['periodStart']}–${x['periodEnd']}',
+                      (x) =>
+                          '${x['status']} · ${formatRupiah(x['outstanding'])}',
+                    ),
+                    installments.isEmpty
+                        ? const Center(child: Text('Belum ada data.'))
+                        : ListView.builder(
+                            itemCount: installments.length,
+                            itemBuilder: (_, index) {
+                              final item = installments[index];
+                              return ListTile(
+                                title: Text(
+                                  '${item['description'] ?? 'Cicilan'} #${item['installmentNumber']}',
+                                ),
+                                subtitle: Text(
+                                  '${item['dueDate']} · ${formatRupiah(item['remaining'])} · ${item['scope']}',
+                                ),
+                                trailing:
+                                    num.tryParse('${item['remaining']}') == 0
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'Catat refund',
+                                        onPressed: () => _showRefund(item),
+                                        icon: const Icon(Icons.undo),
+                                      ),
+                              );
+                            },
+                          ),
+                    _detailList(
+                      payments,
+                      (x) => '${x['paymentDate']} · ${x['sourceWallet']}',
+                      (x) => formatRupiah(x['amount']),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup'),
-            ),
-          ],
         ),
       );
     } catch (error) {
@@ -851,97 +987,69 @@ class _CreditPageState extends ConsumerState<CreditPage> {
   Future<void> _showRefund(Map<String, dynamic> installment) async {
     final amount = TextEditingController(text: '${installment['remaining']}');
     final reason = TextEditingController();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Catat refund kredit'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Nominal refund'),
-            ),
-            TextField(
-              controller: reason,
-              decoration: const InputDecoration(labelText: 'Alasan'),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Refund mengurangi konsumsi dan kewajiban secara audited.',
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Refund'),
-          ),
-        ],
-      ),
-    );
-    if (accepted == true) {
-      await _run(
+    await _formSheet(
+      title: 'Catat refund kredit',
+      primaryLabel: 'Refund',
+      controllers: [amount, reason],
+      submit: () => _attempt(
         () => _credit.refundPurchase(
           purchaseId: installment['purchaseId'] as String,
           amount: amount.text,
           reason: reason.text,
         ),
-      );
-    }
-    amount.dispose();
-    reason.dispose();
+      ),
+      fields: (context, setSheetState) => [
+        _gap(
+          TextField(
+            controller: amount,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Nominal refund'),
+          ),
+        ),
+        _gap(
+          TextField(
+            controller: reason,
+            decoration: const InputDecoration(labelText: 'Alasan'),
+          ),
+        ),
+        const HintBox(
+          'Refund mengurangi konsumsi dan kewajiban secara audited.',
+        ),
+      ],
+    );
   }
 
   Future<void> _showReconcile(Map<String, dynamic> account) async {
     final actual = TextEditingController(text: '${account['outstanding']}');
     final reason = TextEditingController();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Rekonsiliasi ${account['accountName']}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: actual,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Kewajiban aktual'),
-            ),
-            TextField(
-              controller: reason,
-              decoration: const InputDecoration(labelText: 'Alasan'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sesuaikan'),
-          ),
-        ],
-      ),
-    );
-    if (accepted == true) {
-      await _run(
+    await _formSheet(
+      title: 'Rekonsiliasi',
+      subtitle: '${account['accountName']}',
+      primaryLabel: 'Sesuaikan',
+      controllers: [actual, reason],
+      submit: () => _attempt(
         () => _credit.reconcile(
           accountId: account['id'] as String,
           actualLiability: actual.text,
           reason: reason.text,
         ),
-      );
-    }
-    actual.dispose();
-    reason.dispose();
+      ),
+      fields: (context, setSheetState) => [
+        _gap(
+          TextField(
+            controller: actual,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Kewajiban aktual'),
+          ),
+        ),
+        _gap(
+          TextField(
+            controller: reason,
+            decoration: const InputDecoration(labelText: 'Alasan'),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _showImport() async {
@@ -978,136 +1086,143 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     String? incomeId = incomes.first['id'] as String?;
     var scope = 'HOUSEHOLD';
     if (!mounted) return;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Impor ${preview.rows.length} baris'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                constraints: const BoxConstraints(maxHeight: 150),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).dividerColor),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final row in preview.rows.take(5))
-                      ListTile(
-                        dense: true,
-                        title: Text(row.description),
-                        subtitle: Text(
-                          '${DateFormat('dd/MM/yyyy').format(row.date)} · ${row.kind}',
-                        ),
-                        trailing: Text(formatRupiah(row.amount)),
-                      ),
-                    if (preview.rows.length > 5)
-                      Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text('+${preview.rows.length - 5} baris lain'),
-                      ),
-                  ],
-                ),
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: walletId,
-                decoration: const InputDecoration(labelText: 'Dompet'),
-                items: [
-                  for (final w in _wallets)
-                    DropdownMenuItem(
-                      value: w['id'] as String,
-                      child: Text('${w['name']}'),
+    await _formSheet(
+      title: 'Impor ${preview.rows.length} baris',
+      primaryLabel: 'Commit',
+      controllers: const [],
+      submit: () async {
+        // Sama seperti dialog lama: pilihan kosong menutup tanpa impor.
+        if (walletId == null || expenseId == null || incomeId == null) {
+          return null;
+        }
+        return _attempt(() async {
+          final committed =
+              await ImportService(ref.read(supabaseClientProvider)!).commit(
+                fileName: result.files.single.name,
+                preview: preview,
+                walletId: walletId!,
+                expenseCategoryId: expenseId!,
+                incomeCategoryId: incomeId!,
+                scope: scope,
+                privacyMode: 'PRIVATE_FULL',
+              );
+          _message(
+            committed['duplicate'] == true
+                ? 'File ini sudah pernah diimpor; tidak ada duplikasi.'
+                : '${committed['committedRows']} transaksi berhasil diimpor.',
+          );
+        });
+      },
+      fields: (context, setSheetState) {
+        final p = context.palette;
+        return [
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            constraints: const BoxConstraints(maxHeight: 150),
+            decoration: BoxDecoration(
+              border: Border.all(color: p.track),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final row in preview.rows.take(5))
+                  ListTile(
+                    dense: true,
+                    title: Text(row.description),
+                    subtitle: Text(
+                      '${DateFormat('dd/MM/yyyy').format(row.date)} · ${row.kind}',
                     ),
-                ],
-                onChanged: (v) => walletId = v,
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: expenseId,
-                decoration: const InputDecoration(
-                  labelText: 'Kategori pengeluaran',
-                ),
-                items: [
-                  for (final c in expenses)
-                    DropdownMenuItem(
-                      value: c['id'] as String,
-                      child: Text('${c['name']}'),
-                    ),
-                ],
-                onChanged: (v) => expenseId = v,
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: incomeId,
-                decoration: const InputDecoration(
-                  labelText: 'Kategori pemasukan',
-                ),
-                items: [
-                  for (final c in incomes)
-                    DropdownMenuItem(
-                      value: c['id'] as String,
-                      child: Text('${c['name']}'),
-                    ),
-                ],
-                onChanged: (v) => incomeId = v,
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: scope,
-                decoration: const InputDecoration(
-                  labelText: 'Scope seluruh baris',
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'HOUSEHOLD',
-                    child: Text('Household'),
+                    trailing: Text(formatRupiah(row.amount)),
                   ),
-                  DropdownMenuItem(value: 'PRIVATE', child: Text('Pribadi')),
-                ],
-                onChanged: (v) => scope = v!,
+                if (preview.rows.length > 5)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text('+${preview.rows.length - 5} baris lain'),
+                  ),
+              ],
+            ),
+          ),
+          _gap(
+            DropdownButtonFormField<String>(
+              initialValue: walletId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Dompet'),
+              items: [
+                for (final w in _wallets)
+                  DropdownMenuItem(
+                    value: w['id'] as String,
+                    child: Text('${w['name']}'),
+                  ),
+              ],
+              onChanged: (v) => walletId = v,
+            ),
+          ),
+          _gap(
+            DropdownButtonFormField<String>(
+              initialValue: expenseId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Kategori pengeluaran',
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'Commit bersifat atomik dan file yang sama tidak akan diduplikasi.',
+              items: [
+                for (final c in expenses)
+                  DropdownMenuItem(
+                    value: c['id'] as String,
+                    child: Text('${c['name']}'),
+                  ),
+              ],
+              onChanged: (v) => expenseId = v,
+            ),
+          ),
+          _gap(
+            DropdownButtonFormField<String>(
+              initialValue: incomeId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Kategori pemasukan',
+              ),
+              items: [
+                for (final c in incomes)
+                  DropdownMenuItem(
+                    value: c['id'] as String,
+                    child: Text('${c['name']}'),
+                  ),
+              ],
+              onChanged: (v) => incomeId = v,
+            ),
+          ),
+          FormSection(
+            'Cakupan seluruh baris',
+            children: [
+              ChoiceCards<String>(
+                options: const [
+                  ChoiceOption(
+                    value: 'HOUSEHOLD',
+                    label: 'Keluarga',
+                    icon: Icons.family_restroom,
+                  ),
+                  ChoiceOption(
+                    value: 'PRIVATE',
+                    label: 'Pribadi',
+                    icon: Icons.person_outline,
+                  ),
+                ],
+                value: scope,
+                onChanged: (v) => setSheetState(() => scope = v),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
+          const HintBox(
+            'Commit bersifat atomik dan file yang sama tidak akan diduplikasi.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Commit'),
-          ),
-        ],
-      ),
+        ];
+      },
     );
-    if (accepted == true &&
-        walletId != null &&
-        expenseId != null &&
-        incomeId != null) {
-      await _run(() async {
-        final committed = await ImportService(ref.read(supabaseClientProvider)!)
-            .commit(
-              fileName: result.files.single.name,
-              preview: preview,
-              walletId: walletId!,
-              expenseCategoryId: expenseId!,
-              incomeCategoryId: incomeId!,
-              scope: scope,
-              privacyMode: 'PRIVATE_FULL',
-            );
-        _message(
-          committed['duplicate'] == true
-              ? 'File ini sudah pernah diimpor; tidak ada duplikasi.'
-              : '${committed['committedRows']} transaksi berhasil diimpor.',
-        );
-      });
-    }
   }
+
+  Widget _gap(Widget child) =>
+      Padding(padding: const EdgeInsets.only(bottom: 10), child: child);
 
   Future<void> _run(Future<void> Function() action) async {
     try {
@@ -1126,24 +1241,59 @@ class _CreditPageState extends ConsumerState<CreditPage> {
   }
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.label, required this.value});
+/// Isian dengan label di atas kotak (boleh membungkus) agar label panjang
+/// seperti "Tanggal tutup tagihan" tidak terpotong di kolom sempit.
+class _LabeledField extends StatelessWidget {
+  const _LabeledField({
+    required this.fieldKey,
+    required this.label,
+    required this.controller,
+    this.hint,
+    this.number = false,
+    this.maxLength,
+    this.onChanged,
+  });
+
+  final String fieldKey;
   final String label;
-  final String value;
+  final TextEditingController controller;
+  final String? hint;
+  final bool number;
+  final int? maxLength;
+  final ValueChanged<String>? onChanged;
+
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(12),
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(label),
-          const SizedBox(height: 6),
-          Text(value, style: Theme.of(context).textTheme.titleMedium),
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 4),
+            child: Text(
+              label,
+              softWrap: true,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: p.muted,
+              ),
+            ),
+          ),
+          TextField(
+            key: ValueKey('credit-field-$fieldKey'),
+            controller: controller,
+            keyboardType: number ? TextInputType.number : null,
+            maxLength: maxLength,
+            onChanged: onChanged,
+            decoration: InputDecoration(hintText: hint, counterText: ''),
+          ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _InstallmentPreview extends StatelessWidget {
@@ -1167,15 +1317,9 @@ class _InstallmentPreview extends StatelessWidget {
     final feeRegular = (feeValue * 100 ~/ tenor) / 100;
     final regular = principalRegular + feeRegular;
     final last = total - (regular * (tenor - 1));
-    return Card(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Text(
-          'Total ${formatRupiah(total)} · $tenor cicilan · '
-          '${formatRupiah(regular)}${tenor == 1 ? '' : ', terakhir ${formatRupiah(last)}'}',
-        ),
-      ),
+    return HintBox(
+      'Total ${formatRupiah(total)} · $tenor cicilan · '
+      '${formatRupiah(regular)}${tenor == 1 ? '' : ', terakhir ${formatRupiah(last)}'}',
     );
   }
 }
@@ -1184,4 +1328,3 @@ num _inputNumber(String value) {
   final normalized = value.trim().replaceAll('.', '').replaceAll(',', '.');
   return num.tryParse(normalized) ?? -1;
 }
-
