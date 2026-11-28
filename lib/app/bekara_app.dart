@@ -12,7 +12,7 @@ class BekaraApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Bekara',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
+      theme: buildAppTheme(paletteFor(BekaraThemeId.jingga)),
       routerConfig: appRouter,
     );
   }
