@@ -38,3 +38,28 @@ List<TransactionDay> groupTransactionsByDate(
       ),
   ];
 }
+
+enum TransactionTone { income, expense, neutral }
+
+/// Nada nominal: dari jenis transaksi; REVERSAL mengikuti arah ledger
+/// (CREDIT = masuk, DEBIT = keluar); arah null (baris pribadi pasangan) netral.
+TransactionTone transactionTone(Map<String, dynamic> row) =>
+    switch (row['kind']) {
+      'INCOME' => TransactionTone.income,
+      'EXPENSE' => TransactionTone.expense,
+      'REVERSAL' => switch (row['direction']) {
+        'CREDIT' => TransactionTone.income,
+        'DEBIT' => TransactionTone.expense,
+        _ => TransactionTone.neutral,
+      },
+      _ => TransactionTone.neutral,
+    };
+
+/// Judul baris: deskripsi, lalu kategori, lalu "Transaksi pribadi".
+String transactionTitle(Map<String, dynamic> row) {
+  for (final key in ['description', 'category_name']) {
+    final v = row[key];
+    if (v is String && v.trim().isNotEmpty) return v;
+  }
+  return 'Transaksi pribadi';
+}

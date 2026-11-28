@@ -1314,16 +1314,11 @@ class _TransactionsTab extends StatelessWidget {
   Widget _transactionRow(BuildContext context, Map<String, dynamic> t) {
     final p = context.palette;
     final kind = t['kind'] as String?;
-    final direction = t['direction'] as String?;
-    final isIncome =
-        direction == 'IN' || (direction == null && kind == 'INCOME');
-    final isExpense =
-        direction == 'OUT' || (direction == null && kind == 'EXPENSE');
-    final tone = isIncome
-        ? MoneyTone.income
-        : isExpense
-        ? MoneyTone.expense
-        : MoneyTone.neutral;
+    final tone = switch (transactionTone(t)) {
+      TransactionTone.income => MoneyTone.income,
+      TransactionTone.expense => MoneyTone.expense,
+      TransactionTone.neutral => MoneyTone.neutral,
+    };
     final wallet = t['wallet_name'] as String?;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -1345,7 +1340,7 @@ class _TransactionsTab extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        t['description'] as String? ?? 'Transaksi pribadi',
+                        transactionTitle(t),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
