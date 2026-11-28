@@ -47,6 +47,7 @@ dependencies:
   # v11 assumes AGP 9 built-in Kotlin; this project intentionally disables it.
   file_picker: 10.3.10
   shared_preferences: ^2.5.6
+  local_auth: ^3.0.2
 
 dev_dependencies:
   flutter_test:

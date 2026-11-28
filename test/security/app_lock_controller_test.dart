@@ -1,0 +1,128 @@
+import 'package:bekara/app/security/app_lock_controller.dart';
+import 'package:bekara/app/security/device_authenticator.dart';
+import 'package:bekara/app/theme/theme_preferences.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+({ProviderContainer container, InMemoryThemePreferences prefs}) _make(
+  FakeAuthenticator auth, {
+  Map<String, String> stored = const {},
+}) {
+  final prefs = InMemoryThemePreferences();
+  for (final entry in stored.entries) {
+    prefs.write(entry.key, entry.value);
+  }
+  final container = ProviderContainer(
+    overrides: [
+      themePreferencesProvider.overrideWithValue(prefs),
+      deviceAuthenticatorProvider.overrideWithValue(auth),
+    ],
+  );
+  addTearDown(container.dispose);
+  return (container: container, prefs: prefs);
+}
+
+void main() {
+  final t0 = DateTime(2026, 11, 28, 10);
+
+  test('disabled by default and never locks', () async {
+    final h = _make(FakeAuthenticator(available: true));
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    c.onPaused(t0);
+    c.onResumed(t0.add(const Duration(hours: 1)));
+    final s = h.container.read(appLockControllerProvider);
+    expect(s.enabled, isFalse);
+    expect(s.locked, isFalse);
+    expect(s.timeout, const Duration(seconds: 60));
+  });
+
+  test('enabling requires successful authentication', () async {
+    final auth = FakeAuthenticator(available: true, result: false);
+    final h = _make(auth);
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    expect(await c.setEnabled(true), isFalse);
+    expect(h.container.read(appLockControllerProvider).enabled, isFalse);
+    expect(auth.calls, 1);
+    auth.result = true;
+    expect(await c.setEnabled(true), isTrue);
+    expect(h.container.read(appLockControllerProvider).enabled, isTrue);
+    expect(await h.prefs.read('lock.enabled'), 'true');
+  });
+
+  test('locks on cold start when enabled', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true'},
+    );
+    await h.container.read(appLockControllerProvider.notifier).load();
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+  });
+
+  test('relocks only after timeout in background', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true'},
+    );
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    expect(await c.unlock(), isTrue);
+    c.onPaused(t0);
+    c.onResumed(t0.add(const Duration(seconds: 59)));
+    expect(h.container.read(appLockControllerProvider).locked, isFalse);
+    final t1 = t0.add(const Duration(minutes: 5));
+    c.onPaused(t1);
+    c.onResumed(t1.add(const Duration(seconds: 60)));
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+  });
+
+  test('immediate timeout locks on every resume', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true'},
+    );
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    await c.unlock();
+    await c.setTimeout(Duration.zero);
+    expect(await h.prefs.read('lock.timeoutSeconds'), '0');
+    c.onPaused(t0);
+    c.onResumed(t0.add(const Duration(seconds: 1)));
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+  });
+
+  test('unlock clears lock only when authentication succeeds', () async {
+    final auth = FakeAuthenticator(available: true, result: false);
+    final h = _make(auth, stored: {'lock.enabled': 'true'});
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    expect(await c.unlock(), isFalse);
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+    auth.result = true;
+    expect(await c.unlock(), isTrue);
+    expect(h.container.read(appLockControllerProvider).locked, isFalse);
+  });
+
+  test('unsupported device keeps lock unavailable', () async {
+    final auth = FakeAuthenticator(available: false);
+    final h = _make(auth);
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    expect(h.container.read(appLockControllerProvider).available, isFalse);
+    expect(await c.setEnabled(true), isFalse);
+    expect(auth.calls, 0);
+  });
+
+  test('invalid stored timeout falls back to 60 seconds', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.timeoutSeconds': '999'},
+    );
+    await h.container.read(appLockControllerProvider.notifier).load();
+    expect(
+      h.container.read(appLockControllerProvider).timeout,
+      const Duration(seconds: 60),
+    );
+  });
+}
