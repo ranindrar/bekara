@@ -166,3 +166,22 @@ Implementasi Phase 3 selesai secara kode dan otomatisasi lokal. Status release-r
 | Deploy remote visibilitas | PENDING | Migration `202611280001` belum diterapkan ke production |
 
 Catatan perilaku: total saldo dashboard dan forecast kini dihitung per penonton; pasangan tidak menghitung dompet tersembunyi milik pemilik. Detail task dan keputusan final ada di [phase-3 tracker](phase-3-tracker.md); threat model/forward-fix ada di [security and release plan](phase-3-security-and-release.md).
+
+## Tampilan Hangat, tema & kunci aplikasi — 29 November 2026
+
+Branch `feat/warm-theme`: gaya "Hangat & Ramah" (Plus Jakarta Sans, kartu membulat), navigasi lima tab (Beranda, Transaksi, Dompet, Kredit, Lainnya), form keuangan sebagai bottom sheet, empat tema terang (Jingga Senja, Hijau Daun, Biru Laut, Merah Berry) + mode gelap Malam Hangat yang tersimpan per HP, serta kunci aplikasi (sidik jari/wajah/kunci layar HP, jeda Langsung/1 menit/5 menit, penutup cuplikan multitasking tanpa `FLAG_SECURE`). Tidak ada perubahan service/RPC. Nilai palet tidak diubah dari spec §5.1.
+
+| Area | Status | Hasil |
+|---|---|---|
+| Analyzer dan test | PASS | `flutter analyze` tanpa issue; `flutter test` 107 test lulus |
+| Ukuran APK release | PASS | 65.002.147 byte vs baseline 64.015.376 (+986.771 byte, < 1 MB): font Plus Jakarta Sans, `shared_preferences`, `local_auth` + AppCompat |
+| Smoke emulator: login, Beranda, sheet | PASS | Pixel_9 + Supabase lokal + seed demo: sapaan, hero Rp 28.080.000, aksi cepat; catat transaksi lewat sheet tersimpan (hero jadi Rp 28.055.000); tambah PayLater lewat sheet; Tagihan membuka Cash Flow di "Tagihan rutin" |
+| Smoke emulator: tema | PASS dengan catatan | Keempat tema dan Mode gelap berganti langsung; akun istri login di tema Hijau Daun. Tema tersimpan di HP (`theme.id`, `theme.dark`) dan dipakai lagi setelah restart, tetapi pada sebagian cold start kembali ke bawaan, lihat temuan 1 |
+| Smoke emulator: kunci aplikasi | PASS dengan catatan | Kunci aktif lewat PIN layar kunci HP (fallback; sidik jari tidak didaftarkan). Cold start langsung ke "Bekara terkunci" tanpa konten (LockGate di bawah GoRouter asli); latar belakang 70 detik dengan jeda 1 menit, lalu terkunci; "Langsung" terkunci seketika; screenshot aplikasi tetap bisa. Cuplikan multitasking tertutup 3 dari 4 kali, lihat temuan 2 |
+
+Temuan smoke test (belum diperbaiki):
+
+1. **Tema tersimpan tidak selalu dipakai saat cold start.** Bootstrap menunggu `load()` tema paling lama 300 ms lalu memakai bawaan. Di emulator, akses DataStore pertama sering melewati batas itu: 9 dari 15 cold start tampil Jingga Senja/terang meskipun tersimpan `berry`/`dark=true` (debug 6 dari 12, release 3 dari 3); sisanya memuat tema yang benar, jadi masalahnya waktu, bukan penyimpanan. Setelah fallback, layar Tema menampilkan pilihan bawaan dan perubahan berikutnya hanya menulis satu key, sehingga isi penyimpanan dan tampilan bisa tidak sinkron. Perlu dicek di HP fisik; usulan: pakai nilai yang terlambat datang (load ulang setelah frame pertama) atau satu baca gabungan.
+2. **Cuplikan multitasking bisa memperlihatkan konten.** Satu kali (latar belakang pertama tepat setelah mengaktifkan kunci, dari halaman Keamanan) cuplikan Recents menampilkan halaman, bukan penutup. Tiga percobaan lain dari Beranda tertutup. Kemungkinan race antara frame penutup dan snapshot Android.
+3. **Ketersediaan kunci hanya dicek saat bootstrap.** Setelah PIN layar kunci dipasang saat aplikasi terbuka, menu Keamanan tetap menampilkan "Atur kunci layar HP terlebih dahulu" sampai aplikasi di-restart.
+4. **Data akun sebelumnya terlihat setelah ganti akun (sudah ada sebelum branch ini).** Keluar dari suami lalu masuk sebagai istri: Beranda masih menampilkan data suami, termasuk dompet tersembunyinya, sampai di-refresh, dan sapaan tetap "Halo, suami!" sampai cold start. `householdContextProvider` dan `financeDataProvider` tidak di-invalidate saat logout/login.
