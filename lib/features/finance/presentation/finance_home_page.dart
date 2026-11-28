@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import '../../../app/security/app_lock_controller.dart';
 import '../../../app/theme.dart';
 import '../../../ui/ui.dart';
 import 'dashboard_tab.dart';
@@ -1162,17 +1163,24 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: () async {
-                  final result = await FilePicker.platform.pickFiles(
-                    type: FileType.custom,
-                    allowedExtensions: const [
-                      'jpg',
-                      'jpeg',
-                      'png',
-                      'webp',
-                      'pdf',
-                    ],
-                    withData: true,
-                  );
+                  // The picker pauses the app; keep the lock from replacing
+                  // this sheet while it is open.
+                  final result = await ref
+                      .read(appLockControllerProvider.notifier)
+                      .runExternal(
+                        () => FilePicker.platform.pickFiles(
+                          type: FileType.custom,
+                          allowedExtensions: const [
+                            'jpg',
+                            'jpeg',
+                            'png',
+                            'webp',
+                            'pdf',
+                          ],
+                          withData: true,
+                        ),
+                      );
+                  if (!context.mounted) return;
                   if (result == null || result.files.single.bytes == null) {
                     return;
                   }
@@ -1195,7 +1203,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     bytes: file.bytes!,
                   );
                   attachments = await service.list(transaction['id'] as String);
-                  setSheetState(() {});
+                  if (context.mounted) setSheetState(() {});
                 },
                 icon: const Icon(Icons.attach_file),
                 label: const Text('Tambah'),

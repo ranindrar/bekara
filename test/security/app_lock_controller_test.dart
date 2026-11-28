@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 ({ProviderContainer container, InMemoryThemePreferences prefs}) _make(
   FakeAuthenticator auth, {
   Map<String, String> stored = const {},
+  Duration Function()? clock,
 }) {
   final prefs = InMemoryThemePreferences();
   for (final entry in stored.entries) {
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
     overrides: [
       themePreferencesProvider.overrideWithValue(prefs),
       deviceAuthenticatorProvider.overrideWithValue(auth),
+      if (clock != null) lockMonotonicClockProvider.overrideWithValue(clock),
     ],
   );
   addTearDown(container.dispose);
@@ -89,6 +91,99 @@ void main() {
     expect(await h.prefs.read('lock.timeoutSeconds'), '0');
     c.onPaused(t0);
     c.onResumed(t0.add(const Duration(seconds: 1)));
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+  });
+
+  test('setting the clock back while away still relocks', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true'},
+    );
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    await c.unlock();
+    c.onPaused(t0);
+    c.onResumed(t0.subtract(const Duration(hours: 1)));
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+  });
+
+  test('clock set back with the immediate timeout still relocks', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true', 'lock.timeoutSeconds': '0'},
+    );
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    await c.unlock();
+    c.onPaused(t0);
+    c.onResumed(t0.subtract(const Duration(seconds: 5)));
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+  });
+
+  test('monotonic time counts when the wall clock was moved back', () async {
+    var mono = Duration.zero;
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true'},
+      clock: () => mono,
+    );
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    await c.unlock();
+    c.onPaused(t0);
+    mono = const Duration(seconds: 130);
+    // Two minutes passed, but the clock was set back so it reads +10 s.
+    c.onResumed(t0.add(const Duration(seconds: 10)));
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+  });
+
+  test('runExternal: a file picker round trip does not relock', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true', 'lock.timeoutSeconds': '0'},
+    );
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    await c.unlock();
+    final picked = await c.runExternal(() async {
+      c.onPaused(t0);
+      c.onResumed(t0.add(const Duration(seconds: 20)));
+      return 'file.csv';
+    });
+    expect(picked, 'file.csv');
+    expect(h.container.read(appLockControllerProvider).locked, isFalse);
+
+    // Afterwards the normal timeout applies again.
+    c.onPaused(t0.add(const Duration(minutes: 1)));
+    c.onResumed(t0.add(const Duration(minutes: 1, seconds: 1)));
+    expect(h.container.read(appLockControllerProvider).locked, isTrue);
+  });
+
+  test('runExternal: resume arriving after the picker returned', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true', 'lock.timeoutSeconds': '0'},
+    );
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    await c.unlock();
+    await c.runExternal(() async => c.onPaused(t0));
+    c.onResumed(t0.add(const Duration(seconds: 20)));
+    expect(h.container.read(appLockControllerProvider).locked, isFalse);
+  });
+
+  test('runExternal: a long absence during the picker still relocks', () async {
+    final h = _make(
+      FakeAuthenticator(available: true),
+      stored: {'lock.enabled': 'true', 'lock.timeoutSeconds': '0'},
+    );
+    final c = h.container.read(appLockControllerProvider.notifier);
+    await c.load();
+    await c.unlock();
+    await c.runExternal(() async {
+      c.onPaused(t0);
+      c.onResumed(t0.add(const Duration(minutes: 6)));
+    });
     expect(h.container.read(appLockControllerProvider).locked, isTrue);
   });
 

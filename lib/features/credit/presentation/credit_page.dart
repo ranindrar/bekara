@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/security/app_lock_controller.dart';
 import '../../../app/theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../ui/ui.dart';
@@ -1053,11 +1054,17 @@ class _CreditPageState extends ConsumerState<CreditPage> {
   }
 
   Future<void> _showImport() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['csv'],
-      withData: true,
-    );
+    // The picker pauses the app; keep the lock from replacing this page.
+    final result = await ref
+        .read(appLockControllerProvider.notifier)
+        .runExternal(
+          () => FilePicker.platform.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: const ['csv'],
+            withData: true,
+          ),
+        );
+    if (!mounted) return;
     if (result == null || result.files.single.bytes == null) return;
     CsvImportPreview preview;
     try {

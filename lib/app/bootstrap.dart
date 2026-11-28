@@ -39,10 +39,13 @@ Future<AppBootstrap> bootstrapApplication() async {
   }
 
   final themePreferences = SharedThemePreferences();
-  final themeSettings = await _loadThemeSettings(themePreferences);
-
   final authenticator = LocalAuthAuthenticator();
-  final lockState = await _loadLockState(themePreferences, authenticator);
+  // Both read the same preferences; neither is time-bounded, so a slow cold
+  // start can never fall back to the default theme or an unlocked app.
+  final (themeSettings, lockState) = await (
+    loadThemeSettings(themePreferences),
+    _loadLockState(themePreferences, authenticator),
+  ).wait;
 
   final database = AppDatabase();
   return AppBootstrap(
@@ -58,18 +61,22 @@ Future<AppBootstrap> bootstrapApplication() async {
   );
 }
 
-/// Loads the saved theme, waiting at most 300 ms before using the defaults.
-Future<ThemeSettings> _loadThemeSettings(ThemePreferences preferences) async {
+/// Loads the saved theme before the first frame. A failure is logged and
+/// falls back to the default theme.
+Future<ThemeSettings> loadThemeSettings(ThemePreferences preferences) async {
   final container = ProviderContainer(
     overrides: [themePreferencesProvider.overrideWithValue(preferences)],
   );
   try {
-    await container
-        .read(themeControllerProvider.notifier)
-        .load()
-        .timeout(const Duration(milliseconds: 300));
+    await container.read(themeControllerProvider.notifier).load();
     return container.read(themeControllerProvider);
-  } on Object {
+  } on Object catch (error, stackTrace) {
+    AppLogger.error(
+      'Theme settings could not be loaded',
+      error,
+      stackTrace,
+      name: 'bekara.bootstrap',
+    );
     return const ThemeSettings();
   } finally {
     container.dispose();

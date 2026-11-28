@@ -8,6 +8,7 @@ const _timeoutKey = 'lock.timeoutSeconds';
 const _defaultTimeout = Duration(seconds: 60);
 const _allowedTimeoutSeconds = {0, 60, 300};
 const _unlockReason = 'Buka Bekara';
+const _externalGrace = Duration(minutes: 5);
 
 class AppLockState {
   const AppLockState({
@@ -46,11 +47,22 @@ final lockAvailabilityTimeoutProvider = Provider<Duration>(
   (_) => const Duration(seconds: 2),
 );
 
+/// Monotonic time source for the relock timer; unlike the wall clock it
+/// cannot be set back. (It may stop while the device sleeps, so the timer
+/// uses whichever of the two shows more elapsed time.)
+final lockMonotonicClockProvider = Provider<Duration Function()>((_) {
+  final stopwatch = Stopwatch()..start();
+  return () => stopwatch.elapsed;
+});
+
 final appLockControllerProvider =
     NotifierProvider<AppLockController, AppLockState>(AppLockController.new);
 
 class AppLockController extends Notifier<AppLockState> {
   DateTime? _pausedAt;
+  Duration? _pausedAtMonotonic;
+  int _externalDepth = 0;
+  bool _pausedForExternal = false;
   bool _authenticating = false;
   bool _disposed = false;
 
@@ -121,18 +133,46 @@ class AppLockController extends Notifier<AppLockState> {
     await _prefs.write(_timeoutKey, d.inSeconds.toString());
   }
 
+  Duration _monotonicNow() => ref.read(lockMonotonicClockProvider)();
+
   void onPaused(DateTime now) {
     // The system auth prompt also pauses the app; that must not count.
     if (_authenticating) return;
     _pausedAt = now;
+    _pausedAtMonotonic = _monotonicNow();
+    _pausedForExternal = _externalDepth > 0;
   }
 
   void onResumed(DateTime now) {
     final pausedAt = _pausedAt;
+    final pausedAtMonotonic = _pausedAtMonotonic;
     _pausedAt = null;
+    _pausedAtMonotonic = null;
+    var timeout = state.timeout;
+    if (_pausedForExternal && timeout < _externalGrace)
+      timeout = _externalGrace;
+    _pausedForExternal = false;
     if (!state.enabled || state.locked || pausedAt == null) return;
-    if (now.difference(pausedAt) >= state.timeout) {
+    final wall = now.difference(pausedAt);
+    final monotonic = _monotonicNow() - (pausedAtMonotonic ?? Duration.zero);
+    // A wall clock that went backwards was changed while away: lock.
+    // Otherwise take the larger reading: the wall clock keeps running in
+    // deep sleep, the monotonic one cannot be set back.
+    if (wall.isNegative || (wall > monotonic ? wall : monotonic) >= timeout) {
       state = state.copyWith(locked: true);
+    }
+  }
+
+  /// Runs [action], which opens another activity (file picker, ...). The
+  /// app is paused meanwhile; relocking would replace the screen that is
+  /// waiting for the result, so such a pause only relocks after
+  /// [_externalGrace] (or the user's timeout, if longer).
+  Future<T> runExternal<T>(Future<T> Function() action) async {
+    _externalDepth++;
+    try {
+      return await action();
+    } finally {
+      _externalDepth--;
     }
   }
 
