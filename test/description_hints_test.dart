@@ -132,6 +132,27 @@ void main() {
     expect(ranked.single.descriptionKey, 'indomaret');
   });
 
+  test('typed text extends a stored key only at a word boundary', () {
+    expect(
+      DescriptionHints.rank(
+        [hint('air')],
+        'airasia',
+        kind: 'EXPENSE',
+        now: now,
+      ),
+      isEmpty,
+    );
+    expect(
+      DescriptionHints.rank(
+        [hint('air')],
+        'air pdam',
+        kind: 'EXPENSE',
+        now: now,
+      ),
+      hasLength(1),
+    );
+  });
+
   test('rank filters by kind', () {
     expect(
       DescriptionHints.rank([hint('gaji')], 'gaji', kind: 'INCOME', now: now),

@@ -77,8 +77,9 @@ void main() {
 
   test('filled background keeps the accent hue, only darker', () {
     for (final p in allPalettes) {
-      final bg = buildAppTheme(p).filledButtonTheme.style!.backgroundColor!
-          .resolve({})!;
+      final bg = buildAppTheme(
+        p,
+      ).filledButtonTheme.style!.backgroundColor!.resolve({})!;
       final a = HSLColor.fromColor(p.accent);
       final b = HSLColor.fromColor(bg);
       expect((a.hue - b.hue).abs(), lessThan(3));
@@ -101,14 +102,22 @@ void main() {
   });
   test('buttons have normal min width and 52 height', () {
     final t = buildAppTheme(paletteFor(BekaraThemeId.jingga));
-    expect(t.filledButtonTheme.style!.minimumSize!.resolve({}), const Size(64, 52));
-    expect(t.elevatedButtonTheme.style!.minimumSize!.resolve({}), const Size(64, 52));
+    expect(
+      t.filledButtonTheme.style!.minimumSize!.resolve({}),
+      const Size(64, 52),
+    );
+    expect(
+      t.elevatedButtonTheme.style!.minimumSize!.resolve({}),
+      const Size(64, 52),
+    );
   });
 
   test('selected nav label uses accentInk', () {
     final p = paletteFor(BekaraThemeId.jingga);
     final t = buildAppTheme(p);
-    final style = t.navigationBarTheme.labelTextStyle!.resolve({WidgetState.selected});
+    final style = t.navigationBarTheme.labelTextStyle!.resolve({
+      WidgetState.selected,
+    });
     expect(style!.color, p.accentInk);
   });
 }

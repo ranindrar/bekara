@@ -68,7 +68,7 @@ abstract final class DescriptionHints {
       final key = hint.descriptionKey;
       final score = key == typed
           ? 3
-          : key.startsWith(typed) || typed.startsWith(key)
+          : key.startsWith(typed) || typed.startsWith('$key ')
           ? 2
           : key.split(' ').first == typedFirst
           ? 1

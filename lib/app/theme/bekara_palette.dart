@@ -10,11 +10,11 @@ enum BekaraThemeId {
   berry;
 
   String get label => switch (this) {
-        BekaraThemeId.jingga => 'Jingga Senja',
-        BekaraThemeId.daun => 'Hijau Daun',
-        BekaraThemeId.laut => 'Biru Laut',
-        BekaraThemeId.berry => 'Merah Berry',
-      };
+    BekaraThemeId.jingga => 'Jingga Senja',
+    BekaraThemeId.daun => 'Hijau Daun',
+    BekaraThemeId.laut => 'Biru Laut',
+    BekaraThemeId.berry => 'Merah Berry',
+  };
 }
 
 /// Token warna satu tema Bekara, diakses lewat `context.palette`.
@@ -212,11 +212,11 @@ const BekaraPalette malamHangat = BekaraPalette(
 );
 
 BekaraPalette paletteFor(BekaraThemeId id) => switch (id) {
-      BekaraThemeId.jingga => _jingga,
-      BekaraThemeId.daun => _daun,
-      BekaraThemeId.laut => _laut,
-      BekaraThemeId.berry => _berry,
-    };
+  BekaraThemeId.jingga => _jingga,
+  BekaraThemeId.daun => _daun,
+  BekaraThemeId.laut => _laut,
+  BekaraThemeId.berry => _berry,
+};
 
 extension BekaraThemeX on BuildContext {
   BekaraPalette get palette => Theme.of(this).extension<BekaraPalette>()!;

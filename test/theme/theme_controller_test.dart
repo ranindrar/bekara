@@ -20,7 +20,9 @@ void main() {
       overrides: [themePreferencesProvider.overrideWithValue(prefs)],
     );
     addTearDown(c1.dispose);
-    await c1.read(themeControllerProvider.notifier).setTheme(BekaraThemeId.laut);
+    await c1
+        .read(themeControllerProvider.notifier)
+        .setTheme(BekaraThemeId.laut);
     await c1.read(themeControllerProvider.notifier).setDarkMode(true);
     final c2 = ProviderContainer(
       overrides: [themePreferencesProvider.overrideWithValue(prefs)],

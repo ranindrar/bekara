@@ -40,6 +40,9 @@ final financeRefreshProvider = StateProvider<int>((ref) => 0);
 /// once a day. Never throws: suggestions are optional.
 final descriptionHintSeedProvider = FutureProvider<void>((ref) async {
   final userId = ref.watch(currentUserIdProvider);
+  // Retry after a failed (offline) seed whenever finance data refreshes;
+  // the seeder's daily gate prevents repeat fetches after a success.
+  ref.watch(financeRefreshProvider);
   if (userId == null) return;
   try {
     await ref.watch(localDataOwnerProvider.future);

@@ -57,6 +57,12 @@ void main() {
     expect(await store.forOwner('a'), isEmpty);
   });
 
+  test('keys shorter than three letters are not stored', () async {
+    await record('a', 'Ab 12');
+    await store.mergeSeed('a', [seed('e', 4, '2026-11-02')]);
+    expect(await store.forOwner('a'), isEmpty);
+  });
+
   test("forOwner returns only that owner's hints", () async {
     await record('a', 'Indomaret');
     await record('b', 'Alfamart');

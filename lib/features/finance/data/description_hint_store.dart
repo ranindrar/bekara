@@ -9,6 +9,10 @@ import '../domain/description_hints.dart';
 
 const _hintKinds = {'INCOME', 'EXPENSE'};
 
+/// Keys with fewer letters than a suggestion needs would match too much.
+bool _storable(String key) =>
+    key.replaceAll(' ', '').length >= DescriptionHints.minLetters;
+
 /// Reads and writes the user's description hints in the local database.
 class DescriptionHintStore {
   DescriptionHintStore(this.database);
@@ -27,7 +31,7 @@ class DescriptionHintStore {
     required DateTime at,
   }) async {
     final key = DescriptionHints.normalize(description);
-    if (!_hintKinds.contains(kind) || key.isEmpty) return;
+    if (!_hintKinds.contains(kind) || !_storable(key)) return;
     await database.transaction(() async {
       final existing = await _find(
         ownerId,
@@ -64,7 +68,7 @@ class DescriptionHintStore {
       final key = DescriptionHints.normalize(
         row['description'] as String? ?? '',
       );
-      if (!_hintKinds.contains(kind) || key.isEmpty) continue;
+      if (!_hintKinds.contains(kind) || !_storable(key)) continue;
       final seed = _SeedHint(
         kind: kind,
         key: key,
@@ -233,7 +237,12 @@ class DescriptionHintSeeder {
     final last = DateTime.tryParse(
       await preferences.read(keyFor(ownerId)) ?? '',
     );
-    if (last != null && now.difference(last) < interval) return false;
+    if (last != null &&
+        now.difference(last) < interval &&
+        // An account switch wipes the cache; reseed even if seeded today.
+        (await store.forOwner(ownerId)).isNotEmpty) {
+      return false;
+    }
     final List<Map<String, dynamic>> rows;
     try {
       rows = await fetch();

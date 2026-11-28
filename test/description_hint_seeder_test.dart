@@ -81,4 +81,18 @@ void main() {
     expect(await instance.seedIfDue('a'), isTrue);
     expect(fetches, 2);
   });
+
+  test(
+    'returning to an account whose hints were cleared reseeds the same day',
+    () async {
+      final instance = seeder();
+      expect(await instance.seedIfDue('a'), isTrue);
+      expect(await instance.seedIfDue('b'), isTrue);
+      // Account switch back to A wipes the local cache (claimLocalData).
+      await database.clearUserScopedData();
+      now = now.add(const Duration(hours: 1));
+      expect(await instance.seedIfDue('a'), isTrue);
+      expect(await store.forOwner('a'), hasLength(1));
+    },
+  );
 }
