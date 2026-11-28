@@ -17,7 +17,13 @@ import '../../settings/presentation/theme_settings_page.dart';
 import '../../attachments/data/attachment_service.dart';
 import '../../credit/presentation/credit_page.dart';
 import '../../household/domain/household_context.dart';
+import '../../../app/theme/theme_preferences.dart';
+import '../../../core/database/local_data_owner.dart';
+import '../../../core/logging/app_logger.dart';
+import '../data/description_hint_store.dart';
 import '../data/finance_service.dart';
+import '../domain/description_hints.dart';
+import 'hint_suggestion_chip.dart';
 import '../domain/finance_validation.dart';
 import '../domain/transaction_grouping.dart';
 import '../domain/transaction_selection.dart';
@@ -29,6 +35,28 @@ final financeServiceProvider = Provider<FinanceService>(
   ),
 );
 final financeRefreshProvider = StateProvider<int>((ref) => 0);
+
+/// Seeds description hints from the server for the signed-in user, at most
+/// once a day. Never throws: suggestions are optional.
+final descriptionHintSeedProvider = FutureProvider<void>((ref) async {
+  final userId = ref.watch(currentUserIdProvider);
+  // Retry after a failed (offline) seed whenever finance data refreshes;
+  // the seeder's daily gate prevents repeat fetches after a success.
+  ref.watch(financeRefreshProvider);
+  if (userId == null) return;
+  try {
+    await ref.watch(localDataOwnerProvider.future);
+    final finance = ref.read(financeServiceProvider);
+    await DescriptionHintSeeder(
+      store: ref.read(descriptionHintStoreProvider),
+      preferences: ref.read(themePreferencesProvider),
+      fetch: finance.descriptionHints,
+    ).seedIfDue(userId);
+  } catch (_) {
+    AppLogger.info('Description hint seed failed', name: 'bekara.hints');
+  }
+});
+
 final financeDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   ref.watch(financeRefreshProvider);
   ref.watch(currentUserIdProvider);
@@ -70,6 +98,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   @override
   Widget build(BuildContext context) {
     final data = ref.watch(financeDataProvider);
+    ref.watch(descriptionHintSeedProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(_titles[_index]),
@@ -540,6 +569,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       );
       return;
     }
+    var hints = const <DescriptionHint>[];
+    try {
+      hints = await ref.read(descriptionHintStoreProvider).forOwner(userId);
+    } catch (_) {
+      AppLogger.info('Description hints unavailable', name: 'bekara.hints');
+    }
     if (!mounted) return;
     final amount = TextEditingController();
     final description = TextEditingController();
@@ -645,7 +680,22 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 ),
           );
         }
-        if (failure == null) return true;
+        if (failure == null) {
+          if (!transfer) {
+            await _recordHint(
+              ownerId: userId,
+              kind: kind,
+              description: description.text,
+              categoryId: categoryId!,
+              walletId: walletId!,
+              scope: scope,
+              privacyMode: scope == 'HOUSEHOLD'
+                  ? 'HOUSEHOLD_VISIBLE'
+                  : privacyMode,
+            );
+          }
+          return true;
+        }
         _sheetError(validation, failure);
         return null;
       },
@@ -654,6 +704,26 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         child: StatefulBuilder(
           builder: (context, setSheetState) {
             validation.bind(context, setSheetState);
+            final suggestion = transfer
+                ? null
+                : DescriptionHints.suggest(
+                    hints: hints,
+                    text: description.text,
+                    kind: kind,
+                    categories: allCategories,
+                    wallets: wallets,
+                    userId: userId,
+                    now: DateTime.now(),
+                  );
+            // Hidden once the form already matches it (e.g. after a tap).
+            final showSuggestion =
+                suggestion != null &&
+                !(suggestion.categoryId == categoryId &&
+                    suggestion.scope == scope &&
+                    (suggestion.walletId == null ||
+                        suggestion.walletId == walletId) &&
+                    (scope == 'HOUSEHOLD' ||
+                        suggestion.privacyMode == privacyMode));
             final selectableWallets = transfer
                 ? TransactionSelection.transferSources(wallets, userId)
                 : transactionWallets;
@@ -822,7 +892,23 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       decoration: const InputDecoration(
                         labelText: 'Keterangan',
                       ),
+                      onChanged: (_) => setSheetState(() {}),
                     ),
+                    if (showSuggestion)
+                      HintSuggestionChip(
+                        suggestion: suggestion,
+                        onApply: () => setSheetState(() {
+                          categoryId = suggestion.categoryId;
+                          scope = suggestion.scope;
+                          if (scope == 'PRIVATE') {
+                            privacyMode = suggestion.privacyMode;
+                          }
+                          if (suggestion.walletId != null) {
+                            walletId = suggestion.walletId;
+                          }
+                          validation.message = null;
+                        }),
+                      ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Tanggal transaksi'),
@@ -879,6 +965,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       ),
                       if (scope == 'PRIVATE')
                         DropdownButtonFormField<String>(
+                          key: ValueKey('privacy-$privacyMode'),
                           initialValue: privacyMode,
                           decoration: const InputDecoration(
                             labelText: 'Privasi',
@@ -908,6 +995,35 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         ),
       ),
     );
+  }
+
+  /// Menyimpan pilihan transaksi sebagai saran; kegagalan tidak boleh
+  /// menggagalkan transaksi yang sudah tersimpan.
+  Future<void> _recordHint({
+    required String ownerId,
+    required String kind,
+    required String description,
+    required String categoryId,
+    required String walletId,
+    required String scope,
+    required String privacyMode,
+  }) async {
+    try {
+      await ref
+          .read(descriptionHintStoreProvider)
+          .record(
+            ownerId: ownerId,
+            kind: kind,
+            description: description,
+            categoryId: categoryId,
+            walletId: walletId,
+            scope: scope,
+            privacyMode: privacyMode,
+            at: DateTime.now(),
+          );
+    } catch (_) {
+      AppLogger.info('Description hint not recorded', name: 'bekara.hints');
+    }
   }
 
   /// Seperti [_execute], tetapi mengembalikan pesan galat (null = sukses)

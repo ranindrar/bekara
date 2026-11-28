@@ -51,12 +51,13 @@ ThemeData buildAppTheme(BekaraPalette p) {
       );
 
   OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c, width: w),
-      );
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide(color: c, width: w),
+  );
 
-  final buttonShape =
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+  final buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(16),
+  );
   const buttonSize = Size(64, 52);
   const buttonText = TextStyle(
     fontFamily: _fontFamily,
@@ -93,8 +94,10 @@ ThemeData buildAppTheme(BekaraPalette p) {
       errorBorder: border(p.error, 1),
       focusedErrorBorder: border(p.error, 1.5),
       labelStyle: TextStyle(color: p.muted, fontWeight: FontWeight.w600),
-      floatingLabelStyle:
-          TextStyle(color: p.accentInk, fontWeight: FontWeight.w700),
+      floatingLabelStyle: TextStyle(
+        color: p.accentInk,
+        fontWeight: FontWeight.w700,
+      ),
       hintStyle: TextStyle(color: p.muted),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     ),

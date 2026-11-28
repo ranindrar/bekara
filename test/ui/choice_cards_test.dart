@@ -4,25 +4,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('tapping option reports its value and marks it selected',
-      (t) async {
+  testWidgets('tapping option reports its value and marks it selected', (
+    t,
+  ) async {
     final palette = paletteFor(BekaraThemeId.jingga);
     var value = 'a';
-    await t.pumpWidget(MaterialApp(
-      theme: buildAppTheme(palette),
-      home: Scaffold(
-        body: StatefulBuilder(
-          builder: (context, setState) => ChoiceCards<String>(
-            value: value,
-            onChanged: (v) => setState(() => value = v),
-            options: const [
-              ChoiceOption(value: 'a', label: 'Satu', icon: Icons.add),
-              ChoiceOption(value: 'b', label: 'Dua', icon: Icons.remove),
-            ],
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(palette),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => ChoiceCards<String>(
+              value: value,
+              onChanged: (v) => setState(() => value = v),
+              options: const [
+                ChoiceOption(value: 'a', label: 'Satu', icon: Icons.add),
+                ChoiceOption(value: 'b', label: 'Dua', icon: Icons.remove),
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
     Color borderOf(String v) {
       final c = t.widget<Container>(find.byKey(ValueKey('choice-$v')));
       return ((c.decoration as BoxDecoration).border as Border).top.color;

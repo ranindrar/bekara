@@ -9,7 +9,11 @@ import '../../../app/security/app_lock_controller.dart';
 import '../../../app/theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../ui/ui.dart';
+import '../../../core/logging/app_logger.dart';
+import '../../finance/data/description_hint_store.dart';
 import '../../finance/data/finance_service.dart';
+import '../../finance/domain/description_hints.dart';
+import '../../finance/domain/transaction_selection.dart';
 import '../../finance/domain/finance_validation.dart';
 import '../../finance/presentation/finance_home_page.dart'
     show financeServiceProvider;
@@ -1092,6 +1096,31 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     String? expenseId = expenses.first['id'] as String?;
     String? incomeId = incomes.first['id'] as String?;
     var scope = 'HOUSEHOLD';
+    final userId = ref.read(supabaseClientProvider)?.auth.currentUser?.id;
+    var hints = const <DescriptionHint>[];
+    if (userId != null) {
+      try {
+        hints = await ref.read(descriptionHintStoreProvider).forOwner(userId);
+      } catch (_) {
+        AppLogger.info('Description hints unavailable', name: 'bekara.hints');
+      }
+    }
+    Map<int, String> assignedFor(String scope) =>
+        DescriptionHints.importCategories(
+          rows: preview.rows,
+          hints: hints,
+          categories: _categories,
+          scope: scope,
+          now: DateTime.now(),
+        );
+    var assigned = assignedFor(scope);
+    // Pilihan manual per baris; dikosongkan saat cakupan berubah karena
+    // kategori pribadi tidak berlaku untuk cakupan keluarga.
+    final overrides = <int, String>{};
+    String? categoryFor(CsvImportRow row) =>
+        overrides[row.rowNumber] ??
+        assigned[row.rowNumber] ??
+        (row.kind == 'EXPENSE' ? expenseId : incomeId);
     if (!mounted) return;
     await _formSheet(
       title: 'Impor ${preview.rows.length} baris',
@@ -1112,7 +1141,17 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                 incomeCategoryId: incomeId!,
                 scope: scope,
                 privacyMode: 'PRIVATE_FULL',
+                rowCategoryIds: {...assigned, ...overrides},
               );
+          if (committed['duplicate'] != true && userId != null) {
+            await _recordImportHints(
+              userId: userId,
+              rows: preview.rows,
+              categoryFor: categoryFor,
+              walletId: walletId!,
+              scope: scope,
+            );
+          }
           _message(
             committed['duplicate'] == true
                 ? 'File ini sudah pernah diimpor; tidak ada duplikasi.'
@@ -1123,31 +1162,80 @@ class _CreditPageState extends ConsumerState<CreditPage> {
       fields: (context, setSheetState) {
         final p = context.palette;
         return [
+          _gap(
+            Text(
+              '${assigned.length} dari ${preview.rows.length} baris terkategori dari riwayat',
+            ),
+          ),
           Container(
             margin: const EdgeInsets.only(bottom: 10),
-            constraints: const BoxConstraints(maxHeight: 150),
+            height: preview.rows.length * 72.0 < 260
+                ? preview.rows.length * 72.0
+                : 260,
             decoration: BoxDecoration(
               border: Border.all(color: p.track),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final row in preview.rows.take(5))
-                  ListTile(
-                    dense: true,
-                    title: Text(row.description),
-                    subtitle: Text(
-                      '${DateFormat('dd/MM/yyyy').format(row.date)} · ${row.kind}',
-                    ),
-                    trailing: Text(formatRupiah(row.amount)),
+            child: ListView.builder(
+              itemCount: preview.rows.length,
+              itemBuilder: (context, index) {
+                final row = preview.rows[index];
+                final options = TransactionSelection.categories(
+                  _categories,
+                  row.kind,
+                  scope,
+                );
+                final current = categoryFor(row);
+                final value = options.any((c) => c['id'] == current)
+                    ? current
+                    : null;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              row.description,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              '${DateFormat('dd/MM/yyyy').format(row.date)} · ${formatRupiah(row.amount)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButton<String>(
+                          key: ValueKey(
+                            'import-row-${row.rowNumber}-$scope-$value',
+                          ),
+                          value: value,
+                          isExpanded: true,
+                          hint: const Text('Kategori'),
+                          items: [
+                            for (final c in options)
+                              DropdownMenuItem(
+                                value: c['id'] as String,
+                                child: Text(
+                                  '${c['name']}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (v) => setSheetState(() {
+                            if (v != null) overrides[row.rowNumber] = v;
+                          }),
+                        ),
+                      ),
+                    ],
                   ),
-                if (preview.rows.length > 5)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text('+${preview.rows.length - 5} baris lain'),
-                  ),
-              ],
+                );
+              },
             ),
           ),
           _gap(
@@ -1179,7 +1267,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                     child: Text('${c['name']}'),
                   ),
               ],
-              onChanged: (v) => expenseId = v,
+              onChanged: (v) => setSheetState(() => expenseId = v),
             ),
           ),
           _gap(
@@ -1196,7 +1284,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                     child: Text('${c['name']}'),
                   ),
               ],
-              onChanged: (v) => incomeId = v,
+              onChanged: (v) => setSheetState(() => incomeId = v),
             ),
           ),
           FormSection(
@@ -1216,7 +1304,11 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                   ),
                 ],
                 value: scope,
-                onChanged: (v) => setSheetState(() => scope = v),
+                onChanged: (v) => setSheetState(() {
+                  scope = v;
+                  assigned = assignedFor(scope);
+                  overrides.clear();
+                }),
               ),
             ],
           ),
@@ -1226,6 +1318,38 @@ class _CreditPageState extends ConsumerState<CreditPage> {
         ];
       },
     );
+  }
+
+  /// Baris yang berhasil diimpor ikut menjadi saran; kegagalan diabaikan.
+  Future<void> _recordImportHints({
+    required String userId,
+    required List<CsvImportRow> rows,
+    required String? Function(CsvImportRow) categoryFor,
+    required String walletId,
+    required String scope,
+  }) async {
+    try {
+      final store = ref.read(descriptionHintStoreProvider);
+      final now = DateTime.now();
+      for (final row in rows) {
+        final categoryId = categoryFor(row);
+        if (categoryId == null) continue;
+        await store.record(
+          ownerId: userId,
+          kind: row.kind,
+          description: row.description,
+          categoryId: categoryId,
+          walletId: walletId,
+          scope: scope,
+          privacyMode: scope == 'HOUSEHOLD'
+              ? 'HOUSEHOLD_VISIBLE'
+              : 'PRIVATE_FULL',
+          at: now,
+        );
+      }
+    } catch (_) {
+      AppLogger.info('Import hints not recorded', name: 'bekara.hints');
+    }
   }
 
   Widget _gap(Widget child) =>

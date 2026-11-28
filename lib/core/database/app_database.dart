@@ -119,6 +119,31 @@ class LocalCreditInstallments extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Description → category/wallet/scope choices the user made before; feeds
+/// the transaction form and CSV import suggestions. Rebuildable from the
+/// server, so it is not part of backups.
+class LocalDescriptionHints extends Table {
+  TextColumn get ownerId => text()();
+  TextColumn get kind => text()();
+  TextColumn get descriptionKey => text()();
+  TextColumn get categoryId => text()();
+  TextColumn get walletId => text()();
+  TextColumn get scope => text()();
+  TextColumn get privacyMode => text()();
+  IntColumn get useCount => integer().withDefault(const Constant(1))();
+  DateTimeColumn get lastUsedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {
+    ownerId,
+    kind,
+    descriptionKey,
+    categoryId,
+    walletId,
+    scope,
+  };
+}
+
 @DriftDatabase(
   tables: [
     LocalWallets,
@@ -130,6 +155,7 @@ class LocalCreditInstallments extends Table {
     LocalCreditBills,
     LocalCreditNotifications,
     LocalCreditInstallments,
+    LocalDescriptionHints,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -137,7 +163,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'bekara'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   /// Deletes every cached row and queued mutation. All local tables belong to
   /// the account that wrote them, so this runs when a different user signs in.
@@ -161,6 +187,9 @@ class AppDatabase extends _$AppDatabase {
         await migrator.createTable(localCreditBills);
         await migrator.createTable(localCreditNotifications);
         await migrator.createTable(localCreditInstallments);
+      }
+      if (from < 4) {
+        await migrator.createTable(localDescriptionHints);
       }
     },
   );
