@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,6 +10,8 @@ import '../core/logging/app_logger.dart';
 import '../core/providers/core_providers.dart';
 import 'app_locale.dart';
 import 'bekara_app.dart';
+import 'theme/theme_controller.dart';
+import 'theme/theme_preferences.dart';
 
 class AppBootstrap {
   const AppBootstrap({required this.app, required this.overrides});
@@ -32,12 +36,35 @@ Future<AppBootstrap> bootstrapApplication() async {
     );
   }
 
+  final themePreferences = SharedThemePreferences();
+  final themeSettings = await _loadThemeSettings(themePreferences);
+
   final database = AppDatabase();
   return AppBootstrap(
     app: const BekaraApp(),
     overrides: [
       appEnvironmentProvider.overrideWithValue(environment),
       appDatabaseProvider.overrideWithValue(database),
+      themePreferencesProvider.overrideWithValue(themePreferences),
+      initialThemeSettingsProvider.overrideWithValue(themeSettings),
     ],
   );
+}
+
+/// Loads the saved theme, waiting at most 300 ms before using the defaults.
+Future<ThemeSettings> _loadThemeSettings(ThemePreferences preferences) async {
+  final container = ProviderContainer(
+    overrides: [themePreferencesProvider.overrideWithValue(preferences)],
+  );
+  try {
+    await container
+        .read(themeControllerProvider.notifier)
+        .load()
+        .timeout(const Duration(milliseconds: 300));
+    return container.read(themeControllerProvider);
+  } on Object {
+    return const ThemeSettings();
+  } finally {
+    container.dispose();
+  }
 }

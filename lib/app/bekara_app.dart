@@ -3,16 +3,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'router.dart';
 import 'theme.dart';
+import 'theme/theme_controller.dart';
 
 class BekaraApp extends ConsumerWidget {
   const BekaraApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(themeControllerProvider);
     return MaterialApp.router(
       title: 'Bekara',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(paletteFor(BekaraThemeId.jingga)),
+      theme: buildAppTheme(paletteFor(settings.themeId)),
+      darkTheme: buildAppTheme(malamHangat),
+      themeMode: settings.themeMode,
       routerConfig: appRouter,
     );
   }
