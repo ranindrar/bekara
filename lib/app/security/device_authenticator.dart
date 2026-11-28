@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 
 /// Asks the device to verify the user (biometrics, or the device PIN/pattern).
 abstract class DeviceAuthenticator {
   /// Whether the device has biometrics or a screen lock to authenticate with.
-  Future<bool> isAvailable();
+  /// Returns null when that could not be determined (error): callers must not
+  /// treat unknown as "no screen lock".
+  Future<bool?> isAvailable();
 
   /// Returns true only when the user passed verification.
   Future<bool> authenticate(String reason);
@@ -17,11 +21,11 @@ class LocalAuthAuthenticator implements DeviceAuthenticator {
   final LocalAuthentication _auth;
 
   @override
-  Future<bool> isAvailable() async {
+  Future<bool?> isAvailable() async {
     try {
       return await _auth.isDeviceSupported();
     } on Object {
-      return false;
+      return null;
     }
   }
 
@@ -43,14 +47,25 @@ class LocalAuthAuthenticator implements DeviceAuthenticator {
 }
 
 class FakeAuthenticator implements DeviceAuthenticator {
-  FakeAuthenticator({this.available = true, this.result = true});
+  FakeAuthenticator({
+    this.available = true,
+    this.result = true,
+    this.hang = false,
+  });
 
-  bool available;
+  /// null simulates an error while checking availability.
+  bool? available;
+
+  /// When true, isAvailable never completes.
+  bool hang;
   bool result;
   int calls = 0;
 
   @override
-  Future<bool> isAvailable() async => available;
+  Future<bool?> isAvailable() {
+    if (hang) return Completer<bool?>().future;
+    return Future.value(available);
+  }
 
   @override
   Future<bool> authenticate(String reason) async {

@@ -41,38 +41,65 @@ final initialAppLockStateProvider = Provider<AppLockState>(
   (_) => const AppLockState(),
 );
 
+/// Upper bound for the device availability check during load().
+final lockAvailabilityTimeoutProvider = Provider<Duration>(
+  (_) => const Duration(seconds: 2),
+);
+
 final appLockControllerProvider =
     NotifierProvider<AppLockController, AppLockState>(AppLockController.new);
 
 class AppLockController extends Notifier<AppLockState> {
   DateTime? _pausedAt;
   bool _authenticating = false;
+  bool _disposed = false;
 
   @override
-  AppLockState build() => ref.read(initialAppLockStateProvider);
+  AppLockState build() {
+    ref.onDispose(() => _disposed = true);
+    return ref.read(initialAppLockStateProvider);
+  }
 
   ThemePreferences get _prefs => ref.read(themePreferencesProvider);
   DeviceAuthenticator get _auth => ref.read(deviceAuthenticatorProvider);
 
-  /// Reads saved settings. The lock state is published before the device
-  /// check so a slow check can never leave the app unlocked at cold start.
+  /// Reads saved settings and fails closed: the lock state is published
+  /// before the device check, and an unreadable setting counts as locked.
   Future<void> load() async {
-    final enabled = await _prefs.read(_enabledKey) == 'true';
-    final seconds = int.tryParse(await _prefs.read(_timeoutKey) ?? '');
-    final timeout = _allowedTimeoutSeconds.contains(seconds)
-        ? Duration(seconds: seconds!)
-        : _defaultTimeout;
+    bool enabled;
+    Duration timeout = _defaultTimeout;
+    try {
+      enabled = await _prefs.read(_enabledKey) == 'true';
+      final seconds = int.tryParse(await _prefs.read(_timeoutKey) ?? '');
+      if (_allowedTimeoutSeconds.contains(seconds)) {
+        timeout = Duration(seconds: seconds!);
+      }
+    } on Object {
+      if (_disposed) return;
+      state = AppLockState(enabled: true, timeout: timeout, locked: true);
+      return;
+    }
+    if (_disposed) return;
     state = AppLockState(enabled: enabled, timeout: timeout, locked: enabled);
 
-    final available = await _auth.isAvailable();
-    if (enabled && !available) {
-      // The device lost its screen lock: nothing can unlock the app, so
-      // switch the lock off rather than trapping the user.
+    bool? available;
+    try {
+      available = await _auth.isAvailable().timeout(
+        ref.read(lockAvailabilityTimeoutProvider),
+      );
+    } on Object {
+      available = null; // unknown: keep the stored lock as is
+    }
+    if (_disposed) return;
+    if (enabled && available == false) {
+      // The device definitively has no screen lock: nothing can unlock the
+      // app, so switch the lock off rather than trapping the user.
       await _prefs.write(_enabledKey, 'false');
+      if (_disposed) return;
       state = state.copyWith(enabled: false, locked: false, available: false);
       return;
     }
-    state = state.copyWith(available: available);
+    state = state.copyWith(available: available == true);
   }
 
   Future<bool> setEnabled(bool on) async {

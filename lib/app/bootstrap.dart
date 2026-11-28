@@ -77,9 +77,8 @@ Future<ThemeSettings> _loadThemeSettings(ThemePreferences preferences) async {
 }
 
 /// Loads the app-lock state before the first frame so a cold start with the
-/// lock enabled is already locked. The saved flag is published before the
-/// device check, so if that check is slow (bounded to 2 s) the app still
-/// starts locked rather than showing content.
+/// lock enabled is already locked. load() fails closed itself (unreadable
+/// settings count as locked) and bounds only the device availability check.
 Future<AppLockState> _loadLockState(
   ThemePreferences preferences,
   DeviceAuthenticator authenticator,
@@ -91,12 +90,9 @@ Future<AppLockState> _loadLockState(
     ],
   );
   try {
-    await container
-        .read(appLockControllerProvider.notifier)
-        .load()
-        .timeout(const Duration(seconds: 2));
+    await container.read(appLockControllerProvider.notifier).load();
   } on Object {
-    // Keep whatever was published before the failure.
+    // load() handles its own failures; keep whatever it published.
   }
   try {
     return container.read(appLockControllerProvider);

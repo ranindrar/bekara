@@ -125,4 +125,75 @@ void main() {
       const Duration(seconds: 60),
     );
   });
+
+  test('prefs read failure fails closed (locked)', () async {
+    final container = ProviderContainer(
+      overrides: [
+        themePreferencesProvider.overrideWithValue(_ThrowingPrefs()),
+        deviceAuthenticatorProvider.overrideWithValue(
+          FakeAuthenticator(available: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(appLockControllerProvider.notifier).load();
+    final s = container.read(appLockControllerProvider);
+    expect(s.enabled, isTrue);
+    expect(s.locked, isTrue);
+  });
+
+  test('slow availability check leaves stored lock locked', () async {
+    final prefs = InMemoryThemePreferences();
+    await prefs.write('lock.enabled', 'true');
+    final container = ProviderContainer(
+      overrides: [
+        themePreferencesProvider.overrideWithValue(prefs),
+        deviceAuthenticatorProvider.overrideWithValue(
+          FakeAuthenticator(hang: true),
+        ),
+        lockAvailabilityTimeoutProvider.overrideWithValue(
+          const Duration(milliseconds: 20),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(appLockControllerProvider.notifier).load();
+    final s = container.read(appLockControllerProvider);
+    expect(s.enabled, isTrue);
+    expect(s.locked, isTrue);
+    expect(await prefs.read('lock.enabled'), 'true');
+  });
+
+  test('availability error keeps stored lock and prefs untouched', () async {
+    final h = _make(
+      FakeAuthenticator(available: null),
+      stored: {'lock.enabled': 'true'},
+    );
+    await h.container.read(appLockControllerProvider.notifier).load();
+    final s = h.container.read(appLockControllerProvider);
+    expect(s.enabled, isTrue);
+    expect(s.locked, isTrue);
+    expect(s.available, isFalse);
+    expect(await h.prefs.read('lock.enabled'), 'true');
+  });
+
+  test('definitively unsupported device disables a stored lock', () async {
+    final h = _make(
+      FakeAuthenticator(available: false),
+      stored: {'lock.enabled': 'true'},
+    );
+    await h.container.read(appLockControllerProvider.notifier).load();
+    final s = h.container.read(appLockControllerProvider);
+    expect(s.enabled, isFalse);
+    expect(s.locked, isFalse);
+    expect(await h.prefs.read('lock.enabled'), 'false');
+  });
+}
+
+class _ThrowingPrefs implements ThemePreferences {
+  @override
+  Future<String?> read(String key) async => throw StateError('boom');
+
+  @override
+  Future<void> write(String key, String value) async {}
 }
