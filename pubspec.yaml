@@ -62,6 +62,7 @@ dev_dependencies:
   drift_dev: ^2.34.5
   build_runner: ^2.15.1
   mocktail: ^1.0.5
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -73,6 +74,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/brand/bekara_mark.png
 
   fonts:
     - family: PlusJakartaSans
@@ -116,3 +120,12 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "tool/brand/out/icon_legacy.png"
+  adaptive_icon_background: "#FFF8EF"
+  adaptive_icon_foreground: "tool/brand/out/icon_foreground.png"
+  adaptive_icon_monochrome: "tool/brand/out/icon_monochrome.png"
+  adaptive_icon_foreground_inset: 0

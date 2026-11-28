@@ -91,7 +91,7 @@ class PrivacyCover extends StatelessWidget {
     return ColoredBox(
       color: context.palette.background,
       child: const Center(
-        child: IconTile(Icons.account_balance_wallet_outlined, size: 88),
+        child: BekaraLogo(size: 104),
       ),
     );
   }
@@ -151,7 +151,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const IconTile(Icons.lock_outline, size: 88),
+                const BekaraLogo(size: 88),
                 const SizedBox(height: 20),
                 Text(
                   'Bekara terkunci',

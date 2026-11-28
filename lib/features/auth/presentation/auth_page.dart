@@ -53,17 +53,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Center(
-                      child: IconTile(
-                        Icons.account_balance_wallet_outlined,
-                        size: 72,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Bekara',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(fontWeight: FontWeight.w800, color: p.ink),
+                      child: BekaraLogo(size: 88, showWordmark: true),
                     ),
                     const SizedBox(height: 6),
                     Text(

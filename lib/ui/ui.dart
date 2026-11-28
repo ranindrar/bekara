@@ -1,3 +1,4 @@
+export 'bekara_logo.dart';
 export 'bekara_sheet.dart';
 export 'choice_cards.dart';
 export 'form_section.dart';

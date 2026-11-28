@@ -193,3 +193,14 @@ Gelombang perbaikan (review akhir branch):
 5. **Kontras:** container secondary/tertiary didefinisikan; tombol isi, FAB dan `primary` memakai `accentStrong` (Jingga `#BC581E`, Daun `#578039`, lainnya = accent); `accentInk` Jingga `#B5651D` → `#9B5619`.
 6. **Lainnya:** sheet tidak bisa ditutup (Batal/back/seret) saat menyimpan; "Mode gelap" nonaktif saat "Ikuti pengaturan HP"; dompet pasangan di Beranda berlabel "Milik pasangan"; keluar dari layar kunci hanya membuka kunci bila sesi benar-benar hilang; gagal menyimpan pengaturan kunci mengembalikan nilai dan menampilkan SnackBar; ketersediaan kunci layar dicek ulang saat Keamanan dibuka dan saat kembali ke aplikasi; cuplikan Recents dimatikan (API 33+) selama kunci aktif.
 
+## Logo & ikon aplikasi — 29 November 2026
+
+Branch `feat/brand-logo` (dari `feat/warm-theme`): logo rumah + "B" + keluarga (teal `#2A9D8F`, oranye `#E07A3F`) menggantikan ikon bawaan Flutter dan ikon dompet generik. Tema dan palet tidak berubah. Spec: `docs/superpowers/specs/2026-11-29-brand-logo-design.md`.
+
+| Item | Status | Catatan |
+|---|---|---|
+| Pipeline aset logo | DONE CODE | `tool/brand/make_brand_assets.ps1` (PowerShell + WIC, tanpa Python) dari `tool/brand/source/bekara_logo_source.webp`; warna dikunci, test `test/brand/brand_assets_test.dart` |
+| `BekaraLogo` di aplikasi | DONE CODE | Login, layar kunci, penutup privasi, error bootstrap, header onboarding household |
+| Ikon launcher Android | DONE CODE | Adaptive (latar `#FFF8EF`) + monokrom (themed icon) via `flutter_launcher_icons` |
+| Splash Android | DONE CODE | Latar `#FFF8EF` / gelap `#1B1A1F` + logo; Android 12+ memakai `splash_icon` 240dp |
+| Smoke emulator (Pixel 9, API 35) | PASS dengan catatan | Ikon di home utuh (tidak terpotong masker bulat), splash tajam, layar kunci dan penutup privasi berlogo. Catatan: Pixel Launcher menampilkan cincin peach di sekeliling ikon walau aset/APK benar (adaptive XML terpasang) — perlu dicek di HP fisik. Themed icon belum dicek (perlu mengaktifkan "Ikon bertema" di pengaturan wallpaper) |
