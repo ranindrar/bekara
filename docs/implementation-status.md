@@ -185,3 +185,21 @@ Temuan smoke test (belum diperbaiki):
 2. **Cuplikan multitasking bisa memperlihatkan konten.** Satu kali (latar belakang pertama tepat setelah mengaktifkan kunci, dari halaman Keamanan) cuplikan Recents menampilkan halaman, bukan penutup. Tiga percobaan lain dari Beranda tertutup. Kemungkinan race antara frame penutup dan snapshot Android.
 3. **Ketersediaan kunci hanya dicek saat bootstrap.** Setelah PIN layar kunci dipasang saat aplikasi terbuka, menu Keamanan tetap menampilkan "Atur kunci layar HP terlebih dahulu" sampai aplikasi di-restart.
 4. **Data akun sebelumnya terlihat setelah ganti akun (sudah ada sebelum branch ini).** Keluar dari suami lalu masuk sebagai istri: Beranda masih menampilkan data suami, termasuk dompet tersembunyinya, sampai di-refresh, dan sapaan tetap "Halo, suami!" sampai cold start. `householdContextProvider` dan `financeDataProvider` tidak di-invalidate saat logout/login.
+
+## Kategori otomatis dari riwayat — 29 November 2026
+
+Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keterangan transaksi, muncul chip saran "Saran: kategori · dompet · Keluarga/Pribadi" dari riwayat **milik pengguna sendiri**; baru diterapkan bila diketuk. Riwayat disimpan di Drift (schema v4, tabel `local_description_hints`), bertambah setiap transaksi disimpan (juga saat offline), dan di-seed paling sering sekali sehari per pengguna dari RPC `my_description_hints`. Import CSV memberi kategori per baris dari riwayat yang sama (bisa diubah per baris). Rancangan: `docs/superpowers/specs/2026-11-29-auto-category-from-history-design.md`.
+
+| Area | Status | Hasil |
+|---|---|---|
+| Logika saran (normalisasi, peringkat, validasi) | DONE | `description_hints.dart`; kategori diarsip/beda cakupan dilewati, dompet pasangan tidak disarankan |
+| Drift v4 + penyimpanan hint | DONE | Ikut terhapus oleh `clearUserScopedData` saat ganti akun; tidak termasuk backup |
+| RPC `my_description_hints` | DONE (lokal) | Migration `202611290001`; pgTAP 10 assertion (hanya transaksi sendiri; transaksi pasangan, reversed, transfer, tanpa keterangan tidak ikut) |
+| Chip saran di form | DONE | Widget test: muncul tanpa mengubah field, ketuk mengisi, tidak ada di mode Transfer/< 3 huruf, kegagalan simpan hint tidak menggagalkan transaksi |
+| Import CSV per baris | DONE CODE | Payload per baris teruji; UI preview belum diuji di perangkat |
+| Analyzer | PASS* | *Satu info lama `app_lock_controller.dart:153` (curly braces) berasal dari `feat/warm-theme` |
+| Flutter test | PASS | 153 test |
+| PostgreSQL | PASS | 146 assertion pgTAP (7 file) pada Supabase lokal, lint bersih. Migration diterapkan tambahan tanpa `db reset` karena stack lokal dipakai bersama worktree `feat/warm-theme` |
+| Debug APK | PASS | Build dengan `config/local.json` berhasil |
+| Smoke emulator | PENDING | Emulator bersama tidak merender UI (layar hitam, frame 1–4 detik); belum diuji: saran setelah catat, mode pesawat, preview import, ganti akun |
+| Deploy remote `202611290001` | PENDING | Menunggu persetujuan pengguna |
