@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import '../../../app/theme.dart';
 import '../../../ui/ui.dart';
 import 'dashboard_tab.dart';
 
@@ -16,6 +17,7 @@ import '../../credit/presentation/credit_page.dart';
 import '../../household/domain/household_context.dart';
 import '../data/finance_service.dart';
 import '../domain/finance_validation.dart';
+import '../domain/transaction_grouping.dart';
 import '../domain/transaction_selection.dart';
 
 final financeServiceProvider = Provider<FinanceService>(
@@ -1261,6 +1263,14 @@ class _SheetErrorText extends StatelessWidget {
   }
 }
 
+IconData _kindIcon(String? kind) => switch (kind) {
+  'INCOME' => Icons.south_west,
+  'TRANSFER' => Icons.swap_horiz,
+  'REVERSAL' => Icons.undo,
+  'BILL_PAYMENT' => Icons.credit_score,
+  _ => Icons.north_east,
+};
+
 class _TransactionsTab extends StatelessWidget {
   const _TransactionsTab({
     required this.transactions,
@@ -1271,32 +1281,97 @@ class _TransactionsTab extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>> onReverse;
   final ValueChanged<Map<String, dynamic>> onAttachments;
   @override
-  Widget build(BuildContext context) => transactions.isEmpty
-      ? const Center(child: Text('Belum ada transaksi.'))
-      : ListView.builder(
-          itemCount: transactions.length,
-          itemBuilder: (_, i) {
-            final t = transactions[i];
-            return ListTile(
-              onTap: () => onAttachments(t),
-              onLongPress: () => onReverse(t),
-              leading: Icon(
-                t['kind'] == 'INCOME'
-                    ? Icons.south_west
-                    : t['kind'] == 'TRANSFER'
-                    ? Icons.swap_horiz
-                    : Icons.north_east,
+  Widget build(BuildContext context) {
+    if (transactions.isEmpty) {
+      return const EmptyState(
+        icon: Icons.receipt_long,
+        message: 'Belum ada transaksi.',
+      );
+    }
+    final p = context.palette;
+    final days = groupTransactionsByDate(transactions);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        for (final day in days) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+            child: Text(
+              day.label,
+              style: TextStyle(
+                color: p.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
               ),
-              title: Text(
-                t['description'] as String? ??
-                    t['category_name'] as String? ??
-                    t['kind'] as String,
-              ),
-              subtitle: Text('${t['wallet_name']} • ${t['transaction_date']}'),
-              trailing: Text(formatRupiah(t['amount'])),
-            );
-          },
-        );
+            ),
+          ),
+          for (final t in day.items) _transactionRow(context, t),
+        ],
+      ],
+    );
+  }
+
+  Widget _transactionRow(BuildContext context, Map<String, dynamic> t) {
+    final p = context.palette;
+    final kind = t['kind'] as String?;
+    final direction = t['direction'] as String?;
+    final isIncome =
+        direction == 'IN' || (direction == null && kind == 'INCOME');
+    final isExpense =
+        direction == 'OUT' || (direction == null && kind == 'EXPENSE');
+    final tone = isIncome
+        ? MoneyTone.income
+        : isExpense
+        ? MoneyTone.expense
+        : MoneyTone.neutral;
+    final wallet = t['wallet_name'] as String?;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: p.card,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => onAttachments(t),
+          onLongPress: () => onReverse(t),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                IconTile(_kindIcon(kind)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t['description'] as String? ?? 'Transaksi pribadi',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: p.ink,
+                        ),
+                      ),
+                      if (wallet != null)
+                        Text(
+                          wallet,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: p.muted, fontSize: 12),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                MoneyText(t['amount'], tone: tone),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _WalletsTab extends StatelessWidget {
@@ -1310,31 +1385,67 @@ class _WalletsTab extends StatelessWidget {
   final String? currentUserId;
   final ValueChanged<Map<String, dynamic>> onReconcile;
   final ValueChanged<Map<String, dynamic>> onToggleVisibility;
+
   @override
-  Widget build(BuildContext context) => wallets.isEmpty
-      ? const Center(child: Text('Tambahkan dompet pertama Anda.'))
-      : ListView.builder(
-          itemCount: wallets.length,
-          itemBuilder: (_, i) {
-            final w = wallets[i];
-            final ownPrivate =
-                w['ownerId'] == currentUserId && w['isShared'] != true;
-            final visible = w['partnerVisible'] != false;
-            return Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: ListTile(
-                onLongPress: () => onReconcile(w),
-                leading: const Icon(Icons.account_balance_wallet),
-                title: Text(w['name'] as String),
-                subtitle: Text(
-                  ownPrivate && !visible
-                      ? '${w['walletType']} · disembunyikan dari pasangan'
-                      : w['walletType'] as String,
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) {
+    if (wallets.isEmpty) {
+      return const EmptyState(
+        icon: Icons.account_balance_wallet,
+        message: 'Tambahkan dompet pertama Anda.',
+      );
+    }
+    final p = context.palette;
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: wallets.length,
+      itemBuilder: (_, i) {
+        final w = wallets[i];
+        final isMine = w['ownerId'] == currentUserId;
+        final shared = w['isShared'] == true;
+        final ownPrivate = isMine && !shared;
+        final visible = w['partnerVisible'] != false;
+        final label = shared
+            ? 'Bersama'
+            : !isMine
+            ? 'Milik pasangan'
+            : visible
+            ? 'Pribadi · terlihat'
+            : 'Disembunyikan dari pasangan';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: p.card,
+            borderRadius: BorderRadius.circular(18),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onLongPress: () => onReconcile(w),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
                   children: [
-                    Text(formatRupiah(w['balance'])),
+                    IconTile(walletIcon('${w['walletType']}')),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${w['name']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: p.ink,
+                            ),
+                          ),
+                          Text(
+                            label,
+                            style: TextStyle(color: p.muted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    MoneyText(w['balance'], tone: MoneyTone.number),
                     if (ownPrivate)
                       IconButton(
                         tooltip: visible
@@ -1342,33 +1453,79 @@ class _WalletsTab extends StatelessWidget {
                             : 'Tampilkan ke pasangan',
                         icon: Icon(
                           visible ? Icons.visibility : Icons.visibility_off,
+                          color: p.muted,
                         ),
                         onPressed: () => onToggleVisibility(w),
                       ),
                   ],
                 ),
               ),
-            );
-          },
+            ),
+          ),
         );
+      },
+    );
+  }
 }
 
 class _ReportTab extends StatelessWidget {
   const _ReportTab({required this.report});
   final List<Map<String, dynamic>> report;
   @override
-  Widget build(BuildContext context) => report.isEmpty
-      ? const Center(child: Text('Belum ada pengeluaran bulan ini.'))
-      : ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: report.length,
-          itemBuilder: (_, i) {
-            final r = report[i];
-            return ListTile(
-              leading: CircleAvatar(child: Text('${i + 1}')),
-              title: Text(r['category'] as String),
-              trailing: Text(formatRupiah(r['amount'])),
-            );
-          },
+  Widget build(BuildContext context) {
+    if (report.isEmpty) {
+      return const EmptyState(
+        icon: Icons.bar_chart,
+        message: 'Belum ada pengeluaran bulan ini.',
+      );
+    }
+    final p = context.palette;
+    double amountOf(Map<String, dynamic> r) =>
+        num.tryParse('${r['amount']}')?.toDouble() ?? 0;
+    final maxAmount = report
+        .map(amountOf)
+        .fold<double>(0, (a, b) => a > b ? a : b);
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: report.length,
+      itemBuilder: (_, i) {
+        final r = report[i];
+        final fraction = maxAmount > 0
+            ? (amountOf(r) / maxAmount).clamp(0.0, 1.0)
+            : 0.0;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      r['category'] as String,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
+                      ),
+                    ),
+                  ),
+                  MoneyText(r['amount'], tone: MoneyTone.expense),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: fraction,
+                  minHeight: 8,
+                  backgroundColor: p.track,
+                  valueColor: AlwaysStoppedAnimation(p.accent),
+                ),
+              ),
+            ],
+          ),
         );
+      },
+    );
+  }
 }
