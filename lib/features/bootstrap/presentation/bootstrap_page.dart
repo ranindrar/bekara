@@ -6,7 +6,7 @@ import '../../../core/providers/core_providers.dart';
 import '../../../ui/ui.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../household/domain/household_context.dart';
-import '../../household/presentation/household_gate.dart';
+import '../../household/presentation/invite_partner_sheet.dart';
 
 class BootstrapPage extends ConsumerWidget {
   const BootstrapPage({super.key, this.householdContext});
@@ -37,7 +37,7 @@ class BootstrapPage extends ConsumerWidget {
               const SizedBox(height: 12),
               if (householdContext!.isOwner)
                 OutlinedButton.icon(
-                  onPressed: () => _showInvitationDialog(context, ref),
+                  onPressed: () => showInvitePartnerSheet(context, ref),
                   icon: const Icon(Icons.person_add_alt_1),
                   label: const Text('Undang pasangan'),
                 ),
@@ -77,66 +77,6 @@ class BootstrapPage extends ConsumerWidget {
             ],
           ],
         ),
-      ),
-    );
-  }
-
-  Future<void> _showInvitationDialog(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final email = TextEditingController();
-    final error = SheetError();
-    final invitation = await BekaraSheet.show<Map<String, dynamic>>(
-      context,
-      title: 'Undang pasangan',
-      subtitle: 'Pasangan bergabung dengan kode undangan.',
-      primaryLabel: 'Buat undangan',
-      onPrimary: () async {
-        try {
-          return await ref
-              .read(householdServiceProvider)
-              .createInvitation(email.text);
-        } catch (_) {
-          const message = 'Undangan gagal dibuat.';
-          if (!error.show(message) && context.mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text(message)));
-          }
-          return null;
-        }
-      },
-      builder: (_) => DisposeWith(
-        controllers: [email],
-        child: StatefulBuilder(
-          builder: (context, setSheetState) {
-            error.bind(context, setSheetState);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Email pasangan',
-                  ),
-                ),
-                SheetErrorText(error.message),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-    if (invitation == null || !context.mounted) return;
-    await BekaraSheet.show<bool>(
-      context,
-      title: 'Kode undangan dibuat',
-      cancelLabel: 'Selesai',
-      builder: (_) => SelectableText(
-        'Bagikan kode berikut kepada ${invitation['email']}:\n\n${invitation['token']}\n\nKode berlaku selama 7 hari.',
       ),
     );
   }
