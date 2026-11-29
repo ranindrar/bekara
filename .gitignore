@@ -56,3 +56,8 @@ config/*.env
 
 # Brainstorm mockups
 .superpowers/
+
+# Release signing (keystore lives in D:/Project/Bekara-backups/keystore)
+android/key.properties
+*.jks
+*.keystore
