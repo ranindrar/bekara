@@ -80,10 +80,6 @@ async function fetchLive(baseUrl) {
   return res.json();
 }
 
-function semverKey(v) {
-  return v.split('.').map((n) => n.padStart(6, '0')).join('.');
-}
-
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const { version, build } = readVersion();
@@ -104,7 +100,9 @@ async function main() {
   const minBuild = args.minBuild ?? (live ? Number(live.min_build) || 1 : 1);
   if (minBuild > build) fail(`--min-build ${minBuild} lebih besar dari build ${build}`);
 
-  const apkName = `bekara-${version}.apk`;
+  // Unique per build: a reused name could be served stale by the CDN and
+  // reinstall the old build (an update loop under --min-build).
+  const apkName = `bekara-${version}-b${build}.apk`;
   const manifest = {
     version,
     build,
@@ -136,7 +134,7 @@ async function main() {
 
   // APK first, so latest.json never points at a file that is not there yet.
   run('npx', ['supabase', 'storage', 'cp', apkPath, `ss:///${bucket}/${apkName}`, '--remote',
-    '--content-type', 'application/vnd.android.package-archive']);
+    '--content-type', 'application/vnd.android.package-archive', '--cache-control', 'max-age=86400']);
   const jsonArgs = ['supabase', 'storage', 'cp', manifestPath, `ss:///${bucket}/latest.json`, '--remote',
     '--cache-control', 'max-age=60', '--content-type', 'application/json'];
   if (!run('npx', jsonArgs, { allowFail: true })) {
@@ -150,8 +148,9 @@ async function main() {
 
   // Keep the newest APKs only: Storage on the Free plan is 1 GB.
   const listing = capture('npx', ['supabase', 'storage', 'ls', `ss:///${bucket}/`, '--remote']);
-  const apks = [...new Set(listing.out.match(/bekara-\d+\.\d+\.\d+\.apk/g) ?? [])]
-    .sort((a, b) => semverKey(b.slice(7, -4)).localeCompare(semverKey(a.slice(7, -4))));
+  const buildOf = (name) => Number(name.match(/-b(\d+)\.apk$/)[1]);
+  const apks = [...new Set(listing.out.match(/bekara-\d+\.\d+\.\d+-b\d+\.apk/g) ?? [])]
+    .sort((a, b) => buildOf(b) - buildOf(a));
   for (const old of apks.slice(args.keep)) {
     if (old === apkName) continue;
     run('npx', ['supabase', 'storage', 'rm', `ss:///${bucket}/${old}`, '--remote'], { allowFail: true });

@@ -21,9 +21,6 @@ class UpdateGate extends ConsumerStatefulWidget {
 }
 
 class _UpdateGateState extends ConsumerState<UpdateGate> {
-  /// "Nanti" lasts until the app is opened again.
-  bool _dismissed = false;
-
   @override
   Widget build(BuildContext context) {
     final status = ref.watch(updateStatusProvider).valueOrNull;
@@ -34,7 +31,9 @@ class _UpdateGateState extends ConsumerState<UpdateGate> {
       return _RequiredUpdateScreen(release: release);
     }
     final showPrompt =
-        decision == UpdateDecision.optional && release != null && !_dismissed;
+        decision == UpdateDecision.optional &&
+        release != null &&
+        ref.watch(dismissedUpdateBuildProvider) != release.build;
     // The child keeps the same position in the tree whether or not the
     // prompt shows, so dismissing it never resets navigation.
     return Stack(
@@ -43,7 +42,10 @@ class _UpdateGateState extends ConsumerState<UpdateGate> {
         if (showPrompt)
           _UpdatePrompt(
             release: release,
-            onLater: () => setState(() => _dismissed = true),
+            // The download, if any, carries on; About shows its progress.
+            onLater: () =>
+                ref.read(dismissedUpdateBuildProvider.notifier).state =
+                    release.build,
           ),
       ],
     );
@@ -225,7 +227,7 @@ class UpdateActionPanel extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           body,
-          if (onLater != null && progress is! Downloading)
+          if (onLater != null)
             TextButton(onPressed: onLater, child: const Text('Nanti')),
         ],
       ),

@@ -24,7 +24,7 @@ Desain: [spec](superpowers/specs/2026-11-29-in-app-update-design.md).
    Script ini:
    - memastikan build lebih tinggi dari yang live;
    - build APK release (arm64; tambah `--universal` untuk semua arsitektur);
-   - mengunggah `bekara-<versi>.apk`, lalu `latest.json` (cache 60 detik);
+   - mengunggah `bekara-<versi>-b<build>.apk`, lalu `latest.json` (cache 60 detik);
    - memverifikasi `latest.json` live;
    - menghapus APK lama (menyimpan 3 terbaru; ubah dengan `--keep`).
 4. `--dry-run` hanya menampilkan isi `latest.json` tanpa build atau unggah.
@@ -52,4 +52,4 @@ Dashboard Supabase → Storage → New bucket → nama `app-releases`, centang *
 
 ## Memasang pertama kali di HP baru
 
-Buka `https://<project>.supabase.co/storage/v1/object/public/app-releases/bekara-<versi>.apk` di browser HP, unduh, lalu instal (izinkan "instal aplikasi tidak dikenal" untuk browser). Setelah itu update berikutnya berjalan dari dalam app.
+Buka `https://<project>.supabase.co/storage/v1/object/public/app-releases/bekara-<versi>-b<build>.apk` di browser HP, unduh, lalu instal (izinkan "instal aplikasi tidak dikenal" untuk browser). Setelah itu update berikutnya berjalan dari dalam app.

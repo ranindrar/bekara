@@ -150,6 +150,70 @@ void main() {
     });
   }
 
+  testWidgets('Nanti stays available during download', (t) async {
+    final installer = FakeInstaller();
+    await _pump(t, UpdateDecision.optional, installer: installer);
+    await t.tap(find.text('Perbarui'));
+    await t.pump();
+    installer.controller!.add(const Downloading(10));
+    await t.pump();
+    await t.tap(find.text('Nanti'));
+    await t.pump();
+    expect(find.text('Mengunduh 10%'), findsNothing);
+    expect(find.byKey(_childKey), findsOneWidget);
+  });
+
+  testWidgets('download stream ending without result offers retry', (
+    t,
+  ) async {
+    final installer = FakeInstaller();
+    await _pump(t, UpdateDecision.required, installer: installer);
+    await t.tap(find.text('Perbarui'));
+    await t.pump();
+    installer.controller!.add(const Downloading(60));
+    await installer.controller!.close();
+    await t.pump();
+    expect(find.text('Coba lagi'), findsOneWidget);
+  });
+
+  testWidgets('Nanti survives the gate being rebuilt (app lock)', (t) async {
+    final show = ValueNotifier(true);
+    final container = ProviderContainer(
+      overrides: [
+        updateStatusProvider.overrideWith(
+          (ref) async => _status(UpdateDecision.optional),
+        ),
+        apkInstallerProvider.overrideWithValue(FakeInstaller()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildAppTheme(paletteFor(BekaraThemeId.jingga)),
+          builder: (context, child) => ValueListenableBuilder<bool>(
+            valueListenable: show,
+            // Mimics LockGate replacing the subtree while locked.
+            builder: (_, visible, _) => visible
+                ? UpdateGate(child: child!)
+                : const Text('terkunci', textDirection: TextDirection.ltr),
+          ),
+          home: const Scaffold(body: Text('isi aplikasi', key: _childKey)),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.tap(find.text('Nanti'));
+    await t.pump();
+    show.value = false;
+    await t.pump();
+    show.value = true;
+    await t.pump();
+    expect(find.text('Perbarui'), findsNothing);
+    expect(find.byKey(_childKey), findsOneWidget);
+  });
+
   testWidgets('update overlay is not built while locked', (t) async {
     await _pump(
       t,

@@ -32,9 +32,21 @@ class UpdateInstallerController extends Notifier<InstallProgress?> {
           (progress) => state = progress,
           onError: (Object _) =>
               state = const InstallFailed('Pembaruan gagal. Coba lagi.'),
+          // A stream that ends mid-download must never leave the user
+          // without a button (the required screen would be stuck).
+          onDone: () {
+            if (state is Downloading) {
+              state = const InstallFailed('Unduhan terhenti. Coba lagi.');
+            }
+          },
         );
   }
 }
+
+/// Build whose optional prompt the user postponed with "Nanti". Lives in a
+/// provider (not widget state) so the app lock, which unmounts the gate,
+/// does not bring the prompt back; a cold start resets it.
+final dismissedUpdateBuildProvider = StateProvider<int?>((_) => null);
 
 final updateInstallerControllerProvider =
     NotifierProvider<UpdateInstallerController, InstallProgress?>(
