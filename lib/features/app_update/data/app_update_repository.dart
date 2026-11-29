@@ -27,9 +27,9 @@ class AppUpdateRepository {
       Uri.parse('$_base/storage/v1/object/public/$bucket/$name');
 
   /// The `t` query defeats stale CDN copies right after a release.
-  Uri manifestUri() => _object('latest.json').replace(
-    queryParameters: {'t': '${_now().millisecondsSinceEpoch}'},
-  );
+  Uri manifestUri() => _object(
+    'latest.json',
+  ).replace(queryParameters: {'t': '${_now().millisecondsSinceEpoch}'});
 
   Uri apkUri(AppRelease release) => _object(release.apk);
 

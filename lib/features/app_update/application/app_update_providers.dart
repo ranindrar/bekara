@@ -23,12 +23,12 @@ class UpdateStatus {
   final bool checkFailed;
 }
 
-final installedVersionProvider = FutureProvider<({String version, int build})>(
-  (ref) async {
-    final info = await PackageInfo.fromPlatform();
-    return (version: info.version, build: int.tryParse(info.buildNumber) ?? 0);
-  },
-);
+final installedVersionProvider = FutureProvider<({String version, int build})>((
+  ref,
+) async {
+  final info = await PackageInfo.fromPlatform();
+  return (version: info.version, build: int.tryParse(info.buildNumber) ?? 0);
+});
 
 final appUpdateRepositoryProvider = Provider<AppUpdateRepository?>((ref) {
   final environment = ref.watch(appEnvironmentProvider);

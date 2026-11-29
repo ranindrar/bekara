@@ -122,8 +122,10 @@ void main() {
     await _pump(t, UpdateDecision.optional, installer: installer);
     await t.tap(find.text('Perbarui'));
     await t.pump();
-    expect(installer.calls.single.$1.toString(),
-        'https://x.supabase.co/storage/v1/object/public/app-releases/bekara-0.2.0.apk');
+    expect(
+      installer.calls.single.$1.toString(),
+      'https://x.supabase.co/storage/v1/object/public/app-releases/bekara-0.2.0.apk',
+    );
     expect(installer.calls.single.$2, 'bekara-0.2.0.apk');
     installer.controller!.add(const Downloading(40));
     await t.pump();

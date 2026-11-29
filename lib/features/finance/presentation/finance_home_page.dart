@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import '../../app_update/presentation/about_update_page.dart';
 import '../../../app/security/app_lock_controller.dart';
 import '../../../app/theme.dart';
 import '../../../ui/ui.dart';
@@ -186,6 +187,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       onCategory: _showCategoryDialog,
                       onTheme: _openTheme,
                       onSecurity: _openSecurity,
+                      onAbout: _openAbout,
                       onLogout: () => ref.read(authServiceProvider)?.signOut(),
                     ),
                   ],
@@ -293,6 +295,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const SecuritySettingsPage()),
     );
+  }
+
+  void _openAbout() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const AboutUpdatePage()));
   }
 
   Future<void> _toggleWalletVisibility(Map<String, dynamic> wallet) async {
