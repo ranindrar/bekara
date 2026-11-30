@@ -3,7 +3,7 @@ create extension if not exists pgtap;
 set local role postgres;
 set local search_path = extensions, public;
 
-select plan(35);
+select plan(50);
 
 -- Household: Randy (owner) and Sari (partner). Wallets: shared Kas, Randy's private BCA,
 -- Sari's private Mandiri.
@@ -192,6 +192,72 @@ select is((select jsonb_typeof(body->'wallets') || '/' || jsonb_typeof(body->'ca
     || jsonb_typeof(body->'dashboard') from pulls where name = 'page2'),
   'array/array/object', 'incremental pages carry wallets/categories/dashboard');
 
+-- ---------- Snapshot paging ----------
+select set_config('request.jwt.claim.sub', '80000000-0000-0000-0000-000000000001', true);
+insert into pulls values ('snap1', public.sync_pull(0, 2));
+insert into pulls values ('snap2', public.sync_pull(0, 2,
+  (select (body->>'snapshotAfter')::uuid from pulls where name = 'snap1'),
+  (select (body->>'nextCursor')::bigint from pulls where name = 'snap1')));
+insert into pulls values ('snap3', public.sync_pull(0, 2,
+  (select (body->>'snapshotAfter')::uuid from pulls where name = 'snap2'),
+  (select (body->>'nextCursor')::bigint from pulls where name = 'snap2')));
+select is((select string_agg(jsonb_array_length(body->'transactions') || '/' || (body->>'hasMore')
+    || '/' || (body->>'snapshot'), ',' order by name) from pulls where name like 'snap_'),
+  '2/true/true,2/true/true,1/false/true', 'snapshot pages of result_limit rows until hasMore is false');
+select is((select count(distinct t->>'id')::int from pulls, jsonb_array_elements(body->'transactions') t
+    where name like 'snap_'), (select count(*)::int from public.transaction_aggregates
+    where household_id = '80000000-0000-0000-0000-000000000010'), 'snapshot pages cover every row once');
+select is((select count(distinct body->>'nextCursor')::int from pulls where name like 'snap_'), 1,
+  'nextCursor stays at the first page''s cursor across snapshot pages');
+select is((select body->>'snapshotAfter' from pulls where name = 'snap3'),
+  (select max(id::text) from public.transaction_aggregates
+    where household_id = '80000000-0000-0000-0000-000000000010'),
+  'snapshotAfter is the last id of the page');
+select is((select body->'snapshotAfter' from pulls where name = 'page2'), 'null'::jsonb,
+  'incremental pages carry no snapshotAfter');
+select set_config('request.jwt.claim.sub', '80000000-0000-0000-0000-000000000002', true);
+
+-- ---------- Cursor never passes a running transaction ----------
+select ok(public.sync_change_settled('5'::xid8, '6'::xid8, null), 'a change older than xmin is settled');
+select ok(not public.sync_change_settled('6'::xid8, '6'::xid8, null), 'a change at xmin may still be running');
+select ok(public.sync_change_settled('7'::xid8, '6'::xid8, '7'::xid8), 'the reader''s own changes are visible');
+select ok(not public.sync_change_settled('7'::xid8, '6'::xid8, '8'::xid8), 'other running changes are not');
+
+-- Household 2 (no transactions of the caller): change A takes the lower sequence in transaction 1000
+-- that is still running; change B takes a higher sequence in transaction 900 that has committed.
+insert into public.households(id, name, owner_id, reporting_start_day)
+values ('82000000-0000-0000-0000-000000000010', 'Rumah Urutan', '80000000-0000-0000-0000-000000000001', 1);
+insert into public.sync_changes(household_id, entity, entity_id, operation, txid)
+values ('82000000-0000-0000-0000-000000000010', 'TRANSACTION', '82000000-0000-0000-0000-0000000000aa', 'UPSERT',
+  '1000'::xid8);
+insert into public.sync_changes(household_id, entity, entity_id, operation, txid)
+values ('82000000-0000-0000-0000-000000000010', 'TRANSACTION', '82000000-0000-0000-0000-0000000000bb', 'UPSERT',
+  '900'::xid8);
+insert into pulls values ('order', jsonb_build_object(
+  'a', (select sequence from public.sync_changes where entity_id = '82000000-0000-0000-0000-0000000000aa'),
+  'b', (select sequence from public.sync_changes where entity_id = '82000000-0000-0000-0000-0000000000bb')));
+insert into pulls values ('order_running', public.sync_changes_page(
+  '82000000-0000-0000-0000-000000000010', 0, 10, '1000'::xid8, null));
+select is((select jsonb_build_array(body->'transactions'->0->>'id', jsonb_array_length(body->'transactions'),
+    (body->>'nextCursor')::bigint = (select (body->>'b')::bigint from pulls where name = 'order'),
+    body->'hasMore') from pulls where name = 'order_running'),
+  '["82000000-0000-0000-0000-0000000000bb", 1, true, false]'::jsonb,
+  'while A''s transaction runs only B is returned');
+select is(public.sync_snapshot_cursor('82000000-0000-0000-0000-000000000010', '1000'::xid8, null),
+  (select (body->>'b')::bigint from pulls where name = 'order'), 'snapshot cursor stops before running A');
+select is(public.sync_snapshot_cursor('82000000-0000-0000-0000-000000000010', '900'::xid8, null), 0::bigint,
+  'snapshot cursor is 0 while every change may still be running');
+insert into pulls values ('order_done', public.sync_changes_page('82000000-0000-0000-0000-000000000010',
+  (select (body->>'nextCursor')::bigint from pulls where name = 'order_running'), 10, '2000'::xid8, null));
+select is((select jsonb_build_array(body->'transactions'->0->>'id', jsonb_array_length(body->'transactions'),
+    (body->>'nextCursor')::bigint = (select (body->>'a')::bigint from pulls where name = 'order'))
+    from pulls where name = 'order_done'),
+  '["82000000-0000-0000-0000-0000000000aa", 1, true]'::jsonb,
+  'after A commits, the cursor past B still brings A (lower sequence)');
+select is((select jsonb_array_length(public.sync_changes_page('82000000-0000-0000-0000-000000000010',
+    (select (body->>'nextCursor')::bigint from pulls where name = 'order_done'), 10, '2000'::xid8, null)
+    ->'transactions')), 0, 'and nothing twice');
+
 -- ---------- Re-emit when a wallet, category or person is renamed ----------
 insert into pulls values ('cursor_before_rename',
   jsonb_build_object('c', (select max(sequence) from public.sync_changes
@@ -235,12 +301,14 @@ select is((select jsonb_agg(t) from jsonb_array_elements(public.sync_pull(
 
 -- ---------- Access ----------
 select throws_like($test$ select public.sync_pull(-1, 10) $test$, '%VALIDATION_ERROR%', 'negative cursor rejected');
-select ok(not has_function_privilege('anon', 'public.sync_pull(bigint, integer)', 'EXECUTE'),
+select ok(not has_function_privilege('anon', 'public.sync_pull(bigint, integer, uuid, bigint)', 'EXECUTE'),
   'anon cannot execute sync_pull');
-select ok(has_function_privilege('authenticated', 'public.sync_pull(bigint, integer)', 'EXECUTE'),
+select ok(has_function_privilege('authenticated', 'public.sync_pull(bigint, integer, uuid, bigint)', 'EXECUTE'),
   'authenticated can execute sync_pull');
 select ok(not has_function_privilege('authenticated', 'public.sync_tx_row(uuid)', 'EXECUTE'),
   'sync_tx_row is internal');
+select ok(not has_function_privilege('authenticated', 'public.sync_changes_page(uuid, bigint, integer, xid8, xid8)',
+  'EXECUTE'), 'sync_changes_page is internal');
 
 select * from finish();
 rollback;
