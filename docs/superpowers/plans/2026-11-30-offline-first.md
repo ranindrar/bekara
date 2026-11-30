@@ -59,8 +59,8 @@
 **Interfaces:**
 - Produces: `public.lock_period(uuid)` dan `public.review_period(uuid)` raise `FEATURE_REMOVED`. `public.auto_lock_due_periods()` tidak melakukan apa-apa. Trigger `transaction_period_guard` dan fungsi `assert_period_open()` tidak ada lagi.
 
-- [ ] **Step 1: Buat worktree** `git worktree add D:\Project\Bekara-offline-first -b feat/offline-first main`. Salin `config/dev.json`, `config/local.json`, dan `android/key.properties` dari `D:\Project\Bekara`.
-- [ ] **Step 2: Tulis pgTAP `period_unlock.sql`**, dengan pola seed seperti `supabase/tests/wallet_visibility.sql` (dua user, satu household, satu dompet, satu kategori). Assertion:
+- [x] **Step 1: Buat worktree** `git worktree add D:\Project\Bekara-offline-first -b feat/offline-first main`. Salin `config/dev.json`, `config/local.json`, dan `android/key.properties` dari `D:\Project\Bekara`.
+- [x] **Step 2: Tulis pgTAP `period_unlock.sql`**, dengan pola seed seperti `supabase/tests/wallet_visibility.sql` (dua user, satu household, satu dompet, satu kategori). Assertion:
   - `lives_ok`: `post_transaction` bertanggal 90 hari lalu, setelah periode itu diberi `auto_lock_on = current_date - 1`.
   - `is`: status periode itu tetap `OPEN` setelah insert.
   - `throws_like`: `lock_period(<id>)` dengan `'%FEATURE_REMOVED%'`.
@@ -68,16 +68,16 @@
   - `lives_ok`: `list_periods()`.
   - `lives_ok`: `correct_transaction` untuk transaksi bertanggal lama.
   - `lives_ok`: `upsert_budget` untuk periode yang tadinya `LOCKED`.
-- [ ] **Step 3: Jalankan** `npx supabase db reset && npx supabase test db`. Hasil yang diharapkan: `period_unlock.sql` FAIL, dan file lain tetap PASS.
-- [ ] **Step 4: Tulis migration:**
+- [x] **Step 3: Jalankan** `npx supabase db reset && npx supabase test db`. Hasil yang diharapkan: `period_unlock.sql` FAIL, dan file lain tetap PASS.
+- [x] **Step 4: Tulis migration:**
   - `drop trigger transaction_period_guard on public.transaction_aggregates`, lalu `drop function public.assert_period_open()`.
   - `update public.financial_periods set status='OPEN', locked_at=null, locked_by=null, updated_at=now(), version=version+1 where status <> 'OPEN'`.
   - Ganti `auto_lock_due_periods()` dengan fungsi tanpa efek.
   - Ganti body `lock_period`/`review_period` dengan `raise exception 'FEATURE_REMOVED'`.
   - Hapus cabang `status = 'LOCKED'` di `upsert_budget` (pemeriksaan `id is null` tetap ada).
   - Pertahankan grant yang ada.
-- [ ] **Step 5: Jalankan** `npx supabase db reset && npx supabase test db`. Hasil yang diharapkan: semua file PASS.
-- [ ] **Step 6: Commit** `feat(db): remove period review/lock and auto-lock`.
+- [x] **Step 5: Jalankan** `npx supabase db reset && npx supabase test db`. Hasil yang diharapkan: semua file PASS.
+- [x] **Step 6: Commit** `feat(db): remove period review/lock and auto-lock`.
 
 ### Task 2: RPC `sync_pull`
 
