@@ -186,9 +186,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       onRecord: () => _showTransactionDialog(wallets),
                       onTransfer: () =>
                           _showTransactionDialog(wallets, transfer: true),
-                      onBills: () => _openCashFlowTab(
-                        section: CashFlowSection.recurring,
-                      ),
+                      onBills: () =>
+                          _openCashFlowTab(section: CashFlowSection.recurring),
                     ),
                     _TransactionsTab(
                       transactions: transactions,
@@ -875,17 +874,13 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         decoration: const InputDecoration(
                           labelText: 'Dompet tujuan',
                         ),
-                        items: destinations
-                            .map(
-                              (wallet) => DropdownMenuItem(
-                                value: wallet['id'] as String,
-                                child: Text(
-                                  wallet['name'] as String,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
+                        items: _destinationItems(
+                          TransactionSelection.transferDestinationGroups(
+                            wallets,
+                            userId,
+                            walletId,
+                          ),
+                        ),
                         onChanged: (value) => setSheetState(() {
                           destinationId = value;
                           validation.message = null;
@@ -896,6 +891,16 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.info_outline),
                         title: Text('Tidak ada dompet tujuan yang tersedia.'),
+                      ),
+                    if (transfer &&
+                        destinations.any(
+                          (wallet) =>
+                              wallet['id'] == destinationId &&
+                              wallet['ownerId'] != userId &&
+                              wallet['isShared'] != true,
+                        ))
+                      const HintBox(
+                        'Transfer ke dompet pasangan terlihat oleh kalian berdua.',
                       ),
                     if (!transfer && categories.isNotEmpty)
                       DropdownButtonFormField<String>(
@@ -1025,6 +1030,45 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         ),
       ),
     );
+  }
+
+  /// Item dropdown tujuan transfer dengan judul kelompok yang tidak bisa
+  /// dipilih: "Dompetku" lalu "Dompet pasangan".
+  List<DropdownMenuItem<String>> _destinationItems(
+    ({List<Map<String, dynamic>> mine, List<Map<String, dynamic>> partner})
+    groups,
+  ) {
+    DropdownMenuItem<String> header(String key, String label) =>
+        DropdownMenuItem(
+          value: key,
+          enabled: false,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: context.palette.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        );
+    DropdownMenuItem<String> item(Map<String, dynamic> wallet) =>
+        DropdownMenuItem(
+          value: wallet['id'] as String,
+          child: Text(
+            wallet['name'] as String,
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
+    return [
+      if (groups.mine.isNotEmpty) ...[
+        header('group:mine', 'Dompetku'),
+        ...groups.mine.map(item),
+      ],
+      if (groups.partner.isNotEmpty) ...[
+        header('group:partner', 'Dompet pasangan'),
+        ...groups.partner.map(item),
+      ],
+    ];
   }
 
   /// Menyimpan pilihan transaksi sebagai saran; kegagalan tidak boleh
@@ -1405,7 +1449,7 @@ class _TransactionsTab extends StatelessWidget {
       TransactionTone.expense => MoneyTone.expense,
       TransactionTone.neutral => MoneyTone.neutral,
     };
-    final wallet = t['wallet_name'] as String?;
+    final wallet = transactionSubtitle(t);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(

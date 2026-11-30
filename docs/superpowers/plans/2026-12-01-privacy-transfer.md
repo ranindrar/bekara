@@ -92,10 +92,10 @@ App: form Catat tanpa dropdown privasi (Pribadi = `PRIVATE_SUMMARY` + keterangan
 **Interfaces:**
 - `TransactionSelection.transferDestinations(wallets, userId, sourceWalletId)` → semua dompet aktif selain sumber (dompet kredit tidak ada di `list_wallets`).
 - `TransactionSelection.transferDestinationGroups(...)` → `({List mine, List partner})`: `mine` = milik sendiri atau bersama; `partner` = pribadi milik orang lain.
-- `String? transactionSubtitle(Map row)`: transfer dengan `counterpart_name` → `DEBIT`: "Ke <nama> · <counterpart_wallet_name>"; `CREDIT`: "Masuk dari <nama> · <counterpart_wallet_name>"; transfer antar dompet sendiri → "<dompet> → <tujuan>"; lainnya `wallet_name`. `transactionTitle` transfer tanpa keterangan → "Transfer". `transactionTone`: transfer `CREDIT` dengan `counterpart_name` → income, `DEBIT` dengan `counterpart_name` → expense.
-- Dropdown tujuan: header nonaktif "Dompetku" / "Dompet pasangan".
+- `String? transactionSubtitle(Map row)`: transfer dengan `counterpart_name` → `DEBIT`: "Ke <nama> · <counterpart_wallet_name>"; `CREDIT`: "Masuk dari <nama> · <counterpart_wallet_name>"; transfer antar dompet sendiri → "<dompet> → <tujuan>"; lainnya `wallet_name`. `transactionTitle` transfer tanpa keterangan → "Transfer". Nada nominal transfer tetap netral (uang tetap di dalam keluarga).
+- Dropdown tujuan: header nonaktif "Dompetku" / "Dompet pasangan"; tujuan dompet pasangan menampilkan petunjuk "Transfer ke dompet pasangan terlihat oleh kalian berdua."
 
-- [ ] Unit test gagal (grouping, subtitle, tone) → implementasi → PASS → **Commit** `feat(app): transfer to partner wallets`
+- [ ] Unit test gagal (grouping, subtitle, judul) + widget test (dropdown berkelompok, baris transfer) → implementasi → PASS → **Commit** `feat(app): transfer to partner wallets`
 
 ### Task 7: Catatan offline-first + verifikasi akhir
 

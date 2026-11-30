@@ -55,11 +55,33 @@ TransactionTone transactionTone(Map<String, dynamic> row) =>
       _ => TransactionTone.neutral,
     };
 
-/// Judul baris: deskripsi, lalu kategori, lalu "Transaksi pribadi".
+/// Judul baris: deskripsi, lalu kategori, lalu "Transfer" (transfer) atau
+/// "Transaksi pribadi".
 String transactionTitle(Map<String, dynamic> row) {
   for (final key in ['description', 'category_name']) {
     final v = row[key];
     if (v is String && v.trim().isNotEmpty) return v;
   }
-  return 'Transaksi pribadi';
+  return row['kind'] == 'TRANSFER' ? 'Transfer' : 'Transaksi pribadi';
 }
+
+/// Baris kedua: nama dompet. Transfer ke/dari pasangan menyebut orangnya:
+/// "Ke Sari · Mandiri Sari" (pengirim) atau "Masuk dari Randy · BCA"
+/// (penerima). Transfer antar dompet sendiri: "BCA → Tabungan".
+String? transactionSubtitle(Map<String, dynamic> row) {
+  final wallet = _text(row['wallet_name']);
+  if (row['kind'] != 'TRANSFER') return wallet;
+  final other = _text(row['counterpart_wallet_name']);
+  final person = _text(row['counterpart_name']);
+  if (person != null) {
+    final prefix = row['direction'] == 'CREDIT'
+        ? 'Masuk dari $person'
+        : 'Ke $person';
+    return other == null ? prefix : '$prefix · $other';
+  }
+  if (wallet != null && other != null) return '$wallet → $other';
+  return wallet;
+}
+
+String? _text(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value : null;

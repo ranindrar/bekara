@@ -229,7 +229,12 @@ void main() {
       'X',
     ]) {
       final suggestion = suggest([
-        hint('skincare', category: 'c-skin', scope: 'PRIVATE', privacy: privacy),
+        hint(
+          'skincare',
+          category: 'c-skin',
+          scope: 'PRIVATE',
+          privacy: privacy,
+        ),
       ], 'skincare')!;
       expect(suggestion.privacyMode, 'PRIVATE_SUMMARY', reason: privacy);
     }

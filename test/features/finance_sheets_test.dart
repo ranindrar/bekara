@@ -148,7 +148,12 @@ DescriptionHint _hint(
   lastUsedAt: DateTime.now(),
 );
 
-Widget _host(_FakeFinance fake, [_FakeHintStore? hints]) => ProviderScope(
+Widget _host(
+  _FakeFinance fake, [
+  _FakeHintStore? hints,
+  List<Map<String, dynamic>> extraWallets = const [],
+  List<Map<String, dynamic>> transactions = const [],
+]) => ProviderScope(
   overrides: [
     supabaseClientProvider.overrideWithValue(_FakeClient()),
     financeServiceProvider.overrideWithValue(fake),
@@ -174,8 +179,9 @@ Widget _host(_FakeFinance fake, [_FakeHintStore? hints]) => ProviderScope(
             'active': true,
             'version': 1,
           },
+          ...extraWallets,
         ],
-        'transactions': <Map<String, dynamic>>[],
+        'transactions': transactions,
         'report': <Map<String, dynamic>>[],
         'pendingCount': 0,
       },
@@ -272,6 +278,96 @@ void main() {
     expect(find.byIcon(Icons.visibility), findsNothing);
     expect(find.byIcon(Icons.visibility_off), findsNothing);
     expect(find.byTooltip('Sembunyikan dari pasangan'), findsNothing);
+  });
+
+  testWidgets('transfer destinations are grouped and include partner wallets', (
+    t,
+  ) async {
+    Map<String, dynamic> wallet(String id, String name, String owner) => {
+      'id': id,
+      'name': name,
+      'walletType': 'BANK_ACCOUNT',
+      'balance': '0',
+      'availableBalance': '0',
+      'isShared': false,
+      'acceptsHouseholdTransfer': false,
+      'ownerId': owner,
+      'active': true,
+      'version': 1,
+    };
+    await t.pumpWidget(
+      _host(_FakeFinance(), null, [
+        wallet('w2', 'Tabungan', 'me'),
+        wallet('w3', 'Mandiri Sari', 'partner'),
+      ]),
+    );
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+    await t.tap(find.text('Transfer'));
+    await t.pumpAndSettle();
+
+    await t.tap(
+      find.widgetWithText(DropdownButtonFormField<String>, 'Dompet tujuan'),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Dompetku'), findsOneWidget);
+    expect(find.text('Dompet pasangan'), findsOneWidget);
+    expect(find.text('Tabungan'), findsWidgets);
+    await t.tap(find.text('Mandiri Sari').last);
+    await t.pumpAndSettle();
+    expect(
+      find.text('Transfer ke dompet pasangan terlihat oleh kalian berdua.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('transfer rows name the other person', (t) async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    await t.pumpWidget(
+      _host(_FakeFinance(), null, const [], [
+        {
+          'id': 't1',
+          'transaction_date': today,
+          'kind': 'TRANSFER',
+          'scope': 'HOUSEHOLD',
+          'status': 'POSTED',
+          'description': null,
+          'amount': '100000',
+          'direction': 'DEBIT',
+          'wallet_name': 'BCA',
+          'counterpart_name': 'Sari',
+          'counterpart_wallet_name': 'Mandiri Sari',
+          'is_owner': true,
+        },
+        {
+          'id': 't2',
+          'transaction_date': today,
+          'kind': 'TRANSFER',
+          'scope': 'HOUSEHOLD',
+          'status': 'POSTED',
+          'description': 'Kembalian',
+          'amount': '40000',
+          'direction': 'CREDIT',
+          'wallet_name': 'BCA',
+          'counterpart_name': 'Sari',
+          'counterpart_wallet_name': 'Mandiri Sari',
+          'is_owner': false,
+        },
+      ]),
+    );
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Transaksi'),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    expect(find.text('Transfer'), findsOneWidget);
+    expect(find.text('Ke Sari · Mandiri Sari'), findsOneWidget);
+    expect(find.text('Kembalian'), findsOneWidget);
+    expect(find.text('Masuk dari Sari · Mandiri Sari'), findsOneWidget);
   });
 
   testWidgets('transaction sheet keeps open on invalid amount', (t) async {
