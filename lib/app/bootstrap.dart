@@ -13,6 +13,7 @@ import '../core/logging/app_logger.dart';
 import '../core/providers/core_providers.dart';
 import '../core/sync/sync_providers.dart';
 import '../features/auth/application/password_recovery.dart';
+import '../features/notifications/data/notification_scheduler.dart';
 import 'app_locale.dart';
 import 'bekara_app.dart';
 import 'security/app_lock_controller.dart';
@@ -63,6 +64,9 @@ Future<AppBootstrap> bootstrapApplication() async {
   ).wait;
 
   final database = AppDatabase();
+  final notifications = defaultTargetPlatform == TargetPlatform.android
+      ? await _createNotificationScheduler()
+      : null;
   return AppBootstrap(
     app: const BekaraApp(),
     overrides: [
@@ -81,8 +85,26 @@ Future<AppBootstrap> bootstrapApplication() async {
       ),
       if (defaultTargetPlatform == TargetPlatform.android)
         recentsPrivacyProvider.overrideWithValue(const AndroidRecentsPrivacy()),
+      if (notifications != null)
+        notificationSchedulerProvider.overrideWithValue(notifications),
     ],
   );
+}
+
+/// Local reminders are optional: a plugin failure is logged and the app runs
+/// without them.
+Future<NotificationScheduler?> _createNotificationScheduler() async {
+  try {
+    return await PluginNotificationScheduler.create();
+  } on Object catch (error, stackTrace) {
+    AppLogger.error(
+      'Notifications could not be initialized',
+      error,
+      stackTrace,
+      name: 'bekara.bootstrap',
+    );
+    return null;
+  }
 }
 
 /// Loads the saved theme before the first frame. A failure is logged and
