@@ -42,6 +42,12 @@ Status `PENDING OPS` bukan implementasi aplikasi yang belum dibuat, tetapi gate 
 1. Selesaikan gate operasional Fase 2–3: authenticated mutation, two-account/two-device, perangkat Android fisik (termasuk picker CSV/attachment), dan latihan restore pada project uji.
 2. Setelah seluruh gate lulus, siapkan distribusi tester internal.
 
+## Offline-first — kode selesai 1 Desember 2026 (branch `feat/offline-first`, versi 0.2.0+3)
+
+- **Server:** kunci periode dan auto-lock dihapus (`202612010004`); RPC `sync_pull` dengan baris dimasking, tombstone, dan kirim ulang saat nama berubah (`202612010005`). pgTAP `period_unlock.sql` dan `sync_pull.sql`.
+- **HP:** Drift v5 (`local_transactions`, `local_wallets`, `local_categories`, `local_dashboard`); `LocalFinanceWriter` (catat, transfer, koreksi, pembatalan, buang, ubah); `SyncEngine` (push lalu pull, pemicu digabung, `connectivity_plus`); Beranda, Transaksi, dan Dompet membaca data lokal dengan tanda "Belum terkirim", "Gagal: …", "Dikoreksi", "Dibatalkan", dan status sinkron; tombol Sinkronkan dan menu review/kunci di Cash Flow dihapus; keluar diblokir saat ada antrean, antrean akun lain disisihkan.
+- **Belum dilakukan (butuh product owner):** merge ke `main`, backup lalu `db push` production, rilis APK 0.2.0, dan uji manual di HP (mode pesawat → catat 2 transaksi → nyalakan → tersinkron otomatis; koreksi → satu baris "Dikoreksi"; keluar saat ada antrean ditolak; pasangan melihat transaksi Keluarga).
+
 ## Paket pekerjaan berikutnya (dicatat 1 Desember 2026)
 
 Urutan final diputuskan product owner. Mockup klik untuk semua paket ada di `docs/mockup/index.html` (nyalakan "Tampilkan fitur rencana").

@@ -46,21 +46,21 @@ flowchart TD
     APP --> EXPORT[JSON / CSV / Google Sheets Export]
 ```
 
-### 3.1 Tanggung jawab Flutter
+### 3.1 Tanggung jawab Flutter (offline-first, sejak 0.2.0)
 
-- Menyimpan data yang diperlukan untuk penggunaan offline.
-- Menyimpan transaksi baru sebagai `PENDING_SYNC`.
-- Mengirim `client_reference_id` yang stabil pada setiap retry.
-- Menampilkan data terakhir yang telah tersinkron.
-- Menangani konflik secara eksplisit, bukan diam-diam menimpa data server.
-- Tidak menghitung saldo final yang berbeda dari aturan server.
+- Menyimpan salinan lokal semua transaksi yang boleh dilihat pengguna (sudah dimasking server), ditambah dompet, kategori, dan ringkasan Beranda (Drift schema v5). Beranda, Transaksi, dan Dompet membaca dari salinan ini.
+- Catat, transfer, koreksi, dan pembatalan ditulis dulu ke HP: baris lokal `PENDING` dan `pending_mutations` dalam satu transaksi Drift, lalu dikirim di latar belakang lewat RPC tulis yang sudah ada.
+- Mengirim `client_reference_id` yang sama pada setiap percobaan ulang.
+- Menggabungkan koreksi dan pembatalan untuk tampilan (fungsi murni `foldForDisplay`): baris `REVERSAL` tidak tampil, asli yang punya pengganti disembunyikan, dan pengganti tampil dengan tanda "Dikoreksi".
+- Saldo Beranda = saldo server terakhir + efek transaksi yang belum terkirim. HP tidak menghitung saldo final sendiri.
+- Kredit, Cash Flow, Laporan, import CSV, lampiran, rekonsiliasi, dan pembuatan dompet/kategori tetap memanggil server langsung.
 
 ### 3.2 Tanggung jawab Supabase/PostgreSQL
 
 - Menjadi sumber kebenaran bersama.
 - Memvalidasi membership dan kepemilikan data.
 - Menjalankan transfer dan posting ledger dalam satu transaksi database.
-- Menolak perubahan pada periode terkunci.
+- Mengirim baris transaksi yang sudah dimasking untuk salinan lokal (`sync_pull`).
 - Menjaga idempotensi.
 - Membentuk audit trail.
 - Menghasilkan query saldo dan laporan yang konsisten.
@@ -107,57 +107,32 @@ Istri     : 10–9
 Household : 25–24
 ```
 
-Status periode:
-
-```text
-OPEN -> REVIEWED -> LOCKED
-```
-
-Aturan awal:
-
-- Periode aktif dapat diedit.
-- Satu periode sebelumnya tetap dapat dikoreksi selama belum terkunci.
-- Periode yang lebih lama dikunci otomatis.
-- Owner dapat melakukan review dan mengunci lebih cepat.
-- Data pada periode terkunci dikoreksi melalui reversal/adjustment di periode aktif.
-
-Aturan auto-lock ini berstatus **provisional** sampai perilaku review manual diputuskan secara final.
+Tanggal mulai periode dipakai untuk Budget dan laporan. **Review dan kunci periode dihapus** (migration `202612010004_remove_period_lock.sql`, keputusan product owner 30 Nov 2026): semua periode berstatus `OPEN`, tidak ada auto-lock, dan semua transaksi lama boleh dikoreksi kapan saja lewat reversal/pengganti. `lock_period` dan `review_period` memberi galat `FEATURE_REMOVED` untuk app lama; kolom dan enum status dibiarkan supaya app 0.1.0 tidak rusak.
 
 ## 6. Strategi offline dan sinkronisasi
 
 ### 6.1 Status lokal
 
-```text
-LOCAL_DRAFT
-PENDING_SYNC
-SYNCING
-SYNCED
-SYNC_FAILED
-CONFLICT
-```
+- Baris `local_transactions.sync_state`: `SYNCED` (dari server), `PENDING` (belum dikonfirmasi server), `FAILED` (ditolak server; pengguna memilih **Ubah** atau **Buang**).
+- Antrean `pending_mutations.sync_status`: `PENDING_SYNC` (dikirim pada sinkron berikutnya) atau `SYNC_FAILED` (ditolak). Setiap item punya `owner_user_id` dan hanya dikirim untuk akun itu.
 
-### 6.2 Alur push
+### 6.2 Alur sinkron (`SyncEngine`)
 
-1. Mobile membuat UUID `client_reference_id`.
-2. Data disimpan ke SQLite.
-3. Mobile memanggil RPC yang sesuai ketika online.
-4. Server memvalidasi idempotensi, membership, versi, dan status periode.
-5. Server menyimpan aggregate, posting, dan audit secara atomik.
-6. Mobile menyimpan ID server dan `server_version`.
+1. Pemicu: app dibuka atau kembali ke depan, setelah setiap simpan, tarik-untuk-segarkan, tombol Muat ulang, dan koneksi kembali (`connectivity_plus`).
+2. Satu sinkron berjalan pada satu waktu; pemicu yang datang saat sinkron berjalan digabung menjadi satu putaran lanjutan.
+3. **Push:** antrean milik pengguna yang login, urut waktu dibuat. Galat jaringan menghentikan push (status offline, item tetap menunggu). Penolakan server menandai baris `FAILED` dengan pesan berbahasa Indonesia, lalu push lanjut ke item berikutnya. Setelah diterima, id server dari respons RPC disimpan di baris lokal.
+4. **Pull:** `sync_pull` dari cursor tersimpan sampai `hasMore = false`. Cursor 0 = snapshot penuh. Baris lokal dicocokkan lewat id server, lalu `client_reference_id` milik sendiri, lalu penanda koreksi (`correction_of_id`). Dompet, kategori, dan ringkasan Beranda diganti utuh setiap halaman.
 
-### 6.3 Alur pull
+### 6.3 Keluar dan ganti akun
 
-- Setiap tabel sinkronisasi memiliki `updated_at` dan monotonic `change_sequence` atau cursor ekuivalen.
-- Mobile menyimpan cursor terakhir per household.
-- Pull harus mencakup tombstone/soft delete.
-- Full resync tersedia bila cursor rusak atau terlalu lama.
+- Keluar ditolak selama akun punya antrean ("Ada N transaksi belum terkirim…").
+- Saat akun lain login, cache dibersihkan tetapi antrean akun lama disisihkan (tidak dikirim atas nama akun baru) dan dikirim lagi saat pemiliknya login. Akun lain melihat peringatan dengan pilihan **Buang**.
 
 ### 6.4 Konflik
 
-- Create memakai idempotency key.
-- Update memakai optimistic version.
-- Payload berbeda dengan idempotency key yang sama menghasilkan konflik.
-- Periode terkunci selalu mengalahkan perubahan lokal yang belum tersinkron.
+- Create, koreksi, dan pembatalan memakai idempotency key; pengiriman ulang setelah app ditutup paksa tidak membuat transaksi dobel.
+- Payload berbeda dengan idempotency key yang sama ditolak server; karena itu **Ubah** memakai reference baru.
+- Koreksi transaksi yang belum terkirim tidak diizinkan ("Tunggu sampai transaksi terkirim").
 - Konflik tidak diselesaikan dengan `last write wins` untuk data finansial.
 
 ## 7. Keamanan

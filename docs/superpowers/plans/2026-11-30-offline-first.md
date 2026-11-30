@@ -219,7 +219,7 @@
 
   Setiap method menulis `LocalTransactions` (`PENDING`, nama dompet/kategori diambil dari `LocalWallets`/`LocalCategories`) dan `PendingMutations` (`operation` = nama RPC, `payloadJson` = `{"params": ...}` persis seperti payload `FinanceService` saat ini, `ownerUserId`, `localTransactionId`) dalam satu transaksi Drift. Nilai kembalian adalah `clientReferenceId`. `resubmit` memakai **reference baru** dan menghapus yang lama, karena server mungkin sudah menyimpan hash payload lama dengan status gagal.
 
-- [ ] **Step 1: Tulis test:**
+- [x] **Step 1: Tulis test:**
   - `record writes local row and queue atomically`.
   - `transfer row carries both wallets`.
   - `correction of PENDING row throws StateError('Tunggu sampai transaksi terkirim')`.
@@ -227,10 +227,10 @@
   - `discard removes both`.
   - `resubmit uses a new reference`.
   - `queue owner is current user`.
-- [ ] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
-- [ ] **Step 3: Implementasi.** Validasi tetap memakai `FinanceValidation` yang sudah ada.
-- [ ] **Step 4: Jalankan** test, lalu `flutter.bat analyze`. Hasil yang diharapkan: PASS dan bersih. Pemanggil lama sudah dipindah ke writer, atau dibiarkan memanggil service sampai Task 8 kalau ada yang tertinggal (analyze tetap harus bersih).
-- [ ] **Step 5: Commit** `feat(finance): optimistic local writes with queued mutations`.
+- [x] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
+- [x] **Step 3: Implementasi.** Validasi tetap memakai `FinanceValidation` yang sudah ada.
+- [x] **Step 4: Jalankan** test, lalu `flutter.bat analyze`. Hasil yang diharapkan: PASS dan bersih. Pemanggil lama sudah dipindah ke writer, atau dibiarkan memanggil service sampai Task 8 kalau ada yang tertinggal (analyze tetap harus bersih).
+- [x] **Step 5: Commit** `feat(finance): optimistic local writes with queued mutations`.
 
 ### Task 7: `SyncEngine` (push, pull, pemicu)
 
@@ -259,7 +259,7 @@
   - selain itu → "Gagal disimpan server"
 - Pemicu: panggilan `requestSync()` dari UI, `AppLifecycleState.resumed`, dan `connectivity_plus` yang berubah dari none ke ada koneksi.
 
-- [ ] **Step 1: Tulis test** dengan `FakeTransport` yang menyimpan panggilan dan idempoten per reference:
+- [x] **Step 1: Tulis test** dengan `FakeTransport` yang menyimpan panggilan dan idempoten per reference:
   - `push then pull in order`.
   - `network error keeps pending and reports offline`.
   - `server rejection marks FAILED with Indonesian message`.
@@ -268,10 +268,10 @@
   - `other owner's queue never pushed`.
   - `pull loops until hasMore false`.
   - `legacy queue item without localTransactionId is pushed`: antrean dari app 0.1.0 punya `localTransactionId` null. Item itu tetap dikirim, dan saat ditolak hanya antreannya yang ditandai `SYNC_FAILED`.
-- [ ] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
-- [ ] **Step 3: Implementasi.** Single-flight memakai `Future? _running` dan `bool _again`. Pull memanggil `sync_pull` dengan cursor dari `SyncCursors` (0 kalau belum ada). `householdId` diambil dari `HouseholdContext` yang sudah ada di provider.
-- [ ] **Step 4: Jalankan** test, lalu seluruh `flutter.bat test`. Hasil yang diharapkan: PASS.
-- [ ] **Step 5: Commit** `feat(sync): background sync engine with coalesced triggers`.
+- [x] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
+- [x] **Step 3: Implementasi.** Single-flight memakai `Future? _running` dan `bool _again`. Pull memanggil `sync_pull` dengan cursor dari `SyncCursors` (0 kalau belum ada). `householdId` diambil dari `HouseholdContext` yang sudah ada di provider.
+- [x] **Step 4: Jalankan** test, lalu seluruh `flutter.bat test`. Hasil yang diharapkan: PASS.
+- [x] **Step 5: Commit** `feat(sync): background sync engine with coalesced triggers`.
 
 ### Task 8: UI membaca data lokal
 
@@ -287,7 +287,7 @@
 - Consumes: Task 4, 6, dan 7.
 - Produces: `localTransactionsProvider` (`StreamProvider<List<DisplayTransaction>>`), `localWalletsProvider` (`StreamProvider<List<Map<String, dynamic>>>`, urut `sortIndex`), `localDashboardProvider` (`StreamProvider<Map<String, dynamic>?>`).
 
-- [ ] **Step 1: Tulis widget test** dengan DB memori yang berisi baris contoh:
+- [x] **Step 1: Tulis widget test** dengan DB memori yang berisi baris contoh:
   - `pending row shows "Belum terkirim"`.
   - `failed row shows message and opens sheet with Ubah and Buang`.
   - `corrected row shows "Dikoreksi" and tap opens history`.
@@ -295,10 +295,10 @@
   - `first launch with empty cache shows "Belum ada data. Sambungkan internet untuk sinkron pertama."` (bukan spinner abadi).
   - `dashboard adds pending expense to balance` (total 1.000.000, pending −185.000, tampil Rp815.000).
   - `cash flow has no Sinkronkan or lock menu`.
-- [ ] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
-- [ ] **Step 3: Implementasi.** Buat dompet, buat kategori, atur visibilitas dompet, dan rekonsiliasi tetap memanggil RPC online, lalu memanggil `requestSync()` agar daftar lokal ikut berubah. Teks tanda: `Belum terkirim`, `Gagal: <errorMessage>`, `Dikoreksi`, `Dibatalkan`. Lembar gagal: **Ubah** membuka form Catat terisi lalu memanggil `resubmit`; **Buang** meminta konfirmasi "Buang transaksi ini? Belum tersimpan di server." lalu memanggil `discard`.
-- [ ] **Step 4: Jalankan** seluruh `flutter.bat test` dan `flutter.bat analyze`. Hasil yang diharapkan: PASS dan bersih.
-- [ ] **Step 5: Commit** `feat(ui): home tabs read local data with sync status`.
+- [x] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
+- [x] **Step 3: Implementasi.** Buat dompet, buat kategori, atur visibilitas dompet, dan rekonsiliasi tetap memanggil RPC online, lalu memanggil `requestSync()` agar daftar lokal ikut berubah. Teks tanda: `Belum terkirim`, `Gagal: <errorMessage>`, `Dikoreksi`, `Dibatalkan`. Lembar gagal: **Ubah** membuka form Catat terisi lalu memanggil `resubmit`; **Buang** meminta konfirmasi "Buang transaksi ini? Belum tersimpan di server." lalu memanggil `discard`.
+- [x] **Step 4: Jalankan** seluruh `flutter.bat test` dan `flutter.bat analyze`. Hasil yang diharapkan: PASS dan bersih.
+- [x] **Step 5: Commit** `feat(ui): home tabs read local data with sync status`.
 
 ### Task 9: Keluar dan ganti akun tanpa kehilangan antrean
 
@@ -310,17 +310,17 @@
 - Consumes: `clearUserScopedData({keepPendingOfOtherThan})` dari Task 3.
 - Produces: `Future<int> unsentCountFor(AppDatabase db, String userId)` dan `Future<int> foreignUnsentCount(AppDatabase db, String userId)`.
 
-- [ ] **Step 1: Tulis test:**
+- [x] **Step 1: Tulis test:**
   - `claim by new user keeps previous owner's queue`.
   - `legacy pending with empty owner adopted by first claimant`.
   - `returning owner's queue becomes pushable again`.
   - `logout blocked when unsent > 0`: dialog berisi "Ada 2 transaksi belum terkirim. Sambungkan internet dulu agar tidak hilang." dengan tombol **Lihat** dan **Tutup**, dan `signOut` tidak dipanggil.
   - `logout allowed when queue empty`.
   - `foreign queue banner offers discard with confirmation`.
-- [ ] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
-- [ ] **Step 3: Implementasi.** `claimLocalData` memanggil `clearUserScopedData(keepPendingOfOtherThan: userId)` ketika pemilik berubah, dan menetapkan `ownerUserId = userId` untuk pending yang kosong. Teks banner: "Ada N transaksi dari akun lain yang belum terkirim di HP ini." dengan aksi **Buang**.
-- [ ] **Step 4: Jalankan** seluruh `flutter.bat test`. Hasil yang diharapkan: PASS.
-- [ ] **Step 5: Commit** `feat(local): guard sign-out and keep other accounts' unsent queue`.
+- [x] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
+- [x] **Step 3: Implementasi.** `claimLocalData` memanggil `clearUserScopedData(keepPendingOfOtherThan: userId)` ketika pemilik berubah, dan menetapkan `ownerUserId = userId` untuk pending yang kosong. Teks banner: "Ada N transaksi dari akun lain yang belum terkirim di HP ini." dengan aksi **Buang**.
+- [x] **Step 4: Jalankan** seluruh `flutter.bat test`. Hasil yang diharapkan: PASS.
+- [x] **Step 5: Commit** `feat(local): guard sign-out and keep other accounts' unsent queue`.
 
 ### Task 10: Dokumen, deploy, dan rilis
 
@@ -331,7 +331,7 @@
   - `docs/database-schema.md`: `sync_pull` dan Drift v5.
   - `pubspec.yaml`: versi `0.2.0+3`.
 
-- [ ] **Step 1: Perbarui dokumen** dan versi, lalu commit `docs: offline-first architecture and status`.
+- [x] **Step 1: Perbarui dokumen** dan versi, lalu commit `docs: offline-first architecture and status`.
 - [ ] **Step 2: Review akhir** seluruh branch, lalu merge ke `main` setelah lulus. Hasil yang diharapkan: `flutter.bat test` dan `npx supabase test db` PASS di `main`.
 - [ ] **Step 3 (persetujuan product owner):** `npx supabase db dump --linked -f D:\Project\Bekara-backups\<tgl>-pre-offline-first\schema.sql` (ditambah `--data-only`), lalu `npx supabase db push --yes`, lalu `npx supabase test db --linked`. Hasil yang diharapkan: semua PASS di remote.
 - [ ] **Step 4 (persetujuan product owner):** `node tool/release.mjs --notes "Offline-first: data tersimpan di HP, sinkron otomatis"`. Hasil yang diharapkan: `✓ Bekara 0.2.0 (build 3) sudah live.`
@@ -383,3 +383,37 @@
     3. penanda koreksi (`correctionOfId` sama dan `serverId` null).
   - Baris yang diadopsi mempertahankan `localId` (reference lokal), supaya `pendingMutations.localTransactionId` tetap menunjuk ke baris itu.
   - `updatedAt` tersimpan dengan presisi detik (format DateTime bawaan Drift).
+
+### Tahap B (Task 6–9, Task 10 Step 1), 1 Des 2026
+
+- **Task 6**
+  - Konstruktor: `LocalFinanceWriter(db, {required currentUserId, newReference, clock})` (bukan `Uuid uuid`), supaya test bisa memakai reference dan jam tetap.
+  - **Koreksi ke 0 = pembatalan tertunda** (baris `REVERSAL` lokal), karena `correct_transaction` dengan nominal 0 hanya membuat pembalik. Antrean tetap `correct_transaction` (aturan izinnya: pemilik atau cakupan Keluarga).
+  - Penanda koreksi memakai tanggal transaksi asli (kontrak Tahap A). Server memakai tanggal koreksi untuk pengganti (bug tanggal koreksi yang sudah diketahui, di luar cakupan), jadi baris bisa pindah tanggal setelah sinkron.
+  - Koreksi/pembatalan ditolak dengan `StateError` bila asli belum `SYNCED` ("Tunggu sampai transaksi terkirim"), sudah dibatalkan, atau masih punya koreksi lain yang menunggu.
+  - Tambahan `resubmitTransfer` untuk transfer yang ditolak.
+  - Pemindahan dari `FinanceService`/`CashFlowService` dilakukan di Task 8, saat UI berpindah ke writer.
+- **Task 7**
+  - `SyncEngine({db, transport, scope})`: `scope` mengembalikan `SyncScope(userId, householdId)` per putaran (menunggu `localDataOwnerProvider` dan `householdContextProvider`). Provider membuat engine baru per akun, dan engine lama berhenti menulis setelah di-dispose.
+  - `status({userId, householdId})` adalah method (bukan getter), ditambah `currentStatus()`.
+  - Setelah RPC diterima, id server dari respons (`id`, atau `replacementId`/`reversalId` untuk koreksi) disimpan di baris lokal. Baris tetap `PENDING` sampai pull mengonfirmasi. Ini juga menangani pembatalan lewat koreksi 0, yang reference pembaliknya dibuat server.
+  - Yang dikirim: `PENDING_SYNC`/`SYNCING`, ditambah `SYNC_FAILED` dari app 0.1.0 dengan `last_error = NETWORK_OR_SERVER_ERROR` (dulu itu galat jaringan). Penolakan dari engine baru tidak dikirim ulang otomatis.
+  - `UNAUTHENTICATED`/JWT dianggap sementara: antrean tetap menunggu dan status menjadi `error`.
+  - `connectivityChangesProvider` kosong secara bawaan dan di-override di `bootstrap.dart` dengan `connectivity_plus` 7.x, supaya test tidak memanggil plugin. Pemicu dipasang lewat widget `SyncTriggers` di `FinanceHomePage`.
+  - `SyncService` lama dihapus.
+  - Antrean offline Kredit (`post_credit_purchase`) sekarang mengisi `ownerUserId`.
+- **Task 8**
+  - Provider tambahan: `localTransactionRowsProvider`, `pendingBalanceDeltaProvider`, `localCategoriesProvider` (form Catat memakai kategori lokal agar bisa offline), `categoryReportProvider` (Laporan tetap online).
+  - Saldo per dompet (Beranda dan Pengaturan → Dompet) juga ditambah efek pending, bukan hanya total.
+  - Teks status: "Diperbarui X lalu", "Offline · diperbarui X lalu", "Menyinkronkan…", "Sinkron gagal · …", ditambah "N belum terkirim" / "N gagal terkirim". Di Cash Flow diawali "Sinkron otomatis".
+  - Ketuk baris: `FAILED` membuka lembar gagal; "Dikoreksi"/"Dibatalkan" membuka riwayat; lainnya membuka lampiran (baris yang belum terkirim belum bisa diberi lampiran). **Ubah** hanya untuk transaksi dan transfer baru; koreksi yang ditolak hanya bisa dibuang.
+  - Rekonsiliasi dompet yang masih punya transaksi pending ditolak sementara ("Tunggu sampai transaksi terkirim"), supaya selisih tidak dihitung dua kali.
+  - Isian nominal koreksi/rekonsiliasi memakai `editableAmount` (sebelumnya "50000.00" terbaca 5000000).
+  - Snackbar simpan: "Transaksi disimpan." / "Koreksi disimpan.".
+  - Di Cash Flow, judul periode tidak lagi menampilkan status dan baris "Auto-lock" dihapus.
+  - `FinanceService` sekarang hanya berisi panggilan online. `reviewPeriod`/`lockPeriod`/`correctTransaction` dihapus dari `CashFlowService`.
+- **Task 9**
+  - **Kontrak `clearUserScopedData` diubah** menjadi `{bool keepPendingMutations}`. Versi Tahap A menghapus antrean milik akun yang login, sehingga antrean pemilik yang kembali ikut hilang.
+  - `claimLocalData`: antrean tanpa pemilik diberikan ke pemilik cache yang tercatat, atau ke akun yang login bila belum ada.
+  - Ada banner tambahan di Transaksi untuk perubahan yang ditolak tetapi tidak punya baris di daftar (antrean 0.1.0, Kredit, atau dari sebelum cache dibersihkan), dengan aksi **Buang**. Tanpa ini, keluar bisa terblokir selamanya.
+- **Test widget dengan Drift:** `localTestWidgets` (di `test/features/finance/local_finance_fixture.dart`) melepas widget tree di akhir test agar timer penutupan stream Drift selesai di dalam test.
