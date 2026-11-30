@@ -108,7 +108,7 @@
 - **`cursor_value > 0`:** halaman `sync_changes` dengan entity `TRANSACTION`, sesudah cursor, sebanyak `result_limit`. Baris yang **tidak terlihat** oleh pemanggil dikirim sebagai `TOMBSTONE`, bukan disaring keluar. Status `REVERSED` tetap dikirim sebagai `UPSERT`.
 - **Kirim ulang otomatis:** trigger `after update of name, is_shared, partner_visible, active on public.wallets` dan `after update of name on public.categories` menyisipkan `sync_changes` (`TRANSACTION`, `UPSERT`) untuk setiap aggregate yang punya `ledger_entries` pada dompet atau kategori itu.
 
-- [ ] **Step 1: Tulis pgTAP `sync_pull.sql`** dengan seed: pemilik, pasangan, satu dompet bersama, satu dompet pribadi pemilik (`partner_visible = true`), dan kategori. Assertion (`set local request.jwt.claims` untuk berganti user seperti di `wallet_visibility.sql`):
+- [x] **Step 1: Tulis pgTAP `sync_pull.sql`** dengan seed: pemilik, pasangan, satu dompet bersama, satu dompet pribadi pemilik (`partner_visible = true`), dan kategori. Assertion (`set local request.jwt.claims` untuk berganti user seperti di `wallet_visibility.sql`):
   - `snapshot returns all visible rows`: pemilik melihat semua miliknya.
   - `partner never receives PRIVATE_FULL`: tidak ada id itu di snapshot pasangan, dan cursor > 0 memberi `TOMBSTONE` untuk id itu.
   - `PRIVATE_SUMMARY masked for partner`: `amount` terisi, sedangkan `description`, `categoryName`, dan `walletName` null.
@@ -118,10 +118,10 @@
   - `paging`: `result_limit = 1` menghasilkan `hasMore = true`, lalu `nextCursor` maju.
   - `wallets/categories/dashboard present` pada setiap respons.
   - `anon cannot execute`.
-- [ ] **Step 2: Jalankan** `npx supabase db reset && npx supabase test db`. Hasil yang diharapkan: `sync_pull.sql` FAIL.
-- [ ] **Step 3: Tulis migration** dengan helper `public.sync_tx_row(aggregate_id uuid) returns jsonb` (stable, security definer, `search_path=''`) yang menghasilkan TxRow untuk `auth.uid()`, atau `null` kalau tidak terlihat. `sync_pull` memakai helper ini, begitu juga trigger kirim ulang. Grant/revoke mengikuti pola `202611280001`.
-- [ ] **Step 4: Jalankan** test lagi. Hasil yang diharapkan: semua PASS.
-- [ ] **Step 5: Commit** `feat(db): sync_pull with masked rows, tombstones and re-emit`.
+- [x] **Step 2: Jalankan** `npx supabase db reset && npx supabase test db`. Hasil yang diharapkan: `sync_pull.sql` FAIL.
+- [x] **Step 3: Tulis migration** dengan helper `public.sync_tx_row(aggregate_id uuid) returns jsonb` (stable, security definer, `search_path=''`) yang menghasilkan TxRow untuk `auth.uid()`, atau `null` kalau tidak terlihat. `sync_pull` memakai helper ini, begitu juga trigger kirim ulang. Grant/revoke mengikuti pola `202611280001`.
+- [x] **Step 4: Jalankan** test lagi. Hasil yang diharapkan: semua PASS.
+- [x] **Step 5: Commit** `feat(db): sync_pull with masked rows, tombstones and re-emit`.
 
 ### Task 3: Drift schema v5
 
