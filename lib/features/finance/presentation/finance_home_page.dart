@@ -12,9 +12,10 @@ import 'dashboard_tab.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../cash_flow/presentation/cash_flow_page.dart';
-import '../../more/presentation/more_tab.dart';
 import '../../profile/presentation/profile_page.dart';
+import '../../settings/presentation/backup_sheet.dart';
 import '../../settings/presentation/security_settings_page.dart';
+import '../../settings/presentation/settings_tab.dart';
 import '../../settings/presentation/theme_settings_page.dart';
 import '../../attachments/data/attachment_service.dart';
 import '../../credit/presentation/credit_page.dart';
@@ -183,7 +184,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       householdId: widget.contextData.householdId!,
                       onChanged: _refresh,
                     ),
-                    MoreTab(
+                    SettingsTab(
                       profile: ProfileSummary(
                         name: _displayName(),
                         email:
@@ -192,11 +193,11 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                             '${widget.contextData.householdName ?? 'Keluarga'} · ${widget.contextData.roleLabel}',
                       ),
                       onProfile: _openProfile,
-                      onCashFlow: openCashFlow,
-                      onReport: openReport,
+                      onWallets: () => setState(() => _index = 2),
                       onCategory: _showCategoryDialog,
                       onTheme: _openTheme,
                       onSecurity: _openSecurity,
+                      onBackup: () => showBackupSheet(context, ref),
                       onAbout: _openAbout,
                       onLogout: () => ref.read(authServiceProvider)?.signOut(),
                       onInvitePartner: widget.contextData.isOwner
