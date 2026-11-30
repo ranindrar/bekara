@@ -17,13 +17,20 @@ class ProfilePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final contextData = ref.watch(householdContextProvider).valueOrNull;
+    final contextData = ref.watch(householdContextProvider);
     final email = ref.watch(authServiceProvider)?.currentEmail ?? '';
     return Scaffold(
       appBar: AppBar(title: const Text('Profil')),
-      body: contextData == null
-          ? const Center(child: CircularProgressIndicator())
-          : _ProfileBody(data: contextData, email: email),
+      body: contextData.when(
+        data: (data) => _ProfileBody(data: data, email: email),
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => Center(
+          child: FilledButton(
+            onPressed: () => ref.invalidate(householdContextProvider),
+            child: const Text('Coba lagi'),
+          ),
+        ),
+      ),
     );
   }
 }
