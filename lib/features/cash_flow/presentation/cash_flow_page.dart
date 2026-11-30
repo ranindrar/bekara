@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme.dart';
 import '../../../core/backup/backup_service.dart';
 import '../../../core/providers/core_providers.dart';
-import '../../../core/sync/sync_service.dart';
+import '../../../core/sync/sync_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
@@ -887,23 +887,9 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
   }
 
   Future<void> _synchronize() async {
-    final householdId = widget.contextData.householdId;
-    if (householdId == null) return;
-    await _run(() async {
-      final result = await SyncService(
-        ref.read(supabaseClientProvider)!,
-        ref.read(appDatabaseProvider),
-      ).synchronize(householdId);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Sinkron: ${result.pushed} dikirim, ${result.pulled} diterima, ${result.conflicts} konflik.',
-          ),
-        ),
-      );
-      widget.onSynchronized?.call();
-    });
+    await ref.read(syncEngineProvider)?.requestSync();
+    _refresh();
+    widget.onSynchronized?.call();
   }
 
   Future<void> _showRestoreDialog() async {

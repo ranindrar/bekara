@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,6 +11,7 @@ import '../core/config/app_environment.dart';
 import '../core/database/app_database.dart';
 import '../core/logging/app_logger.dart';
 import '../core/providers/core_providers.dart';
+import '../core/sync/sync_providers.dart';
 import '../features/auth/application/password_recovery.dart';
 import 'app_locale.dart';
 import 'bekara_app.dart';
@@ -71,6 +73,12 @@ Future<AppBootstrap> bootstrapApplication() async {
       deviceAuthenticatorProvider.overrideWithValue(authenticator),
       initialAppLockStateProvider.overrideWithValue(lockState),
       initialPasswordRecoveryProvider.overrideWithValue(recoveryPending),
+      connectivityChangesProvider.overrideWithValue(
+        Connectivity().onConnectivityChanged.map(
+          (results) =>
+              results.any((result) => result != ConnectivityResult.none),
+        ),
+      ),
       if (defaultTargetPlatform == TargetPlatform.android)
         recentsPrivacyProvider.overrideWithValue(const AndroidRecentsPrivacy()),
     ],

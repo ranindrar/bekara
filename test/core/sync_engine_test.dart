@@ -1,0 +1,397 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bekara/core/database/app_database.dart';
+import 'package:bekara/core/sync/sync_engine.dart';
+import 'package:bekara/core/sync/sync_transport.dart';
+import 'package:bekara/features/finance/data/local_finance_writer.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const me = 'u1';
+const household = 'h1';
+
+/// Server stand-in: idempotent per client reference, like the real RPCs.
+class FakeTransport implements SyncTransport {
+  final calls = <(String, Map<String, dynamic>)>[];
+
+  /// Server rows created by post_transaction, keyed by client reference.
+  final committed = <String, String>{};
+
+  /// Pull pages returned in order (the last one repeats).
+  List<Map<String, dynamic>> pages = [page()];
+  var _page = 0;
+
+  /// Thrown (once) instead of answering the next push.
+  Object? failNextPush;
+
+  /// Commit the next push, then throw a network error (crash/lost answer).
+  bool loseNextAnswer = false;
+
+  /// Holds sync_pull until completed.
+  Completer<void>? pullGate;
+
+  List<String> get functions => [for (final call in calls) call.$1];
+
+  @override
+  Future<dynamic> rpc(String function, Map<String, dynamic> params) async {
+    calls.add((function, params));
+    if (function == 'sync_pull') {
+      await pullGate?.future;
+      final body = pages[_page];
+      if (_page < pages.length - 1) _page++;
+      return body;
+    }
+    final failure = failNextPush;
+    if (failure != null) {
+      failNextPush = null;
+      throw failure;
+    }
+    final reference =
+        (params['payload'] as Map?)?['clientReferenceId'] as String? ??
+        params['client_reference_id'] as String;
+    final id = committed.putIfAbsent(
+      reference,
+      () => 's${committed.length + 1}',
+    );
+    if (loseNextAnswer) {
+      loseNextAnswer = false;
+      throw const SocketException('Connection reset by peer');
+    }
+    return {'id': id, 'version': 1};
+  }
+}
+
+Map<String, dynamic> page({
+  List<Map<String, dynamic>> transactions = const [],
+  int nextCursor = 1,
+  bool hasMore = false,
+  bool snapshot = false,
+}) => {
+  'transactions': transactions,
+  'wallets': [
+    {'id': 'w1', 'name': 'BCA', 'balance': '1000000'},
+  ],
+  'categories': [
+    {'id': 'c1', 'name': 'Makanan'},
+  ],
+  'dashboard': {'totalBalance': '1000000'},
+  'nextCursor': nextCursor,
+  'hasMore': hasMore,
+  'snapshot': snapshot,
+};
+
+Map<String, dynamic> serverRow(String id, String reference) => {
+  'sequence': 1,
+  'operation': 'UPSERT',
+  'id': id,
+  'row': {
+    'id': id,
+    'clientReferenceId': reference,
+    'kind': 'EXPENSE',
+    'status': 'POSTED',
+    'scope': 'HOUSEHOLD',
+    'privacy': 'HOUSEHOLD_VISIBLE',
+    'ownerId': me,
+    'isOwner': true,
+    'transactionDate': '2026-12-01',
+    'amount': '185000.00',
+    'direction': 'DEBIT',
+    'description': 'Belanja',
+    'walletId': 'w1',
+    'walletName': 'BCA',
+    'counterpartWalletId': null,
+    'counterpartWalletName': null,
+    'counterpartName': null,
+    'categoryId': 'c1',
+    'categoryName': 'Makanan',
+    'reversalOfId': null,
+    'correctionOfId': null,
+    'updatedAt': '2026-12-01T03:04:05Z',
+    'version': 1,
+  },
+};
+
+void main() {
+  late AppDatabase db;
+  late FakeTransport transport;
+  late SyncEngine engine;
+  late LocalFinanceWriter writer;
+  var references = 0;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    transport = FakeTransport();
+    engine = SyncEngine(
+      db: db,
+      transport: transport,
+      scope: () async =>
+          const SyncScope(userId: me, householdId: household),
+    );
+    references = 0;
+    writer = LocalFinanceWriter(
+      db,
+      currentUserId: () => me,
+      newReference: () => 'ref-${++references}',
+    );
+  });
+  tearDown(() async {
+    engine.dispose();
+    await db.close();
+  });
+
+  Future<String> record() => writer.recordTransaction(
+    walletId: 'w1',
+    categoryId: 'c1',
+    kind: 'EXPENSE',
+    amount: '185000',
+    description: 'Belanja',
+    scope: 'HOUSEHOLD',
+    privacyMode: 'HOUSEHOLD_VISIBLE',
+    transactionDate: DateTime(2026, 12, 1),
+  );
+  Future<LocalTransaction> row(String localId) => (db.select(
+    db.localTransactions,
+  )..where((row) => row.localId.equals(localId))).getSingle();
+  Future<List<PendingMutation>> queue() => db.select(db.pendingMutations).get();
+  Future<void> legacy(
+    String reference, {
+    String owner = me,
+    String status = 'PENDING_SYNC',
+    String? lastError,
+  }) => db
+      .into(db.pendingMutations)
+      .insert(
+        PendingMutationsCompanion.insert(
+          clientReferenceId: reference,
+          operation: 'post_transaction',
+          payloadJson: jsonEncode({
+            'params': {
+              'payload': {'clientReferenceId': reference},
+            },
+          }),
+          syncStatus: Value(status),
+          lastError: Value(lastError),
+          ownerUserId: Value(owner),
+        ),
+      );
+
+  test('push then pull in order', () async {
+    final reference = await record();
+    transport.pages = [
+      page(transactions: [serverRow('s1', reference)], snapshot: true),
+    ];
+
+    await engine.requestSync();
+
+    expect(transport.functions, ['post_transaction', 'sync_pull']);
+    final local = await row(reference);
+    expect(local.serverId, 's1');
+    expect(local.syncState, 'SYNCED');
+    expect(await queue(), isEmpty);
+    final status = await engine.currentStatus();
+    expect(status.phase, SyncPhase.idle);
+    expect(status.lastSuccessAt, isNotNull);
+    expect(status.pendingCount, 0);
+  });
+
+  test('accepted push keeps the row pending until the pull confirms it', () async {
+    final reference = await record();
+    // The pull page does not carry the row yet.
+    await engine.requestSync();
+    final local = await row(reference);
+    expect(local.serverId, 's1');
+    expect(local.syncState, 'PENDING');
+    expect(await queue(), isEmpty);
+  });
+
+  test('network error keeps pending and reports offline', () async {
+    final reference = await record();
+    transport.failNextPush = const SocketException('Failed host lookup');
+
+    await engine.requestSync();
+
+    expect(transport.functions, ['post_transaction']);
+    expect((await row(reference)).syncState, 'PENDING');
+    expect((await queue()).single.syncStatus, 'PENDING_SYNC');
+    final status = await engine.currentStatus();
+    expect(status.phase, SyncPhase.offline);
+    expect(status.pendingCount, 1);
+  });
+
+  test('server rejection marks FAILED with Indonesian message', () async {
+    final reference = await record();
+    transport.failNextPush = Exception('VALIDATION_ERROR: category');
+
+    await engine.requestSync();
+
+    final local = await row(reference);
+    expect(local.syncState, 'FAILED');
+    expect(local.errorMessage, 'Data tidak valid, periksa lagi');
+    final mutation = (await queue()).single;
+    expect(mutation.syncStatus, 'SYNC_FAILED');
+    expect(mutation.lastError, 'VALIDATION_ERROR');
+    expect(transport.functions, ['post_transaction', 'sync_pull']);
+    expect((await engine.currentStatus()).failedCount, 1);
+
+    // Not resent automatically: the user chooses Ubah or Buang.
+    await engine.requestSync();
+    expect(transport.functions, [
+      'post_transaction',
+      'sync_pull',
+      'sync_pull',
+    ]);
+  });
+
+  test('user messages', () {
+    expect(
+      userMessageFor(Exception('FORBIDDEN: wallet')),
+      'Tidak punya akses ke dompet atau kategori ini',
+    );
+    expect(
+      userMessageFor(Exception('NOT_FOUND: wallet')),
+      'Dompet atau kategori sudah tidak ada',
+    );
+    expect(
+      userMessageFor(Exception('WALLET_INACTIVE')),
+      'Dompet sudah dinonaktifkan',
+    );
+    expect(userMessageFor(Exception('boom')), 'Gagal disimpan server');
+    expect(isNetworkError(const SocketException('x')), isTrue);
+    expect(isNetworkError(Exception('VALIDATION_ERROR')), isFalse);
+  });
+
+  test('crash after server commit resends same reference once', () async {
+    final reference = await record();
+    transport.loseNextAnswer = true;
+
+    await engine.requestSync();
+    expect(engine.phase, SyncPhase.offline);
+    expect((await queue()).single.clientReferenceId, reference);
+
+    transport.pages = [
+      page(transactions: [serverRow('s1', reference)], nextCursor: 2),
+    ];
+    await engine.requestSync();
+
+    final pushes = [
+      for (final call in transport.calls)
+        if (call.$1 == 'post_transaction')
+          (call.$2['payload'] as Map)['clientReferenceId'],
+    ];
+    expect(pushes, [reference, reference]);
+    expect(transport.committed, {reference: 's1'});
+    expect(
+      await db.select(db.localTransactions).get(),
+      hasLength(1),
+    );
+    expect((await row(reference)).syncState, 'SYNCED');
+    expect(await queue(), isEmpty);
+  });
+
+  test('concurrent requests coalesce into one follow-up', () async {
+    transport.pullGate = Completer<void>();
+    final first = engine.requestSync();
+    await Future<void>.delayed(Duration.zero);
+    expect(engine.phase, SyncPhase.syncing);
+    final others = [
+      engine.requestSync(),
+      engine.requestSync(),
+      engine.requestSync(),
+    ];
+    transport.pullGate!.complete();
+    await Future.wait([first, ...others]);
+
+    expect(transport.functions, ['sync_pull', 'sync_pull']);
+    expect(engine.phase, SyncPhase.idle);
+
+    await engine.requestSync();
+    expect(transport.functions, hasLength(3));
+  });
+
+  test("other owner's queue never pushed", () async {
+    await legacy('foreign', owner: 'u2');
+
+    await engine.requestSync();
+
+    expect(transport.functions, ['sync_pull']);
+    expect((await queue()).single.syncStatus, 'PENDING_SYNC');
+    expect((await engine.currentStatus()).pendingCount, 0);
+  });
+
+  test('pull loops until hasMore false', () async {
+    transport.pages = [
+      page(nextCursor: 5, hasMore: true),
+      page(nextCursor: 9),
+    ];
+
+    await engine.requestSync();
+
+    expect([
+      for (final call in transport.calls) call.$2['cursor_value'],
+    ], [0, 5]);
+    final cursor = await db.select(db.syncCursors).getSingle();
+    expect(cursor.cursor.toInt(), 9);
+
+    await engine.requestSync();
+    expect(transport.calls.last.$2['cursor_value'], 9);
+  });
+
+  test('legacy queue item without localTransactionId is pushed', () async {
+    await legacy('old-1');
+    await legacy(
+      'old-2',
+      status: 'SYNC_FAILED',
+      lastError: 'NETWORK_OR_SERVER_ERROR',
+    );
+    await legacy('old-3', status: 'SYNC_FAILED', lastError: 'FORBIDDEN');
+    transport.failNextPush = Exception('VALIDATION_ERROR');
+
+    await engine.requestSync();
+
+    expect(transport.functions, [
+      'post_transaction',
+      'post_transaction',
+      'sync_pull',
+    ]);
+    final remaining = await queue();
+    expect(
+      {for (final m in remaining) m.clientReferenceId: m.syncStatus},
+      {'old-1': 'SYNC_FAILED', 'old-3': 'SYNC_FAILED'},
+    );
+    expect(await db.select(db.localTransactions).get(), isEmpty);
+  });
+
+  test('status stream follows queue and phase', () async {
+    final seen = <SyncStatus>[];
+    final subscription = engine
+        .status(userId: me, householdId: household)
+        .listen(seen.add);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await record();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await engine.requestSync();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await subscription.cancel();
+
+    expect(seen.first.pendingCount, 0);
+    expect(seen.any((status) => status.pendingCount == 1), isTrue);
+    expect(seen.any((status) => status.phase == SyncPhase.syncing), isTrue);
+    expect(seen.last.phase, SyncPhase.idle);
+    expect(seen.last.pendingCount, 0);
+    expect(seen.last.lastSuccessAt, isNotNull);
+  });
+
+  test('no scope (signed out) does nothing', () async {
+    final idle = SyncEngine(
+      db: db,
+      transport: transport,
+      scope: () async => null,
+    );
+    addTearDown(idle.dispose);
+    await idle.requestSync();
+    expect(transport.calls, isEmpty);
+  });
+}
