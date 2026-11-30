@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alur Bekara</title>
+<style>
+/* Palet diambil dari tema Jingga Senja (lib/app/theme/bekara_palette.dart) */
+:root {
+  --bg: #FFF8EF; --card: #FFFFFF; --ink: #3A2A1E; --muted: #8A6F5B;
+  --soft: #FFE6CC; --track: #F3E6D6; --accent: #E07A3F; --accent2: #F2A541;
+  --accent-ink: #9B5619; --number: #2D6A5F; --income: #2E7D5B; --expense: #C2571A;
+  --error: #B3261E; --server: #E6F0EC; --server-line: #2D6A5F;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --r: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1E1712; --card: #2A2019; --ink: #F5E9DC; --muted: #C2A892;
+    --soft: #3D2A1C; --track: #3A2D22; --accent: #F0915A; --accent2: #F2B45E;
+    --accent-ink: #F6B98A; --number: #7FC7B6; --income: #6FC39A; --expense: #F0915A;
+    --error: #F2867E; --server: #1C2C27; --server-line: #7FC7B6;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.6 var(--font);
+  padding-inline: max(16px, env(safe-area-inset-left, 0px));
+}
+main { max-width: 980px; margin: 0 auto; padding-block: 40px 80px; display: grid; gap: 56px; }
+h1 { font-size: 2.2rem; line-height: 1.15; margin: 0; letter-spacing: -0.02em; }
+h1 span { color: var(--accent); }
+h2 { font-size: 1.35rem; margin: 0 0 6px; display: flex; gap: 12px; align-items: baseline; text-wrap: balance; }
+h2 .n { font: 600 .8rem var(--mono); color: var(--accent-ink); background: var(--soft); padding: 2px 8px; border-radius: 99px; }
+.lead { color: var(--muted); max-width: 65ch; margin: 8px 0 0; }
+section > p.lead { margin: 0 0 20px; }
+code { font: .88em var(--mono); background: var(--track); padding: 1px 6px; border-radius: 6px; }
+
+/* ---- kotak dasar ---- */
+.box {
+  background: var(--card); border: 1.5px solid var(--track); border-radius: var(--r);
+  padding: 12px 16px; min-width: 0;
+}
+.box b { display: block; font-size: .95rem; }
+.box small { display: block; color: var(--muted); font-size: .82rem; line-height: 1.45; margin-top: 2px; }
+.box.accent { border-color: var(--accent); background: var(--soft); }
+.box.server { border-color: var(--server-line); background: var(--server); }
+.box.ok { border-color: var(--income); }
+.box.warn { border-color: var(--expense); border-style: dashed; }
+.tag { display: inline-block; font: 600 .7rem var(--mono); letter-spacing: .06em; text-transform: uppercase;
+  padding: 1px 7px; border-radius: 99px; background: var(--track); color: var(--muted); margin-bottom: 4px; }
+.tag.s { background: var(--server-line); color: var(--server); }
+.tag.a { background: var(--accent); color: #fff; }
+
+/* ---- panah ---- */
+.down { display: flex; justify-content: center; color: var(--muted); font-size: .8rem; gap: 8px; align-items: center; padding: 4px 0; }
+.down::before { content: ""; width: 2px; height: 22px; background: var(--muted); opacity: .5; }
+.down::after { content: "▼"; font-size: .7rem; margin-left: -6px; order: -1; display: none; }
+
+/* ---- 1. arsitektur ---- */
+.arch { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: stretch; }
+.side { display: grid; gap: 10px; align-content: start; padding: 18px; border-radius: 20px; border: 2px solid var(--track); }
+.side.phone { background: var(--card); }
+.side.cloud { background: var(--server); border-color: var(--server-line); }
+.side h3 { margin: 0 0 4px; font-size: 1rem; }
+.wire { display: grid; align-content: center; gap: 18px; text-align: center; font: .78rem var(--mono); color: var(--muted); }
+.wire div { display: grid; gap: 2px; }
+.wire i { font-style: normal; font-size: 1.3rem; color: var(--accent); }
+
+/* ---- 2. gerbang ---- */
+.gates { display: grid; gap: 0; max-width: 640px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.branch-label { font: 600 .75rem var(--mono); color: var(--accent-ink); margin-bottom: 4px; }
+
+/* ---- 3. layar utama (mock HP) ---- */
+.home { display: grid; grid-template-columns: 280px 1fr; gap: 28px; align-items: start; }
+.phone-mock {
+  border: 8px solid var(--ink); border-radius: 34px; background: var(--bg); overflow: hidden;
+  display: grid; grid-template-rows: auto 1fr auto; height: 520px;
+}
+.phone-mock .top { padding: 14px 16px 8px; font-weight: 700; }
+.phone-mock .body { padding: 0 14px; display: grid; gap: 10px; align-content: start; }
+.bal { background: var(--accent); color: #fff; border-radius: 16px; padding: 14px; }
+.bal small { opacity: .85; font-size: .75rem; }
+.bal div { font: 700 1.3rem var(--font); font-variant-numeric: tabular-nums; }
+.row { display: flex; justify-content: space-between; background: var(--card); border-radius: 12px; padding: 8px 12px; font-size: .82rem; }
+.row .m { color: var(--expense); font-variant-numeric: tabular-nums; }
+.row .p { color: var(--income); font-variant-numeric: tabular-nums; }
+.fab { justify-self: end; background: var(--accent2); color: var(--ink); font-weight: 700; padding: 8px 16px; border-radius: 16px; font-size: .85rem; margin: 6px 0; }
+.nav { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--card); border-top: 1px solid var(--track); padding: 8px 4px; text-align: center; font-size: .66rem; color: var(--muted); }
+.nav span.on { color: var(--accent-ink); font-weight: 700; }
+.nav span::before { content: ""; display: block; width: 18px; height: 18px; margin: 0 auto 2px; border-radius: 6px; background: var(--track); }
+.nav span.on::before { background: var(--soft); outline: 2px solid var(--accent); }
+.tabs { display: grid; gap: 10px; }
+.tabs .box { display: grid; grid-template-columns: 110px 1fr; gap: 12px; }
+.tabs .box b { color: var(--accent-ink); }
+
+/* ---- 4. alur catat ---- */
+.flow { display: grid; gap: 0; }
+.steps { display: grid; gap: 6px; counter-reset: s; margin: 8px 0 0; padding: 0; list-style: none; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 26px 1fr; gap: 8px; font-size: .88rem; }
+.steps li::before { content: counter(s); font: 700 .75rem var(--mono); width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--server-line); color: var(--server); }
+.pill { display: inline-block; font: 600 .72rem var(--mono); padding: 2px 8px; border-radius: 99px; }
+.pill.on { background: var(--income); color: #fff; }
+.pill.off { background: var(--expense); color: #fff; }
+
+/* ---- 5. koreksi ---- */
+.ledger { display: grid; gap: 8px; max-width: 620px; }
+.lrow { display: grid; grid-template-columns: 110px 1fr auto; gap: 12px; align-items: center; background: var(--card);
+  border-radius: 12px; padding: 10px 14px; border: 1.5px solid var(--track); font-size: .88rem; }
+.lrow .k { font: 600 .72rem var(--mono); color: var(--muted); }
+.lrow .amt { font-variant-numeric: tabular-nums; font-weight: 600; }
+.lrow.old { opacity: .6; }
+.lrow.old .amt { text-decoration: line-through; }
+.lrow.rev { border-color: var(--error); border-style: dashed; }
+.lrow.new { border-color: var(--income); }
+
+/* ---- 6. privasi ---- */
+.priv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.eye { font: 600 .78rem var(--mono); margin-top: 8px; display: block; }
+.eye.y { color: var(--income); } .eye.p { color: var(--accent-ink); } .eye.n { color: var(--error); }
+
+/* ---- 7. periode ---- */
+.states { display: flex; gap: 0; align-items: center; flex-wrap: wrap; }
+.state { padding: 10px 18px; border-radius: 99px; font: 700 .85rem var(--mono); border: 2px solid var(--track); background: var(--card); }
+.state.locked { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.arrow { width: 36px; height: 2px; background: var(--muted); position: relative; margin: 0 4px; opacity: .6; }
+.arrow::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left-color: var(--muted); }
+.periods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+.track { height: 10px; border-radius: 99px; background: var(--track); position: relative; margin-top: 8px; overflow: hidden; }
+.track i { position: absolute; inset: 0 auto 0 0; background: var(--accent2); border-radius: 99px; }
+
+/* ---- 8. sync ---- */
+.sync { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+/* ---- 9. lainnya ---- */
+.misc { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+
+footer { color: var(--muted); font-size: .82rem; border-top: 1px solid var(--track); padding-top: 16px; }
+
+@media (max-width: 720px) {
+  .arch, .home, .sync, .priv, .periods { grid-template-columns: 1fr; }
+  .wire { grid-auto-flow: column; justify-content: center; }
+  .phone-mock { max-width: 280px; margin: 0 auto; width: 100%; }
+  .tabs .box { grid-template-columns: 1fr; gap: 2px; }
+  .lrow { grid-template-columns: 1fr auto; }
+  .lrow .k { grid-column: 1 / -1; }
+  h1 { font-size: 1.7rem; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Alur <span>Bekara</span></h1>
+  <p class="lead">Cara aplikasi keuangan keluarga ini bekerja: apa yang kamu lihat di layar, dan ke mana datanya mengalir.
+  Prinsip utamanya: <b>server adalah satu-satunya sumber kebenaran</b>. HP tidak pernah menulis langsung ke tabel dan tidak menghitung saldo sendiri.</p>
+</header>
+
+<!-- 1 -->
+<section>
+  <h2><span class="n">1</span>Gambaran besar</h2>
+  <p class="lead">Aplikasi Flutter di HP bicara ke Supabase lewat fungsi database (RPC). SQLite lokal hanya menyimpan antrean offline dan cache.</p>
+  <div class="arch">
+    <div class="side phone">
+      <h3>📱 HP (Flutter)</h3>
+      <div class="box"><b>Tampilan</b><small>Layar dan tab, state dikelola Riverpod</small></div>
+      <div class="box"><b>SQLite lokal (Drift)</b><small>Antrean transaksi offline, cache perubahan sync, riwayat deskripsi untuk saran kategori</small></div>
+      <div class="box"><b>Kunci aplikasi</b><small>Sidik jari/PIN, opsional</small></div>
+    </div>
+    <div class="wire">
+      <div><i>→</i>RPC via HTTPS</div>
+      <div><i>←</i>hasil / error</div>
+    </div>
+    <div class="side cloud">
+      <h3>☁️ Supabase (production)</h3>
+      <div class="box server"><b>Auth</b><small>Login email + password</small></div>
+      <div class="box server"><b>Fungsi PostgreSQL</b><small>Cek login dan household (RLS), validasi, idempotensi, tulis ledger dan audit log</small></div>
+      <div class="box server"><b>Storage</b><small><code>receipts</code> privat untuk struk, <code>app-releases</code> publik untuk APK</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section>
+  <h2><span class="n">2</span>Dari buka aplikasi sampai layar utama</h2>
+  <p class="lead">Setiap kali aplikasi dibuka, empat gerbang ini dilewati berurutan.</p>
+  <div class="gates">
+    <div class="box"><span class="tag">LockGate</span><b>Kunci aplikasi</b><small>Minta sidik jari/PIN kalau diaktifkan. Ada masa tenggang 5 menit.</small></div>
+    <div class="down"></div>
+    <div class="box"><span class="tag">UpdateGate</span><b>Cek versi baru</b><small>Baca <code>latest.json</code> di bucket app-releases. Kalau ada build lebih baru, tawarkan update.</small></div>
+    <div class="down"></div>
+    <div class="box"><span class="tag">AuthGate</span><b>Sudah login?</b></div>
+    <div class="down"></div>
+    <div class="split">
+      <div><div class="branch-label">belum</div><div class="box warn"><b>Halaman Masuk / Daftar</b></div></div>
+      <div><div class="branch-label">sudah → get_my_context</div><div class="box"><span class="tag">HouseholdGate</span><b>Punya household?</b></div></div>
+    </div>
+    <div class="down"></div>
+    <div class="split">
+      <div><div class="branch-label">belum</div><div class="box warn"><b>Onboarding</b><small>Buat household baru, atau gabung pakai kode undangan</small></div></div>
+      <div><div class="branch-label">sudah</div><div class="box accent"><b>Layar utama</b><small>FinanceHomePage</small></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2><span class="n">3</span>Layar utama</h2>
+  <p class="lead">Lima tab di navigasi bawah. Tombol <b>Catat</b> membuka form transaksi; di tab Dompet tombol ini berubah jadi <b>Dompet</b>.</p>
+  <div class="home">
+    <div class="phone-mock" aria-label="Contoh tampilan beranda">
+      <div class="top">Keluarga Zayyan</div>
+      <div class="body">
+        <div class="bal"><small>Saldo keluarga (contoh)</small><div>Rp 12.450.000</div></div>
+        <div class="row"><span>Belanja pasar</span><span class="m">−185.000</span></div>
+        <div class="row"><span>Gaji</span><span class="p">+8.500.000</span></div>
+        <div class="row"><span>Listrik</span><span class="m">−412.000</span></div>
+        <div class="fab">＋ Catat</div>
+      </div>
+      <div class="nav"><span class="on">Beranda</span><span>Transaksi</span><span>Dompet</span><span>Kredit</span><span>Lainnya</span></div>
+    </div>
+    <div class="tabs">
+      <div class="box"><b>Beranda</b><small>Saldo pribadi, keluarga, global, dan ringkasan. Data: <code>dashboard_summary</code></small></div>
+      <div class="box"><b>Transaksi</b><small>Daftar transaksi. Tekan lama untuk koreksi atau lampiran struk. Data: <code>list_transactions</code></small></div>
+      <div class="box"><b>Dompet</b><small>Daftar dompet, atur visibilitas untuk pasangan, rekonsiliasi saldo. Data: <code>list_wallets</code></small></div>
+      <div class="box"><b>Kredit</b><small>Kartu kredit dan PayLater, dengan sub-tab Tagihan, Cicilan, Bayar. Data: <code>credit_dashboard</code></small></div>
+      <div class="box"><b>Lainnya</b><small>Cash Flow (Budget, Kunci dana, Tagihan rutin, <b>Sinkronkan</b>, Backup/CSV), Laporan, Kategori, Undang pasangan (khusus owner), Tema, Keamanan, Tentang &amp; pembaruan, Keluar</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2><span class="n">4</span>Mencatat transaksi</h2>
+  <p class="lead">Setiap transaksi diberi <code>client_reference_id</code> (UUID) yang tetap sama setiap kali dikirim ulang. Ini yang membuatnya aman dari pencatatan dobel.</p>
+  <div class="flow" style="max-width: 760px">
+    <div class="box accent"><b>Form Catat</b><small>Nominal, dompet, kategori, cakupan (Pribadi/Keluarga), deskripsi. Chip saran kategori muncul dari riwayat deskripsi.</small></div>
+    <div class="down"></div>
+    <div class="box"><b>RPC <code>post_transaction</code> / <code>post_transfer</code></b></div>
+    <div class="down"></div>
+    <div class="split">
+      <div class="box server">
+        <span class="pill on">ONLINE</span>
+        <b style="margin-top:6px">Di server, satu transaksi database</b>
+        <ol class="steps">
+          <li>Cek login dan household</li>
+          <li>Validasi: nominal &gt; 0, dompet aktif dan milikmu (atau bersama), kategori sah, periode tidak LOCKED</li>
+          <li>Idempotensi: reference sudah pernah diproses → kembalikan hasil lama</li>
+          <li>Tulis <code>transaction_aggregates</code> + <code>ledger_entries</code></li>
+          <li>Tulis <code>audit_logs</code></li>
+          <li>Trigger menambah baris di <code>sync_changes</code></li>
+        </ol>
+      </div>
+      <div class="box warn">
+        <span class="pill off">OFFLINE</span>
+        <b style="margin-top:6px">Disimpan di HP</b>
+        <small>Masuk ke tabel <code>pending_mutations</code> dengan status <code>PENDING_SYNC</code>.</small>
+        <small style="margin-top:8px">Dikirim ulang saat tombol <b>Sinkronkan</b> ditekan. Karena reference-nya sama, aman kalau terkirim dua kali.</small>
+      </div>
+    </div>
+  </div>
+  <div class="misc" style="margin-top:16px">
+    <div class="box"><b>Transfer</b><small>Dua sisi ledger: CREDIT di dompet asal, DEBIT di dompet tujuan.</small></div>
+    <div class="box"><b>Kredit</b><small>Dompet kredit = utang. Belanja membuat saldonya negatif, pembayaran mengembalikan ke nol. Tidak dihitung sebagai kas.</small></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section>
+  <h2><span class="n">5</span>Mengubah transaksi yang salah</h2>
+  <p class="lead">Ledger hanya boleh bertambah. Transaksi tidak diedit atau dihapus; koreksi menambah baris baru dengan alasan wajib.</p>
+  <div class="ledger">
+    <div class="lrow old"><span class="k">ASLI</span><span>Belanja pasar</span><span class="amt">−185.000</span></div>
+    <div class="lrow rev"><span class="k">REVERSAL</span><span>Pembalik, alasan: "salah ketik"</span><span class="amt">+185.000</span></div>
+    <div class="lrow new"><span class="k">PENGGANTI</span><span>Belanja pasar</span><span class="amt">−158.000</span></div>
+  </div>
+  <p class="lead" style="margin-top:12px"><code>correct_transaction</code> membuat REVERSAL + pengganti. <code>reverse_transaction</code> hanya membuat REVERSAL.
+  Bug terbuka: pengganti tercatat dengan tanggal hari ini, bukan tanggal aslinya.</p>
+</section>
+
+<!-- 6 -->
+<section>
+  <h2><span class="n">6</span>Privasi antara kamu dan pasangan</h2>
+  <p class="lead">Semua pembatasan dijalankan di server (RLS dan fungsi yang memasking data), bukan hanya disembunyikan di tampilan.</p>
+  <div class="priv">
+    <div class="box"><span class="tag">HOUSEHOLD</span><b>Transaksi keluarga</b><small>Masuk pengeluaran keluarga.</small><span class="eye y">Pasangan: lihat penuh</span></div>
+    <div class="box"><span class="tag">PRIVATE_SUMMARY</span><b>Pribadi, ringkasan</b><small>Detail tersembunyi.</small><span class="eye p">Pasangan: hanya total</span></div>
+    <div class="box"><span class="tag">PRIVATE_FULL</span><b>Pribadi penuh</b><small>Tidak terlihat sama sekali.</small><span class="eye n">Pasangan: tidak terlihat</span></div>
+  </div>
+  <p class="lead" style="margin-top:12px">Saldo dompet bisa ditampilkan atau disembunyikan dari pasangan. Dompet bersama (<code>is_shared</code>) bisa dipakai keduanya.</p>
+</section>
+
+<!-- 7 -->
+<section>
+  <h2><span class="n">7</span>Periode keuangan</h2>
+  <p class="lead">Setelah LOCKED, server menolak transaksi baru di rentang tanggal itu (<code>PERIOD_LOCKED</code>), jadi laporan yang sudah ditutup tidak berubah.</p>
+  <div class="states">
+    <span class="state">OPEN</span><span class="arrow"></span>
+    <span class="state">REVIEWED</span><span class="arrow"></span>
+    <span class="state locked">🔒 LOCKED</span>
+  </div>
+  <div class="periods">
+    <div class="box"><b>Suami</b><small>Periode pribadi, mulai tgl 25 (contoh)</small><div class="track"><i style="width:62%"></i></div></div>
+    <div class="box"><b>Istri</b><small>Periode pribadi, mulai tgl 10 (contoh)</small><div class="track"><i style="width:15%"></i></div></div>
+    <div class="box"><b>Household</b><small>Satu periode bersama untuk laporan keluarga</small><div class="track"><i style="width:62%"></i></div></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section>
+  <h2><span class="n">8</span>Sinkronisasi</h2>
+  <p class="lead">Tombol <b>Sinkronkan</b> di halaman Cash Flow menjalankan dua langkah. Daftar di layar tetap dimuat langsung dari RPC setiap kali dibuka.</p>
+  <div class="sync">
+    <div class="box"><span class="tag a">1 · PUSH</span><b>HP → server</b><small>Kirim semua <code>pending_mutations</code>. Yang berhasil dihapus dari antrean; yang gagal ditandai <code>SYNC_FAILED</code> atau <code>CONFLICT</code>.</small></div>
+    <div class="box server"><span class="tag s">2 · PULL</span><b>Server → HP</b><small>Ambil <code>sync_changes</code> mulai dari cursor terakhir (100 per halaman), simpan ke cache lokal.</small></div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section>
+  <h2><span class="n">9</span>Fitur pendukung</h2>
+  <div class="misc" style="margin-top:12px">
+    <div class="box"><b>Lampiran struk</b><small>Bucket privat <code>receipts</code>, maks 5 MB, dibuka lewat link sementara.</small></div>
+    <div class="box"><b>Import CSV</b><small>Maks 1000 baris per batch; kategori ditebak dari riwayat deskripsi.</small></div>
+    <div class="box"><b>Backup</b><small>Salin CSV atau JSON dari halaman Cash Flow.</small></div>
+    <div class="box"><b>Undang pasangan</b><small>Owner membuat kode (<code>create_invitation</code>); pasangan memasukkannya di onboarding (<code>accept_invitation</code>).</small></div>
+    <div class="box"><b>Update aplikasi</b><small>App membaca <code>latest.json</code>, mengunduh APK baru, dan memasangnya di atas versi lama.</small></div>
+  </div>
+</section>
+
+<footer>Detail lengkap: <code>docs/architecture-decision.md</code>, <code>docs/database-schema.md</code>, <code>docs/ledger-technical-spec.md</code>. Angka di contoh layar hanya ilustrasi.</footer>
+</main>
+</body>
+</html>
