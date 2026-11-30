@@ -42,6 +42,22 @@ Status `PENDING OPS` bukan implementasi aplikasi yang belum dibuat, tetapi gate 
 1. Selesaikan gate operasional Fase 2–3: authenticated mutation, two-account/two-device, perangkat Android fisik (termasuk picker CSV/attachment), dan latihan restore pada project uji.
 2. Setelah seluruh gate lulus, siapkan distribusi tester internal.
 
+## Paket pekerjaan berikutnya (dicatat 1 Desember 2026)
+
+Urutan final diputuskan product owner. Mockup klik untuk semua paket ada di `docs/mockup/index.html` (nyalakan "Tampilkan fitur rencana").
+
+1. **Offline-first.** Spec `docs/superpowers/specs/2026-11-30-offline-first-design.md` sudah disetujui, dan rencananya ada di `docs/superpowers/plans/2026-11-30-offline-first.md`. Cara eksekusi (per tugas dengan reviewer, atau langsung) belum dipilih.
+2. **Susunan tab baru.** Beranda · Transaksi · Cash Flow · Kredit · Pengaturan. Laporan masuk tab Cash Flow. Pengaturan berisi Dompet, Kategori, Undang pasangan, Tema, Keamanan, Backup/CSV, Tentang & pembaruan, Keluar. Disetujui product owner; akan ditambahkan sebagai tugas setelah Task 8 rencana offline-first.
+3. **Akun: profil, kata sandi, email.** Dinilai krusial oleh product owner, dan sebaiknya selesai sebelum Asqa mulai memakai aplikasi. Belum ada spec.
+   - **Profil** di Pengaturan: nama bisa diubah, email hanya ditampilkan, ditambah info keluarga dan peran.
+   - **Ganti kata sandi**: kata sandi saat ini, kata sandi baru (minimal 8), dan ulangi.
+   - **Lupa kata sandi**: sekarang rusak. Rencananya diganti dengan kode OTP 8 digit di email (`verifyOTP` type `recovery`), bukan link.
+   - **Konfirmasi email saat daftar**: sekarang link-nya berujung ke `localhost`. Rencananya juga memakai kode OTP, atau konfirmasi dimatikan (keputusan product owner).
+   - **Kondisi Auth production (dicek 1 Des 2026 dengan `npx supabase config diff`):** `site_url = http://localhost:3000`, `additional_redirect_urls = []`, `enable_confirmations = true`, `otp_length = 8`. `site_url` perlu diganti.
+   - **Email bawaan Supabase:** maksimal **2 email per jam** untuk seluruh project, dan **hanya terkirim ke anggota tim** organisasi Supabase. Alamat lain ditolak dengan `email_address_not_authorized` (berlaku sejak 26 Sep 2024). Asqa kemungkinan tidak akan menerima email. Perlu custom SMTP (batas awal 30 email/jam, bisa diatur di halaman Rate Limits) atau Send Email hook.
+4. **Filter, laporan, dan grafik** (proyek 2 setelah offline-first). Filter tanggal, kategori, dompet, dan cakupan. Laporan bergaya Google Sheet dengan grafik batang dan donat. Opsional: unduh laporan CSV lewat menu Bagikan, lalu PDF belakangan. Masih terbuka: perlu atau tidaknya kolom "Payment" (Tunai/Non-tunai) dari sheet.
+5. **Notifikasi lokal.** Tagihan jatuh tempo, tagihan rutin, dan pengingat harian untuk mencatat. Push dari server (FCM, gratis) untuk aktivitas pasangan ditunda.
+
 ## Fase 1 — sedang dikerjakan
 
 | Item | Status | Catatan |
