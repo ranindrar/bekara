@@ -9,6 +9,36 @@ import 'package:flutter_test/flutter_test.dart';
 
 ThemeData _theme() => buildAppTheme(paletteFor(BekaraThemeId.jingga));
 
+Widget _financeHome({String? role, int pendingCount = 2}) => ProviderScope(
+  overrides: [
+    supabaseClientProvider.overrideWithValue(null),
+    financeDataProvider.overrideWith(
+      (ref) async => {
+        'dashboard': <String, dynamic>{
+          'totalBalance': 0,
+          'monthlyIncome': 0,
+          'monthlyExpense': 0,
+        },
+        'wallets': <Map<String, dynamic>>[],
+        'transactions': <Map<String, dynamic>>[],
+        'report': <Map<String, dynamic>>[],
+        'pendingCount': pendingCount,
+      },
+    ),
+  ],
+  child: MaterialApp(
+    theme: _theme(),
+    home: FinanceHomePage(
+      contextData: HouseholdContext(
+        displayName: 'Rani',
+        householdId: 'h1',
+        householdName: 'Keluarga',
+        role: role,
+      ),
+    ),
+  ),
+);
+
 void main() {
   testWidgets('MoreTab lists entries in order and fires callbacks', (t) async {
     final calls = <String>[];
@@ -46,37 +76,58 @@ void main() {
     expect(calls, ['theme', 'security', 'cashflow', 'logout']);
   });
 
-  testWidgets('pending sync banner opens cash flow page', (t) async {
-    await t.pumpWidget(
-      ProviderScope(
-        overrides: [
-          supabaseClientProvider.overrideWithValue(null),
-          financeDataProvider.overrideWith(
-            (ref) async => {
-              'dashboard': <String, dynamic>{
-                'totalBalance': 0,
-                'monthlyIncome': 0,
-                'monthlyExpense': 0,
-              },
-              'wallets': <Map<String, dynamic>>[],
-              'transactions': <Map<String, dynamic>>[],
-              'report': <Map<String, dynamic>>[],
-              'pendingCount': 2,
-            },
-          ),
-        ],
-        child: MaterialApp(
-          theme: _theme(),
-          home: const FinanceHomePage(
-            contextData: HouseholdContext(
-              displayName: 'Rani',
-              householdId: 'h1',
-              householdName: 'Keluarga',
-            ),
-          ),
-        ),
+  Widget moreTab({VoidCallback? onInvitePartner}) => MaterialApp(
+    theme: _theme(),
+    home: Scaffold(
+      body: MoreTab(
+        onCashFlow: () {},
+        onReport: () {},
+        onCategory: () {},
+        onTheme: () {},
+        onSecurity: () {},
+        onLogout: () {},
+        onInvitePartner: onInvitePartner,
       ),
-    );
+    ),
+  );
+
+  testWidgets('MoreTab hides invite entry when not allowed', (t) async {
+    await t.pumpWidget(moreTab());
+    expect(find.text('Undang pasangan'), findsNothing);
+  });
+
+  testWidgets('MoreTab shows invite entry and fires it', (t) async {
+    var invited = 0;
+    await t.pumpWidget(moreTab(onInvitePartner: () => invited++));
+    final invite = t.getTopLeft(find.text('Undang pasangan')).dy;
+    expect(invite, greaterThan(t.getTopLeft(find.text('Kategori')).dy));
+    expect(invite, lessThan(t.getTopLeft(find.text('Tema tampilan')).dy));
+    await t.tap(find.text('Undang pasangan'));
+    expect(invited, 1);
+  });
+
+  for (final (role, visible) in [('OWNER', true), ('MEMBER', false)]) {
+    testWidgets('$role ${visible ? 'sees' : 'does not see'} invite entry', (
+      t,
+    ) async {
+      await t.pumpWidget(_financeHome(role: role, pendingCount: 0));
+      await t.pumpAndSettle();
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Lainnya'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.text('Undang pasangan'),
+        visible ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  testWidgets('pending sync banner opens cash flow page', (t) async {
+    await t.pumpWidget(_financeHome());
     await t.pumpAndSettle();
     expect(find.text('2 perubahan menunggu sinkronisasi'), findsOneWidget);
 

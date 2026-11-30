@@ -17,6 +17,7 @@ import '../../settings/presentation/theme_settings_page.dart';
 import '../../attachments/data/attachment_service.dart';
 import '../../credit/presentation/credit_page.dart';
 import '../../household/domain/household_context.dart';
+import '../../household/presentation/invite_partner_sheet.dart';
 import '../../../app/theme/theme_preferences.dart';
 import '../../../core/database/local_data_owner.dart';
 import '../../../core/logging/app_logger.dart';
@@ -187,6 +188,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       onTheme: _openTheme,
                       onSecurity: _openSecurity,
                       onLogout: () => ref.read(authServiceProvider)?.signOut(),
+                      onInvitePartner: widget.contextData.isOwner
+                          ? () => showInvitePartnerSheet(context, ref)
+                          : null,
                     ),
                   ],
                 ),
