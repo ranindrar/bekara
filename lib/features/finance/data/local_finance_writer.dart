@@ -340,6 +340,9 @@ class LocalFinanceWriter {
                           row.reversalOfId.equals(id))),
             ))
             .get();
+    if (waiting.any((row) => row.syncState == 'FAILED')) {
+      throw StateError('Buang dulu perubahan yang gagal terkirim');
+    }
     if (waiting.isNotEmpty) {
       throw StateError('Tunggu sampai koreksi sebelumnya terkirim');
     }

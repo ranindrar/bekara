@@ -205,7 +205,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                               if (orphanFailed > 0)
                                 _QueueBanner(
                                   text:
-                                      '$orphanFailed perubahan lama ditolak server '
+                                      '$orphanFailed perubahan ditolak server '
                                       'dan tidak bisa dikirim.',
                                   onDiscard: _discardOrphanFailed,
                                 ),
@@ -1253,8 +1253,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   /// riwayat, otherwise attachments.
   Future<void> _onTransactionTap(DisplayTransaction item) async {
     final row = item.row;
-    if (row.syncState == 'FAILED') {
-      final action = await showFailedTransactionSheet(context, row);
+    final failed =
+        item.failedChange ?? (row.syncState == 'FAILED' ? row : null);
+    if (failed != null) {
+      final action = await showFailedTransactionSheet(context, failed);
       if (!mounted) return;
       switch (action) {
         case FailedTransactionAction.edit:
@@ -1264,8 +1266,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             resubmit: row,
           );
         case FailedTransactionAction.discard:
-          await ref.read(localFinanceWriterProvider).discard(row.localId);
-          _snack('Transaksi dibuang.');
+          await ref.read(localFinanceWriterProvider).discard(failed.localId);
+          _snack(failed == row ? 'Transaksi dibuang.' : 'Perubahan dibuang.');
         case null:
           break;
       }

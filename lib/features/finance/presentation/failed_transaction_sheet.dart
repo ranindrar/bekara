@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/database/app_database.dart';
+import '../domain/transaction_folding.dart';
 import '../../../ui/ui.dart';
 
 enum FailedTransactionAction { edit, discard }
@@ -12,15 +13,18 @@ bool canResubmit(LocalTransaction row) =>
     const {'INCOME', 'EXPENSE', 'TRANSFER'}.contains(row.kind);
 
 /// Sheet for a change the server refused: why, then **Ubah** or **Buang**.
-/// Buang asks for confirmation first. Returns the chosen action (null when
+/// Buang asks for confirmation first. For a refused correction or
+/// cancellation ([row] is its marker) only Buang is offered; the original
+/// stays as it is. Returns the chosen action (null when
 /// closed).
 Future<FailedTransactionAction?> showFailedTransactionSheet(
   BuildContext context,
   LocalTransaction row,
 ) async {
+  final change = markerTarget(row) != null;
   final action = await BekaraSheet.show<FailedTransactionAction>(
     context,
-    title: 'Transaksi gagal dikirim',
+    title: change ? 'Perubahan gagal dikirim' : 'Transaksi gagal dikirim',
     cancelLabel: 'Tutup',
     primaryLabel: canResubmit(row) ? 'Ubah' : null,
     onPrimary: () => FailedTransactionAction.edit,
@@ -35,7 +39,7 @@ Future<FailedTransactionAction?> showFailedTransactionSheet(
               ? 'Transaksi ini belum tersimpan di server. Ubah lalu simpan '
                     'lagi, atau buang.'
               : 'Perubahan ini belum tersimpan di server. Buang lalu ulangi '
-                    'dari daftar transaksi.',
+                    'dari daftar transaksi bila masih perlu.',
         ),
         Align(
           alignment: Alignment.centerLeft,
@@ -52,7 +56,13 @@ Future<FailedTransactionAction?> showFailedTransactionSheet(
   if (action != FailedTransactionAction.discard || !context.mounted) {
     return action;
   }
-  final confirmed = await confirmDiscard(context);
+  final confirmed = change
+      ? await confirmDiscard(
+          context,
+          title: 'Buang perubahan ini?',
+          message: 'Transaksi aslinya tetap seperti sekarang.',
+        )
+      : await confirmDiscard(context);
   return confirmed ? FailedTransactionAction.discard : null;
 }
 

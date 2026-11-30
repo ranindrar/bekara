@@ -294,6 +294,21 @@ void main() {
     await correct();
     await expectLater(correct(), throwsStateError);
     expect(await queue(), hasLength(1));
+
+    // Refused: the user must discard it first (it stays on the original).
+    await (db.update(db.localTransactions)
+          ..where((row) => row.localId.equals('ref-1')))
+        .write(const LocalTransactionsCompanion(syncState: Value('FAILED')));
+    await expectLater(
+      correct(),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'Buang dulu perubahan yang gagal terkirim',
+        ),
+      ),
+    );
   });
 
   test('correction of a reversed row is refused', () async {

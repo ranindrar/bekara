@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/local_data_owner.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../core/sync/sync_engine.dart' show isRefusedMutation;
 import '../../auth/presentation/auth_controller.dart';
 import '../data/local_finance_writer.dart';
 import '../domain/transaction_folding.dart';
@@ -136,15 +137,41 @@ final foreignUnsentCountProvider = StreamProvider<int>((ref) {
   return _ownedStream(ref, (db) => watchForeignUnsentCount(db, userId));
 });
 
-const _orphanFailedWhere =
-    "owner_user_id = ? AND sync_status IN ('SYNC_FAILED', 'CONFLICT') "
-    "AND COALESCE(last_error, '') <> 'NETWORK_OR_SERVER_ERROR' "
-    'AND NOT EXISTS (SELECT 1 FROM local_transactions t '
-    'WHERE t.local_id = pending_mutations.local_transaction_id)';
+/// Changes of [userId] the server refused for good that no row of the list
+/// lets the user discard: queued by app 0.1.0 or by Kredit (no local row),
+/// from before the cache was cleared, or a refused correction/cancellation
+/// whose original is not on this phone. Logout waits for every refused
+/// change, so each one must be reachable here or on its row.
+List<PendingMutation> unreachableFailedMutations(
+  List<PendingMutation> mutations,
+  List<LocalTransaction> rows,
+  String userId,
+) {
+  final shown = <String>{
+    for (final item in foldForDisplay(rows)) ...[
+      if (item.row.syncState == 'FAILED') item.row.localId,
+      ?item.failedChange?.localId,
+    ],
+  };
+  return [
+    for (final mutation in mutations)
+      if (mutation.ownerUserId == userId &&
+          isRefusedMutation(mutation.syncStatus, mutation.lastError) &&
+          !shown.contains(mutation.localTransactionId))
+        mutation,
+  ];
+}
 
-/// Refused changes of this user without a row in the list (queued by app
-/// 0.1.0, by Kredit, or from before the cache was cleared): they can only be
-/// discarded here.
+Future<List<PendingMutation>> _unreachableFailed(
+  AppDatabase db,
+  String userId,
+) async => unreachableFailedMutations(
+  await db.select(db.pendingMutations).get(),
+  await db.select(db.localTransactions).get(),
+  userId,
+);
+
+/// Number of [unreachableFailedMutations]; shown with a discard banner.
 final orphanFailedCountProvider = StreamProvider<int>((ref) {
   final userId = ref.watch(currentUserIdProvider);
   if (userId == null) return Stream.value(0);
@@ -152,19 +179,27 @@ final orphanFailedCountProvider = StreamProvider<int>((ref) {
     ref,
     (db) => db
         .customSelect(
-          'SELECT COUNT(*) AS c FROM pending_mutations WHERE $_orphanFailedWhere',
-          variables: [Variable.withString(userId)],
+          'SELECT 1',
           readsFrom: {db.pendingMutations, db.localTransactions},
         )
-        .watchSingle()
-        .map((row) => row.read<int>('c')),
+        .watch()
+        .asyncMap((_) async => (await _unreachableFailed(db, userId)).length),
   );
 });
 
+/// Drops every [unreachableFailedMutations] entry and its local marker row.
 Future<void> discardOrphanFailed(AppDatabase db, String userId) =>
-    db.customUpdate(
-      'DELETE FROM pending_mutations WHERE $_orphanFailedWhere',
-      variables: [Variable.withString(userId)],
-      updates: {db.pendingMutations},
-      updateKind: UpdateKind.delete,
-    );
+    db.transaction(() async {
+      for (final mutation in await _unreachableFailed(db, userId)) {
+        await (db.delete(db.pendingMutations)..where(
+              (row) => row.clientReferenceId.equals(mutation.clientReferenceId),
+            ))
+            .go();
+        final localId = mutation.localTransactionId;
+        if (localId == null) continue;
+        await (db.delete(db.localTransactions)..where(
+              (row) => row.localId.equals(localId) & row.serverId.isNull(),
+            ))
+            .go();
+      }
+    });
