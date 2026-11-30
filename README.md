@@ -31,4 +31,8 @@ C:\Development\flutter\bin\flutter.bat test
 
 Tampilan "Hangat & Ramah" dengan empat tema warna, mode gelap, dan kunci aplikasi; hasil verifikasinya ada di [implementation status](docs/implementation-status.md).
 
+## Rilis
+
+Rilis APK dan update dari dalam app: lihat [docs/release.md](docs/release.md).
+
 Dokumentasi lengkap tersedia di [docs/README.md](docs/README.md).

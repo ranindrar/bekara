@@ -94,4 +94,5 @@ Codex tidak menggantikan keputusan produk dan tidak dapat menilai kenyamanan pen
 - Setiap build memiliki nomor versi dan catatan perubahan.
 - Data uji dipisahkan dari data pribadi sebenarnya sampai migration dan backup stabil.
 - Sebelum memakai data nyata, restore backup harus pernah diuji.
-- Release build dan signing key disiapkan setelah fitur inti stabil.
+- APK release ditandatangani keystore Bekara dan dirilis lewat `node tool/release.mjs`; app memperbarui dirinya dari Supabase Storage. Lihat [release.md](release.md).
+- Migration production harus kompatibel dengan APK versi sebelumnya. Kalau tidak bisa, rilis APK dengan `--min-build` dulu dan pastikan semua HP sudah update sebelum migration dijalankan.
