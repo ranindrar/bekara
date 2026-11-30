@@ -34,6 +34,11 @@
   - Baris `REVERSED` tanpa pengganti tampil dicoret dengan label "dibatalkan" dan tidak dihitung di total.
 - **Kepemilikan antrean**
   - `pending_mutations` milik akun lain tidak pernah dikirim, dan hanya dibuang setelah konfirmasi.
+- **Privasi setelah paket privasi transparan** (migration `202612010003_privacy_transfer.sql`, rencana `2026-12-01-privacy-transfer.md`)
+  - `PRIVATE_FULL` tidak ada lagi: data lama sudah dimigrasi dan input baru disimpan sebagai `PRIVATE_SUMMARY`. Pasangan selalu menerima nominal dan tanggal transaksi pribadi; keterangan, kategori, dan dompet di-null-kan.
+  - Semua dompet selalu terlihat oleh anggota household (`partner_visible` diabaikan), jadi tidak ada lagi masking ulang atau tombstone karena dompet disembunyikan.
+  - Transfer lintas pemilik terlihat penuh oleh penerima: penerima mendapat sisi `CREDIT` dengan `counterpart_name`/`counterpart_wallet_name`, pengirim sisi `DEBIT`.
+  - Aturan masking yang dipakai `sync_pull` mengikuti `list_transactions` versi migration `202612010003`, bukan versi sebelumnya. Bagian rencana ini yang menyebut `PRIVATE_FULL` atau dompet yang disembunyikan (mis. Review Focus 1) sudah tidak berlaku.
 
 ## Review Focus
 
