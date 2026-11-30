@@ -36,16 +36,19 @@ Future<AppBootstrap> bootstrapApplication() async {
     name: 'bekara.bootstrap',
   );
   final themePreferences = SharedThemePreferences();
+  var recoveryPending = false;
   if (environment.hasSupabaseConfiguration) {
     await Supabase.initialize(
       url: environment.supabaseUrl,
       publishableKey: environment.supabasePublishableKey,
     );
     // A recovery session left by an app killed on the new-password screen
-    // must not open the app without a new password.
-    await clearStaleRecoverySession(
+    // must not open the app without a new password. Supabase refreshes the
+    // restored session in the background, so a sign-out here could lose that
+    // race; instead the gate keeps showing the new-password screen.
+    recoveryPending = await loadRecoveryPending(
       themePreferences,
-      () => Supabase.instance.client.auth.signOut(),
+      hasSession: () => Supabase.instance.client.auth.currentSession != null,
     );
   }
 
@@ -67,6 +70,7 @@ Future<AppBootstrap> bootstrapApplication() async {
       initialThemeSettingsProvider.overrideWithValue(themeSettings),
       deviceAuthenticatorProvider.overrideWithValue(authenticator),
       initialAppLockStateProvider.overrideWithValue(lockState),
+      initialPasswordRecoveryProvider.overrideWithValue(recoveryPending),
       if (defaultTargetPlatform == TargetPlatform.android)
         recentsPrivacyProvider.overrideWithValue(const AndroidRecentsPrivacy()),
     ],
