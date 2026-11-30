@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/sync/sync_engine.dart' show isRefusedMutation;
 import '../domain/finance_validation.dart';
 import '../domain/privacy_rules.dart';
 
@@ -37,6 +38,10 @@ class LocalFinanceWriter {
 
   /// Shown when a correction targets a row the server has not confirmed.
   static const waitForSync = 'Tunggu sampai transaksi terkirim';
+
+  /// Shown when Ubah is used on a change that was not refused for good: the
+  /// server may already have it, so it is resent with its own reference.
+  static const retrying = 'Transaksi ini sedang dikirim ulang, tunggu sebentar';
 
   Future<String> recordTransaction({
     required String walletId,
@@ -244,8 +249,11 @@ class LocalFinanceWriter {
     )..where((row) => row.localId.equals(clientReferenceId))).go();
   });
 
-  /// Replaces a failed transaction with corrected values. A new reference is
-  /// used: the server may have kept the old one with a failed payload.
+  /// Replaces a transaction the server refused for good (a business code)
+  /// with corrected values. A new reference is used: the server may have kept
+  /// the old one with a failed payload. Other failures may have been
+  /// committed, so they are not replaced ([retrying]): the engine resends the
+  /// old reference first.
   Future<String> resubmit(
     String clientReferenceId, {
     required String walletId,
@@ -257,6 +265,7 @@ class LocalFinanceWriter {
     required String privacyMode,
     required DateTime transactionDate,
   }) => db.transaction(() async {
+    await _ensureRefused(clientReferenceId);
     await discard(clientReferenceId);
     return recordTransaction(
       walletId: walletId,
@@ -279,6 +288,7 @@ class LocalFinanceWriter {
     required String description,
     required DateTime transactionDate,
   }) => db.transaction(() async {
+    await _ensureRefused(clientReferenceId);
     await discard(clientReferenceId);
     return recordTransfer(
       sourceWalletId: sourceWalletId,
@@ -288,6 +298,17 @@ class LocalFinanceWriter {
       transactionDate: transactionDate,
     );
   });
+
+  Future<void> _ensureRefused(String clientReferenceId) async {
+    final mutation =
+        await (db.select(db.pendingMutations)
+              ..where((row) => row.clientReferenceId.equals(clientReferenceId)))
+            .getSingleOrNull();
+    if (mutation != null &&
+        !isRefusedMutation(mutation.syncStatus, mutation.lastError)) {
+      throw StateError(retrying);
+    }
+  }
 
   String _owner() {
     final owner = currentUserId();
@@ -319,6 +340,9 @@ class LocalFinanceWriter {
                           row.reversalOfId.equals(id))),
             ))
             .get();
+    if (waiting.any((row) => row.syncState == 'FAILED')) {
+      throw StateError('Buang dulu perubahan yang gagal terkirim');
+    }
     if (waiting.isNotEmpty) {
       throw StateError('Tunggu sampai koreksi sebelumnya terkirim');
     }

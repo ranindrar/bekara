@@ -126,6 +126,79 @@ void main() {
       expect(rows.single.history.map((row) => row.localId), ['a']);
     });
 
+    test(
+      'refused cancellation: original stays counted, failure shown on it',
+      () {
+        final rows = foldForDisplay([
+          tx('a', amount: '100.00'),
+          tx(
+            'local-r',
+            kind: 'REVERSAL',
+            reversalOfId: 'a',
+            syncState: 'FAILED',
+            fromServer: false,
+          ),
+        ]);
+        expect(ids(rows), ['a']);
+        expect(rows.single.state, DisplayState.normal);
+        expect(rows.single.counted, isTrue);
+        expect(rows.single.reversals, isEmpty);
+        expect(rows.single.failedChange?.localId, 'local-r');
+        expect(displayTotal(rows, kind: 'EXPENSE'), BigInt.from(100));
+      },
+    );
+
+    test('refused correction: original shown, failure attached', () {
+      final rows = foldForDisplay([
+        tx('a', amount: '100.00'),
+        tx(
+          'local-b',
+          amount: '75.00',
+          correctionOfId: 'a',
+          syncState: 'FAILED',
+          fromServer: false,
+        ),
+      ]);
+      expect(ids(rows), ['a']);
+      expect(rows.single.state, DisplayState.normal);
+      expect(rows.single.row.amount, '100.00');
+      expect(rows.single.failedChange?.localId, 'local-b');
+    });
+
+    test("refused correction after the partner's: attached to their chain", () {
+      final rows = foldForDisplay([
+        tx('a', status: 'REVERSED'),
+        tx('ra', kind: 'REVERSAL', reversalOfId: 'a'),
+        tx('b', amount: '30.00', correctionOfId: 'a'),
+        tx(
+          'local-b',
+          amount: '75.00',
+          correctionOfId: 'a',
+          syncState: 'FAILED',
+          fromServer: false,
+        ),
+      ]);
+      expect(ids(rows), ['b']);
+      expect(rows.single.state, DisplayState.corrected);
+      expect(rows.single.row.amount, '30.00');
+      expect(rows.single.failedChange?.localId, 'local-b');
+    });
+
+    test('refused change whose original is not on this phone is hidden', () {
+      final failed = tx(
+        'local-r',
+        kind: 'REVERSAL',
+        reversalOfId: 'gone',
+        syncState: 'FAILED',
+        fromServer: false,
+      );
+      expect(foldForDisplay([failed]), isEmpty);
+      expect(
+        foldForDisplay([failed, tx('gone')]).single.failedChange?.localId,
+        'local-r',
+      );
+    });
+
     test('sorted by date then updatedAt, newest first', () {
       final rows = foldForDisplay([
         tx('old', date: DateTime(2026, 11, 1)),

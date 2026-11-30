@@ -9,6 +9,7 @@ import 'package:bekara/features/finance/data/local_finance_writer.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 const me = 'u1';
 const household = 'h1';
@@ -29,6 +30,12 @@ class FakeTransport implements SyncTransport {
 
   /// Commit the next push, then throw a network error (crash/lost answer).
   bool loseNextAnswer = false;
+
+  /// Commit the next push, then throw this (e.g. a 504 from the gateway).
+  Object? failAfterCommit;
+
+  /// Server rows created, to prove nothing was posted twice.
+  var posts = 0;
 
   /// Holds sync_pull until completed.
   Completer<void>? pullGate;
@@ -52,10 +59,15 @@ class FakeTransport implements SyncTransport {
     final reference =
         (params['payload'] as Map?)?['clientReferenceId'] as String? ??
         params['client_reference_id'] as String;
-    final id = committed.putIfAbsent(
-      reference,
-      () => 's${committed.length + 1}',
-    );
+    final id = committed.putIfAbsent(reference, () {
+      posts++;
+      return 's${committed.length + 1}';
+    });
+    final afterCommit = failAfterCommit;
+    if (afterCommit != null) {
+      failAfterCommit = null;
+      throw afterCommit;
+    }
     if (loseNextAnswer) {
       loseNextAnswer = false;
       throw const SocketException('Connection reset by peer');
@@ -243,6 +255,245 @@ void main() {
     expect(transport.functions, ['post_transaction', 'sync_pull', 'sync_pull']);
   });
 
+  test('refusal never marks a row the server already has', () async {
+    // A row with this mutation's local id that already carries a server id
+    // (e.g. adopted by an older app version) belongs to the server: only the
+    // queued call is marked failed.
+    await db
+        .into(db.localTransactions)
+        .insert(
+          LocalTransactionsCompanion.insert(
+            localId: 'ref-x',
+            serverId: const Value('s-partner'),
+            clientReferenceId: const Value('ref-x'),
+            ownerUserId: 'u2',
+            kind: 'EXPENSE',
+            status: 'POSTED',
+            scope: 'HOUSEHOLD',
+            privacy: 'HOUSEHOLD_VISIBLE',
+            isOwner: false,
+            transactionDate: DateTime(2026, 12, 1),
+            amount: '30.00',
+            syncState: 'SYNCED',
+            updatedAt: DateTime.utc(2026, 12, 1),
+          ),
+        );
+    await db
+        .into(db.pendingMutations)
+        .insert(
+          PendingMutationsCompanion.insert(
+            clientReferenceId: 'ref-x',
+            operation: 'correct_transaction',
+            payloadJson: jsonEncode({
+              'params': {
+                'payload': {'clientReferenceId': 'ref-x'},
+              },
+            }),
+            syncStatus: const Value('PENDING_SYNC'),
+            ownerUserId: const Value(me),
+            localTransactionId: const Value('ref-x'),
+          ),
+        );
+    transport.failNextPush = Exception('VALIDATION_ERROR');
+
+    await engine.requestSync();
+
+    final local = await row('ref-x');
+    expect(local.syncState, 'SYNCED');
+    expect(local.errorMessage, isNull);
+    expect((await queue()).single.syncStatus, 'SYNC_FAILED');
+  });
+
+  test(
+    "partner's correction first: own refused correction stays visible",
+    () async {
+      // s0 is confirmed; this user corrects it offline.
+      await db
+          .into(db.localTransactions)
+          .insert(
+            LocalTransactionsCompanion.insert(
+              localId: 's0',
+              serverId: const Value('s0'),
+              ownerUserId: me,
+              kind: 'EXPENSE',
+              status: 'POSTED',
+              scope: 'HOUSEHOLD',
+              privacy: 'HOUSEHOLD_VISIBLE',
+              isOwner: true,
+              transactionDate: DateTime(2026, 12, 1),
+              amount: '50.00',
+              direction: const Value('DEBIT'),
+              syncState: 'SYNCED',
+              updatedAt: DateTime.utc(2026, 12, 1),
+            ),
+          );
+      await writer.recordCorrection(
+        serverTransactionId: 's0',
+        correctedAmount: '45',
+        description: '',
+        reason: 'salah ketik',
+        correctionDate: DateTime(2026, 12, 1),
+      );
+      // The partner's correction arrived first: the server refuses ours.
+      transport.failNextPush = Exception('VALIDATION_ERROR');
+      final partner = serverRow('s-new', 'partner-ref');
+      (partner['row'] as Map)
+        ..['correctionOfId'] = 's0'
+        ..['ownerId'] = 'u2'
+        ..['isOwner'] = false
+        ..['clientReferenceId'] = null;
+      transport.pages = [
+        page(transactions: [partner]),
+      ];
+
+      await engine.requestSync();
+
+      final marker = await row('ref-1');
+      expect(marker.serverId, isNull);
+      expect(marker.syncState, 'FAILED');
+      final theirs = await (db.select(
+        db.localTransactions,
+      )..where((r) => r.serverId.equals('s-new'))).getSingle();
+      expect(theirs.syncState, 'SYNCED');
+      expect((await engine.currentStatus()).failedCount, 1);
+
+      await writer.discard('ref-1');
+      expect(await queue(), isEmpty);
+      expect((await engine.currentStatus()).failedCount, 0);
+    },
+  );
+
+  test('504 after commit then retry posts once', () async {
+    final reference = await record();
+    transport.failAfterCommit = const PostgrestException(
+      message: 'Gateway Timeout',
+      code: '504',
+    );
+
+    await engine.requestSync();
+
+    expect(engine.phase, SyncPhase.error);
+    expect(transport.functions, ['post_transaction']);
+    expect((await row(reference)).syncState, 'PENDING');
+    expect((await queue()).single.syncStatus, 'PENDING_SYNC');
+    expect((await engine.currentStatus()).failedCount, 0);
+
+    transport.pages = [
+      page(transactions: [serverRow('s1', reference)]),
+    ];
+    await engine.requestSync();
+
+    expect(transport.posts, 1);
+    expect(transport.committed, {reference: 's1'});
+    expect(await queue(), isEmpty);
+    expect(await db.select(db.localTransactions).get(), hasLength(1));
+    expect((await row(reference)).syncState, 'SYNCED');
+  });
+
+  for (final (name, failure) in <(String, Object)>[
+    ('502', const PostgrestException(message: 'Bad Gateway', code: '502')),
+    (
+      '503',
+      const PostgrestException(message: 'Service Unavailable', code: '503'),
+    ),
+    (
+      'schema cache',
+      const PostgrestException(
+        message:
+            'Could not find the function public.post_transaction(payload) '
+            'in the schema cache',
+        code: 'PGRST202',
+      ),
+    ),
+    (
+      'rate limit',
+      const PostgrestException(message: 'Too Many Requests', code: '429'),
+    ),
+    ('timeout', TimeoutException('rpc', const Duration(seconds: 30))),
+    ('unknown', Exception('boom')),
+  ]) {
+    test('$name keeps the queue pending and stops the round', () async {
+      final first = await record();
+      final second = await record();
+      transport.failNextPush = failure;
+
+      await engine.requestSync();
+
+      expect(transport.functions, ['post_transaction']);
+      for (final reference in [first, second]) {
+        expect((await row(reference)).syncState, 'PENDING');
+      }
+      expect(
+        (await queue()).map((m) => m.syncStatus),
+        everyElement('PENDING_SYNC'),
+      );
+      final status = await engine.currentStatus();
+      expect(status.phase, anyOf(SyncPhase.error, SyncPhase.offline));
+      expect(status.pendingCount, 2);
+      expect(status.failedCount, 0);
+    });
+  }
+
+  for (final code in [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'WALLET_INACTIVE',
+    'TRANSFER_SAME_WALLET',
+    'CREDIT_OVERPAYMENT',
+    'CREDIT_ACCOUNT_REQUIRED',
+    'IDEMPOTENCY_CONFLICT',
+    'PERIOD_LOCKED',
+    'FEATURE_REMOVED',
+  ]) {
+    test('$code is a refusal', () async {
+      final reference = await record();
+      transport.failNextPush = PostgrestException(message: code, code: 'P0001');
+
+      await engine.requestSync();
+
+      expect((await row(reference)).syncState, 'FAILED');
+      final mutation = (await queue()).single;
+      expect(mutation.syncStatus, 'SYNC_FAILED');
+      expect(mutation.lastError, code);
+      expect(engine.phase, SyncPhase.idle);
+    });
+  }
+
+  test(
+    'failure recorded as SERVER_ERROR is resent with its reference',
+    () async {
+      // Refused by an older build for a reason that was not a business code:
+      // the server may have it, so the same reference is sent again.
+      final reference = await record();
+      await (db.update(
+        db.pendingMutations,
+      )..where((m) => m.clientReferenceId.equals(reference))).write(
+        const PendingMutationsCompanion(
+          syncStatus: Value('SYNC_FAILED'),
+          lastError: Value('SERVER_ERROR'),
+        ),
+      );
+      await (db.update(
+        db.localTransactions,
+      )..where((r) => r.localId.equals(reference))).write(
+        const LocalTransactionsCompanion(
+          syncState: Value('FAILED'),
+          errorMessage: Value('Gagal disimpan server'),
+        ),
+      );
+      expect((await engine.currentStatus()).failedCount, 0);
+
+      await engine.requestSync();
+
+      expect(transport.committed.keys, [reference]);
+      final local = await row(reference);
+      expect(local.serverId, 's1');
+      expect(local.syncState, 'PENDING');
+      expect(local.errorMessage, isNull);
+      expect(await queue(), isEmpty);
+    },
+  );
+
   test('user messages', () {
     expect(
       userMessageFor(Exception('FORBIDDEN: wallet')),
@@ -316,14 +567,89 @@ void main() {
     expect((await engine.currentStatus()).pendingCount, 0);
   });
 
+  Future<void> storeCursor(int cursor) => db
+      .into(db.syncCursors)
+      .insertOnConflictUpdate(
+        SyncCursorsCompanion.insert(
+          householdId: household,
+          cursor: Value(BigInt.from(cursor)),
+        ),
+      );
+
+  test('snapshot pages loop with snapshot_after and a fixed cursor', () async {
+    transport.pages = [
+      page(nextCursor: 7, hasMore: true, snapshot: true)
+        ..['snapshotAfter'] = 'id-2',
+      page(nextCursor: 7, hasMore: true, snapshot: true)
+        ..['snapshotAfter'] = 'id-4',
+      page(nextCursor: 7, snapshot: true)..['snapshotAfter'] = 'id-5',
+    ];
+
+    await engine.requestSync();
+
+    expect(
+      [
+        for (final call in transport.calls)
+          [
+            call.$2['cursor_value'],
+            call.$2['snapshot_after'],
+            call.$2['snapshot_cursor'],
+          ],
+      ],
+      [
+        [0, null, null],
+        [0, 'id-2', 7],
+        [0, 'id-4', 7],
+      ],
+    );
+    expect((await db.select(db.syncCursors).getSingle()).cursor.toInt(), 7);
+  });
+
+  test('unconfirmed accepted row triggers a snapshot at most hourly', () async {
+    var now = DateTime.utc(2026, 12, 1, 8);
+    final clocked = SyncEngine(
+      db: db,
+      transport: transport,
+      scope: () async => const SyncScope(userId: me, householdId: household),
+      clock: () => now,
+    );
+    addTearDown(clocked.dispose);
+    await storeCursor(5);
+    await record();
+    List<int> pulls() => [
+      for (final call in transport.calls)
+        if (call.$1 == 'sync_pull') call.$2['cursor_value'] as int,
+    ];
+
+    // Accepted, but no pull brings the row back (a skipped change).
+    await clocked.requestSync();
+    expect(pulls(), [5]);
+    now = now.add(const Duration(minutes: 9));
+    await clocked.requestSync();
+    expect(pulls(), [5, 1]);
+
+    now = now.add(const Duration(minutes: 2));
+    await clocked.requestSync();
+    expect(pulls(), [5, 1, 1, 0], reason: 'pending over 10 minutes');
+
+    now = now.add(const Duration(minutes: 30));
+    await clocked.requestSync();
+    expect(pulls(), [5, 1, 1, 0, 1], reason: 'once per hour');
+
+    now = now.add(const Duration(minutes: 31));
+    await clocked.requestSync();
+    expect(pulls(), [5, 1, 1, 0, 1, 1, 0]);
+  });
+
   test('pull loops until hasMore false', () async {
+    await storeCursor(1);
     transport.pages = [page(nextCursor: 5, hasMore: true), page(nextCursor: 9)];
 
     await engine.requestSync();
 
     expect(
       [for (final call in transport.calls) call.$2['cursor_value']],
-      [0, 5],
+      [1, 5],
     );
     final cursor = await db.select(db.syncCursors).getSingle();
     expect(cursor.cursor.toInt(), 9);

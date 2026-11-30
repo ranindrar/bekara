@@ -5,13 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(Widget child, {BekaraPalette? palette}) => MaterialApp(
-      theme: buildAppTheme(palette ?? paletteFor(BekaraThemeId.jingga)),
-      home: Scaffold(body: Center(child: child)),
-    );
+  theme: buildAppTheme(palette ?? paletteFor(BekaraThemeId.jingga)),
+  home: Scaffold(body: Center(child: child)),
+);
 
 void main() {
-  testWidgets('mark only: asset image, no wordmark, semantic label',
-      (t) async {
+  testWidgets('mark only: asset image, no wordmark, semantic label', (t) async {
     await t.pumpWidget(_host(const BekaraLogo()));
     expect(find.image(const AssetImage(kBekaraMarkAsset)), findsOneWidget);
     expect(find.text('Bekara'), findsNothing);
@@ -19,8 +18,9 @@ void main() {
     expect(t.getSize(find.byType(Image)), const Size(72, 72));
   });
 
-  testWidgets('wordmark uses palette ink and w800 in light and dark',
-      (t) async {
+  testWidgets('wordmark uses palette ink and w800 in light and dark', (
+    t,
+  ) async {
     for (final p in [paletteFor(BekaraThemeId.jingga), malamHangat]) {
       await t.pumpWidget(
         _host(const BekaraLogo(showWordmark: true), palette: p),

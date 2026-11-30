@@ -206,6 +206,14 @@ class TransactionRow extends StatelessWidget {
                   text: 'Gagal: ${row.errorMessage ?? 'Gagal disimpan server'}',
                   color: p.expense,
                 ),
+              if (item.failedChange case final change?)
+                _SyncNote(
+                  icon: Icons.warning_amber,
+                  text:
+                      '${change.kind == 'REVERSAL' ? 'Pembatalan' : 'Koreksi'} '
+                      'gagal: ${change.errorMessage ?? 'Gagal disimpan server'}',
+                  color: p.expense,
+                ),
             ],
           ),
         ),

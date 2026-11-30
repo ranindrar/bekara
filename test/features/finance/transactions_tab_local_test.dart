@@ -87,6 +87,84 @@ void main() {
     },
   );
 
+  for (final (label, marker) in [
+    (
+      'Pembatalan',
+      testRow(
+        'ref-r',
+        kind: 'REVERSAL',
+        direction: 'CREDIT',
+        description: 'Tidak jadi',
+        reversalOfId: 's1',
+        syncState: 'FAILED',
+        errorMessage: 'Data tidak valid, periksa lagi',
+      ),
+    ),
+    (
+      'Koreksi',
+      testRow(
+        'ref-r',
+        amount: '45000.00',
+        description: 'Bensin baru',
+        correctionOfId: 's1',
+        syncState: 'FAILED',
+        errorMessage: 'Data tidak valid, periksa lagi',
+      ),
+    ),
+  ]) {
+    localTestWidgets('refused ${label.toLowerCase()} shows on the original '
+        'and Buang discards it', (t) async {
+      await seedLocal(
+        db,
+        rows: [
+          testRow('s1', description: 'Bensin'),
+          marker,
+        ],
+      );
+      await db
+          .into(db.pendingMutations)
+          .insert(
+            PendingMutationsCompanion.insert(
+              clientReferenceId: 'ref-r',
+              operation: 'reverse_transaction',
+              payloadJson: '{"params":{}}',
+              syncStatus: const Value('SYNC_FAILED'),
+              lastError: const Value('VALIDATION_ERROR'),
+              ownerUserId: const Value('me'),
+              localTransactionId: const Value('ref-r'),
+            ),
+          );
+      await pumpLocalHome(t, db);
+      await openTransactions(t);
+
+      expect(find.text('Dibatalkan'), findsNothing);
+      expect(find.text('Dikoreksi'), findsNothing);
+      expect(find.text('Bensin baru'), findsNothing);
+      expect(
+        find.text('$label gagal: Data tidak valid, periksa lagi'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Bensin'));
+      await t.pumpAndSettle();
+      expect(find.text('Perubahan gagal dikirim'), findsOneWidget);
+      expect(find.text('Ubah'), findsNothing);
+
+      await t.tap(find.text('Buang'));
+      await t.pumpAndSettle();
+      expect(find.text('Buang perubahan ini?'), findsOneWidget);
+      await t.tap(find.widgetWithText(FilledButton, 'Buang'));
+      await t.pumpAndSettle();
+
+      expect(
+        (await db.select(db.localTransactions).get()).map((r) => r.localId),
+        ['s1'],
+      );
+      expect(await db.select(db.pendingMutations).get(), isEmpty);
+      expect(find.textContaining('gagal:'), findsNothing);
+      expect(find.text('Bensin'), findsOneWidget);
+    });
+  }
+
   localTestWidgets('Ubah opens Catat filled in and resubmits', (t) async {
     await seedLocal(
       db,

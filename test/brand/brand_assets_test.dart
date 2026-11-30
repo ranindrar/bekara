@@ -58,8 +58,7 @@ Future<_Img> _decode(String path) async {
   final bytes = await File(path).readAsBytes();
   final codec = await ui.instantiateImageCodec(bytes);
   final frame = await codec.getNextFrame();
-  final data =
-      await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
   return _Img(
     frame.image.width,
     frame.image.height,
@@ -80,8 +79,9 @@ Future<_Img> _load(WidgetTester t, String path) async =>
     (await t.runAsync(() => _decode(path)))!;
 
 void main() {
-  testWidgets('mark is 512 square, transparent corners, only brand inks',
-      (t) async {
+  testWidgets('mark is 512 square, transparent corners, only brand inks', (
+    t,
+  ) async {
     final img = await _load(t, 'assets/brand/bekara_mark.png');
     expect((img.w, img.h), (512, 512));
     expect(img.alphaAt(0, 0), 0);
@@ -96,8 +96,9 @@ void main() {
     expect(opaque.any((c) => _near(c, _orange, 3)), isTrue);
   });
 
-  testWidgets('foreground and monochrome share shape; mono is white',
-      (t) async {
+  testWidgets('foreground and monochrome share shape; mono is white', (
+    t,
+  ) async {
     final fg = await _load(t, 'tool/brand/out/icon_foreground.png');
     final mono = await _load(t, 'tool/brand/out/icon_monochrome.png');
     expect((fg.w, fg.h), (1024, 1024));
@@ -137,8 +138,9 @@ void main() {
 
   // Android 12+ draws the splash icon at 240dp; a dedicated bitmap keeps it
   // sharp instead of upscaling the 108dp launcher foreground.
-  testWidgets('splash_icon is 240dp per density with the mark at 52%',
-      (t) async {
+  testWidgets('splash_icon is 240dp per density with the mark at 52%', (
+    t,
+  ) async {
     const sizes = {
       'mdpi': 240,
       'hdpi': 360,
@@ -153,8 +155,11 @@ void main() {
       );
       expect((img.w, img.h), (s, s), reason: d);
       expect(img.alphaAt(0, 0), 0, reason: d);
-      expect(img.opaqueBboxWidth(), lessThanOrEqualTo((s * 0.53).round()),
-          reason: d);
+      expect(
+        img.opaqueBboxWidth(),
+        lessThanOrEqualTo((s * 0.53).round()),
+        reason: d,
+      );
     }
   });
 }

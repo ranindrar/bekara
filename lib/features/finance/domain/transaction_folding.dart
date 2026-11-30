@@ -19,6 +19,7 @@ class DisplayTransaction {
     required this.state,
     this.history = const [],
     this.reversals = const {},
+    this.failedChange,
   });
 
   /// The row to show (the latest value for a correction chain).
@@ -32,6 +33,11 @@ class DisplayTransaction {
   /// and for a cancelled [row]); their description is the reason.
   final Map<String, LocalTransaction> reversals;
 
+  /// This user's correction or cancellation of this row (or of a row in its
+  /// [history]) that the server refused: shown as a failure note on this row,
+  /// where it can be discarded. It does not change what is counted.
+  final LocalTransaction? failedChange;
+
   /// Whether totals count this row.
   bool get counted => state != DisplayState.cancelled;
 }
@@ -40,9 +46,24 @@ class DisplayTransaction {
 /// the local id for rows not confirmed by the server yet.
 String transactionKey(LocalTransaction row) => row.serverId ?? row.localId;
 
+/// The original a local correction/cancellation marker points at, or null
+/// when [row] is not such a marker (server rows never are).
+String? markerTarget(LocalTransaction row) {
+  if (row.serverId != null) return null;
+  if (row.kind == 'REVERSAL') return row.reversalOfId;
+  return row.correctionOfId;
+}
+
+/// A correction/cancellation marker the server refused.
+bool isFailedChange(LocalTransaction row) =>
+    row.syncState == 'FAILED' && markerTarget(row) != null;
+
 /// Folds server rows (original, reversal, replacement) and local pending
 /// markers into the rows a list shows:
 /// - REVERSAL rows are never shown;
+/// - a refused (FAILED) correction or cancellation marker folds nothing: it
+///   is attached as [DisplayTransaction.failedChange] to the row showing its
+///   original (or the chain that replaced it), and is not shown on its own;
 /// - a row that has a replacement (`correctionOfId` pointing at it) is hidden,
 ///   and the newest replacement is shown as [DisplayState.corrected];
 /// - a REVERSED row without replacement, or a row with a REVERSAL pointing at
@@ -54,7 +75,12 @@ List<DisplayTransaction> foldForDisplay(List<LocalTransaction> rows) {
   final byKey = <String, LocalTransaction>{};
   final replacementOf = <String, LocalTransaction>{};
   final reversalOf = <String, LocalTransaction>{};
+  final failedChanges = <LocalTransaction>[];
   for (final row in rows) {
+    if (isFailedChange(row)) {
+      failedChanges.add(row);
+      continue;
+    }
     byKey[transactionKey(row)] = row;
     final correctionOf = row.correctionOfId;
     if (correctionOf != null) {
@@ -71,7 +97,7 @@ List<DisplayTransaction> foldForDisplay(List<LocalTransaction> rows) {
 
   final result = <DisplayTransaction>[];
   for (final row in rows) {
-    if (row.kind == 'REVERSAL') continue;
+    if (row.kind == 'REVERSAL' || isFailedChange(row)) continue;
     final key = transactionKey(row);
     if (replacementOf.containsKey(key)) continue;
 
@@ -103,6 +129,27 @@ List<DisplayTransaction> foldForDisplay(List<LocalTransaction> rows) {
         reversals: reversals,
       ),
     );
+  }
+  if (failedChanges.isNotEmpty) {
+    final itemOf = <String, int>{};
+    for (final (index, item) in result.indexed) {
+      itemOf[transactionKey(item.row)] = index;
+      for (final previous in item.history) {
+        itemOf[transactionKey(previous)] = index;
+      }
+    }
+    for (final marker in failedChanges) {
+      final index = itemOf[markerTarget(marker)];
+      if (index == null || result[index].failedChange != null) continue;
+      final item = result[index];
+      result[index] = DisplayTransaction(
+        row: item.row,
+        state: item.state,
+        history: item.history,
+        reversals: item.reversals,
+        failedChange: marker,
+      );
+    }
   }
   result.sort((a, b) {
     final byDate = b.row.transactionDate.compareTo(a.row.transactionDate);

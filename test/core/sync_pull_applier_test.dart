@@ -187,36 +187,44 @@ void main() {
     expect(row.errorMessage, isNull);
   });
 
-  test('pending correction adopted by correctionOfId', () async {
-    await db
-        .into(db.localTransactions)
-        .insert(localRow('s0', serverId: 's0', syncState: 'SYNCED'));
-    await db
-        .into(db.localTransactions)
-        .insert(
-          localRow(
-            'ref-correction',
-            clientReferenceId: 'ref-correction',
-            correctionOfId: 's0',
-            amount: '45.00',
-          ),
-        );
+  test(
+    "partner's correction never adopts this user's pending correction",
+    () async {
+      await db
+          .into(db.localTransactions)
+          .insert(localRow('s0', serverId: 's0', syncState: 'SYNCED'));
+      await db
+          .into(db.localTransactions)
+          .insert(
+            localRow(
+              'ref-correction',
+              clientReferenceId: 'ref-correction',
+              correctionOfId: 's0',
+              amount: '45.00',
+            ),
+          );
 
-    await apply(
-      response([
-        upsert(txRow('s0', status: 'REVERSED')),
-        upsert(txRow('s-rev', kind: 'REVERSAL', reversalOfId: 's0')),
-        upsert(txRow('s-new', amount: '45.00', correctionOfId: 's0')),
-      ]),
-    );
+      // The partner corrected s0 first (their replacement has a reference of
+      // its own, never ours).
+      await apply(
+        response([
+          upsert(txRow('s0', status: 'REVERSED')),
+          upsert(txRow('s-rev', kind: 'REVERSAL', reversalOfId: 's0')),
+          upsert(txRow('s-new', amount: '30.00', correctionOfId: 's0')),
+        ]),
+      );
 
-    final all = await rows();
-    expect(all.map((row) => row.serverId), ['s-new', 's-rev', 's0']);
-    final replacement = all.firstWhere((row) => row.serverId == 's-new');
-    expect(replacement.localId, 'ref-correction');
-    expect(replacement.syncState, 'SYNCED');
-    expect(replacement.correctionOfId, 's0');
-  });
+      final all = await rows();
+      final marker = all.firstWhere((row) => row.localId == 'ref-correction');
+      expect(marker.serverId, isNull);
+      expect(marker.syncState, 'PENDING');
+      expect(marker.amount, '45.00');
+      final partner = all.firstWhere((row) => row.serverId == 's-new');
+      expect(partner.localId, 's-new');
+      expect(partner.syncState, 'SYNCED');
+      expect(partner.correctionOfId, 's0');
+    },
+  );
 
   test('tombstone deletes row', () async {
     await apply(response([upsert(txRow('s1')), upsert(txRow('s2'))]));
@@ -276,6 +284,52 @@ void main() {
     expect(dashboard.key, 'current');
     expect(jsonDecode(dashboard.payloadJson), {'totalBalance': '2000.00'});
     expect(dashboard.syncedAt.isAtSameMomentAs(now), isTrue);
+  });
+
+  test('paged snapshot deletes stale rows only after the final page', () async {
+    for (final id in ['gone', 'keep-1', 'keep-2']) {
+      await db
+          .into(db.localTransactions)
+          .insert(localRow(id, serverId: id, syncState: 'SYNCED'));
+    }
+    await db
+        .into(db.syncCursors)
+        .insert(
+          SyncCursorsCompanion.insert(
+            householdId: household,
+            cursor: Value(BigInt.from(3)),
+          ),
+        );
+    final seen = <String>{};
+
+    final first = response([upsert(txRow('keep-1'))], snapshot: true)
+      ..['hasMore'] = true
+      ..['nextCursor'] = 9;
+    await applier.apply(
+      first,
+      householdId: household,
+      ownerUserId: me,
+      snapshotSeen: seen,
+    );
+    // Not finished: nothing deleted, the old cursor is kept (a snapshot cut
+    // short starts over next time).
+    expect((await rows()).map((row) => row.localId), [
+      'gone',
+      'keep-1',
+      'keep-2',
+    ]);
+    expect((await db.select(db.syncCursors).getSingle()).cursor.toInt(), 3);
+
+    final last = response([upsert(txRow('keep-2'))], snapshot: true)
+      ..['nextCursor'] = 9;
+    await applier.apply(
+      last,
+      householdId: household,
+      ownerUserId: me,
+      snapshotSeen: seen,
+    );
+    expect((await rows()).map((row) => row.localId), ['keep-1', 'keep-2']);
+    expect((await db.select(db.syncCursors).getSingle()).cursor.toInt(), 9);
   });
 
   test('cursor saved', () async {

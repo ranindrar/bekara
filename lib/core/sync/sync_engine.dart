@@ -50,15 +50,23 @@ class SyncScope {
   final String householdId;
 }
 
-/// Queue statuses that are sent on the next push. `SYNC_FAILED` items of app
-/// 0.1.0 were network failures (`NETWORK_OR_SERVER_ERROR`) and are retried;
-/// refusals recorded by this engine are not.
+/// Queue statuses that are sent on the next push.
 const _pushable = ['PENDING_SYNC', 'SYNCING'];
-const _legacyNetworkError = 'NETWORK_OR_SERVER_ERROR';
 const _failed = ['SYNC_FAILED', 'CONFLICT'];
 
+/// Whether a queued call was refused for good (a business code): only the
+/// user can resolve it (Ubah or Buang). Failures recorded without a business
+/// code (app 0.1.0's `NETWORK_OR_SERVER_ERROR`, older builds' `SERVER_ERROR`)
+/// may have been committed by the server and are resent with the same
+/// reference instead.
+bool isRefusedMutation(String syncStatus, String? lastError) =>
+    _failed.contains(syncStatus) && isBusinessErrorCode(lastError);
+
 /// Background sync: push the signed-in user's queue (oldest first), then pull
-/// `sync_pull` pages until `hasMore` is false.
+/// `sync_pull` pages until `hasMore` is false: every snapshot page when there
+/// is no cursor yet, else change pages after the cursor. A row the server
+/// accepted but no pull confirmed within [unconfirmedLimit] triggers a
+/// reconciling snapshot (at most once per [reconcileEvery]).
 ///
 /// Only one sync runs at a time. Requests made while it runs are coalesced
 /// into exactly one follow-up round.
@@ -68,13 +76,26 @@ class SyncEngine {
     required this.transport,
     required this.scope,
     this.pageLimit = 200,
-  }) : _applier = SyncPullApplier(db);
+    DateTime Function()? clock,
+  }) : _applier = SyncPullApplier(db),
+       _clock = clock ?? DateTime.now;
 
   final AppDatabase db;
   final SyncTransport transport;
   final Future<SyncScope?> Function() scope;
   final SyncPullApplier _applier;
   final int pageLimit;
+  final DateTime Function() _clock;
+
+  /// A row accepted by the server (it has a server id) that no pull has
+  /// confirmed for this long means a change was missed: a snapshot pull
+  /// reconciles, at most once per [reconcileEvery].
+  static const unconfirmedLimit = Duration(minutes: 10);
+  static const reconcileEvery = Duration(hours: 1);
+
+  /// Since when each accepted-but-unconfirmed server id has been seen.
+  final _unconfirmedSince = <String, DateTime>{};
+  DateTime? _lastReconcileAt;
 
   final _phaseChanges = StreamController<SyncPhase>.broadcast();
   SyncPhase _phase = SyncPhase.idle;
@@ -151,8 +172,7 @@ class SyncEngine {
                 (row) =>
                     row.ownerUserId.equals(userId) &
                     (row.syncStatus.isIn(_pushable) |
-                        (row.syncStatus.equals('SYNC_FAILED') &
-                            row.lastError.equals(_legacyNetworkError))),
+                        row.syncStatus.equals('SYNC_FAILED')),
               )
               ..orderBy([
                 (row) => OrderingTerm.asc(row.createdAt),
@@ -160,16 +180,22 @@ class SyncEngine {
               ]))
             .get();
     for (final mutation in queue) {
+      if (isRefusedMutation(mutation.syncStatus, mutation.lastError)) continue;
       if (_disposed) return false;
+      if (mutation.syncStatus == 'SYNC_FAILED') await _requeue(mutation);
       final Object? result;
       try {
         result = await transport.rpc(mutation.operation, _params(mutation));
       } catch (error) {
-        if (_isTransient(error)) {
-          if (!isNetworkError(error)) rethrow;
-          return false;
+        final code = businessErrorCodeOf(error);
+        if (code == null) {
+          // Maybe temporary, maybe committed: keep it queued, stop this round
+          // (later changes may depend on it) and resend the same reference on
+          // the next trigger.
+          if (isNetworkError(error)) return false;
+          rethrow;
         }
-        await _refused(mutation, error);
+        await _refused(mutation, error, code);
         continue;
       }
       await _accepted(mutation, result);
@@ -177,12 +203,81 @@ class SyncEngine {
     return true;
   }
 
+  /// Puts a failure recorded without a business code back in the queue: its
+  /// local row shows "Belum terkirim" again while it is resent.
+  Future<void> _requeue(PendingMutation mutation) => db.transaction(() async {
+    await (db.update(db.pendingMutations)..where(
+          (row) => row.clientReferenceId.equals(mutation.clientReferenceId),
+        ))
+        .write(
+          PendingMutationsCompanion(
+            syncStatus: const Value('PENDING_SYNC'),
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+    final localId = mutation.localTransactionId;
+    if (localId == null) return;
+    await (db.update(db.localTransactions)..where(
+          (row) =>
+              row.localId.equals(localId) &
+              row.serverId.isNull() &
+              row.syncState.equals('FAILED'),
+        ))
+        .write(
+          const LocalTransactionsCompanion(
+            syncState: Value('PENDING'),
+            errorMessage: Value(null),
+          ),
+        );
+  });
+
   Future<void> _pull(SyncScope scope) async {
     final stored =
         await (db.select(db.syncCursors)
               ..where((row) => row.householdId.equals(scope.householdId)))
             .getSingleOrNull();
-    var cursor = stored?.cursor.toInt() ?? 0;
+    final cursor = stored?.cursor.toInt() ?? 0;
+    if (cursor == 0) {
+      await _snapshot(scope);
+    } else {
+      await _changes(scope, cursor);
+    }
+    if (!_disposed && await _shouldReconcile()) await _snapshot(scope);
+  }
+
+  /// Every snapshot page (cursor 0), with the cursor of the first page.
+  Future<void> _snapshot(SyncScope scope) async {
+    final seen = <String>{};
+    String? after;
+    int? snapshotCursor;
+    while (!_disposed) {
+      final response = Map<String, dynamic>.from(
+        await transport.rpc('sync_pull', {
+              'cursor_value': 0,
+              'result_limit': pageLimit,
+              'snapshot_after': ?after,
+              'snapshot_cursor': ?snapshotCursor,
+            })
+            as Map,
+      );
+      if (_disposed) return;
+      snapshotCursor ??= (response['nextCursor'] as num).toInt();
+      await _applier.apply(
+        response,
+        householdId: scope.householdId,
+        ownerUserId: scope.userId,
+        snapshotSeen: seen,
+      );
+      if (response['hasMore'] != true) return;
+      after = response['snapshotAfter'] as String?;
+      if (after == null) {
+        throw StateError('snapshot page without snapshotAfter');
+      }
+    }
+  }
+
+  /// Change pages after [cursor] until `hasMore` is false.
+  Future<void> _changes(SyncScope scope, int cursor) async {
     while (!_disposed) {
       final response = Map<String, dynamic>.from(
         await transport.rpc('sync_pull', {
@@ -199,6 +294,33 @@ class SyncEngine {
       );
       if (response['hasMore'] != true) return;
     }
+  }
+
+  /// Whether an accepted row has waited too long for its pull (see
+  /// [unconfirmedLimit]) and no reconciling snapshot ran within the last
+  /// [reconcileEvery].
+  Future<bool> _shouldReconcile() async {
+    final now = _clock();
+    final unconfirmed =
+        await (db.select(db.localTransactions)..where(
+              (row) =>
+                  row.serverId.isNotNull() & row.syncState.equals('PENDING'),
+            ))
+            .get();
+    final ids = {for (final row in unconfirmed) row.serverId!};
+    _unconfirmedSince.removeWhere((id, _) => !ids.contains(id));
+    for (final id in ids) {
+      _unconfirmedSince.putIfAbsent(id, () => now);
+    }
+    final overdue = _unconfirmedSince.values.any(
+      (since) => now.difference(since) >= unconfirmedLimit,
+    );
+    final last = _lastReconcileAt;
+    if (!overdue || (last != null && now.difference(last) < reconcileEvery)) {
+      return false;
+    }
+    _lastReconcileAt = now;
+    return true;
   }
 
   /// The server accepted [mutation]: drop it from the queue and remember the
@@ -232,9 +354,13 @@ class SyncEngine {
             .write(LocalTransactionsCompanion(serverId: Value(serverId)));
       });
 
-  Future<void> _refused(PendingMutation mutation, Object error) async {
+  Future<void> _refused(
+    PendingMutation mutation,
+    Object error,
+    String code,
+  ) async {
     AppLogger.info(
-      'Server refused ${mutation.operation}: ${errorCodeOf(error)}',
+      'Server refused ${mutation.operation}: $code',
       name: 'bekara.sync',
     );
     await db.transaction(() async {
@@ -245,20 +371,23 @@ class SyncEngine {
             PendingMutationsCompanion(
               syncStatus: const Value('SYNC_FAILED'),
               attemptCount: Value(mutation.attemptCount + 1),
-              lastError: Value(errorCodeOf(error)),
+              lastError: Value(code),
               updatedAt: Value(DateTime.now().toUtc()),
             ),
           );
       final localId = mutation.localTransactionId;
       if (localId == null) return;
-      await (db.update(
-        db.localTransactions,
-      )..where((row) => row.localId.equals(localId))).write(
-        LocalTransactionsCompanion(
-          syncState: const Value('FAILED'),
-          errorMessage: Value(userMessageFor(error)),
-        ),
-      );
+      // Only this phone's unconfirmed row: a row with a server id belongs to
+      // the server and is never marked failed.
+      await (db.update(db.localTransactions)..where(
+            (row) => row.localId.equals(localId) & row.serverId.isNull(),
+          ))
+          .write(
+            LocalTransactionsCompanion(
+              syncState: const Value('FAILED'),
+              errorMessage: Value(userMessageFor(error)),
+            ),
+          );
     });
   }
 
@@ -279,15 +408,6 @@ class SyncEngine {
     final decoded = jsonDecode(mutation.payloadJson) as Map<String, dynamic>;
     final params = decoded['params'];
     return params is Map ? Map<String, dynamic>.from(params) : decoded;
-  }
-
-  /// Errors after which the same call must be sent again later: no network,
-  /// or no valid session (the token is refreshed in the background).
-  static bool _isTransient(Object error) {
-    final value = error.toString().toUpperCase();
-    return isNetworkError(error) ||
-        value.contains('UNAUTHENTICATED') ||
-        value.contains('JWT');
   }
 
   void _setPhase(SyncPhase phase) {
@@ -311,8 +431,7 @@ class SyncEngine {
         db.pendingMutations,
       )..where((row) => row.ownerUserId.equals(owner))).get();
       for (final row in rows) {
-        if (_failed.contains(row.syncStatus) &&
-            row.lastError != _legacyNetworkError) {
+        if (isRefusedMutation(row.syncStatus, row.lastError)) {
           failed++;
         } else {
           pending++;

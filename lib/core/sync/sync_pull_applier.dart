@@ -6,15 +6,20 @@ import '../database/app_database.dart';
 
 /// Writes one `sync_pull` response into the local tables, in one Drift
 /// transaction:
-/// - `snapshot: true` drops every SYNCED transaction first (rows still
+/// - a snapshot comes in pages (`snapshot: true`, `hasMore`): the server ids
+///   of every page are collected in `snapshotSeen`, and only after the final
+///   page are SYNCED rows the snapshot did not contain deleted (rows still
 ///   PENDING/FAILED on this phone stay);
 /// - each UPSERT updates the row with that server id, else adopts this
-///   user's unconfirmed row with the same clientReferenceId, else adopts an
-///   unconfirmed correction marker with the same correctionOfId, else inserts
-///   a new row (localId = server id);
+///   user's unconfirmed row with the same clientReferenceId, else inserts a
+///   new row (localId = server id). Correction markers are never adopted by
+///   `correctionOfId`: the partner may have corrected the same original, and
+///   this user's accepted correction already got its server id from the push
+///   (`SyncEngine._accepted`);
 /// - each TOMBSTONE deletes the row with that server id;
 /// - wallets, categories and the dashboard are replaced wholesale;
-/// - the cursor and `lastSuccessAt` are saved in [SyncCursors].
+/// - the cursor and `lastSuccessAt` are saved in [SyncCursors] — for a
+///   snapshot only with its final page, so a snapshot cut short starts over.
 class SyncPullApplier {
   SyncPullApplier(this.db, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
@@ -22,25 +27,25 @@ class SyncPullApplier {
   final AppDatabase db;
   final DateTime Function() _clock;
 
-  /// Applies [response] and returns its `nextCursor`.
+  /// Applies [response] and returns its `nextCursor`. Pass the same
+  /// [snapshotSeen] set to every page of one snapshot.
   Future<int> apply(
     Map<String, dynamic> response, {
     required String householdId,
     required String ownerUserId,
+    Set<String>? snapshotSeen,
   }) async {
     final nextCursor = (response['nextCursor'] as num).toInt();
     final now = _clock().toUtc();
+    final snapshot = response['snapshot'] == true;
+    final finalPage = !snapshot || response['hasMore'] != true;
+    final seen = snapshotSeen ?? <String>{};
     await db.transaction(() async {
-      if (response['snapshot'] == true) {
-        await (db.delete(
-          db.localTransactions,
-        )..where((row) => row.syncState.equals('SYNCED'))).go();
-      }
-
       for (final raw in response['transactions'] as List? ?? const []) {
         final change = Map<String, dynamic>.from(raw as Map);
         final id = change['id'] as String;
         final row = change['row'];
+        if (snapshot) seen.add(id);
         if (change['operation'] == 'TOMBSTONE' || row == null) {
           await (db.delete(
             db.localTransactions,
@@ -94,6 +99,8 @@ class SyncPullApplier {
             );
       }
 
+      if (snapshot && finalPage) await _deleteStale(seen);
+      if (!finalPage) return;
       await db
           .into(db.syncCursors)
           .insertOnConflictUpdate(
@@ -105,6 +112,26 @@ class SyncPullApplier {
           );
     });
     return nextCursor;
+  }
+
+  /// Deletes SYNCED rows a finished snapshot did not contain.
+  Future<void> _deleteStale(Set<String> seen) async {
+    final synced = await (db.select(
+      db.localTransactions,
+    )..where((row) => row.syncState.equals('SYNCED'))).get();
+    final stale = [
+      for (final row in synced)
+        if (!seen.contains(row.serverId)) row.localId,
+    ];
+    for (var start = 0; start < stale.length; start += 500) {
+      final chunk = stale.sublist(
+        start,
+        start + 500 > stale.length ? stale.length : start + 500,
+      );
+      await (db.delete(
+        db.localTransactions,
+      )..where((row) => row.localId.isIn(chunk))).go();
+    }
   }
 
   Future<void> _upsert(
@@ -134,26 +161,6 @@ class SyncPullApplier {
               .getSingleOrNull();
       if (own != null) {
         await _replace(own.localId, values);
-        return;
-      }
-    }
-
-    final correctionOf = row['correctionOfId'] as String?;
-    if (correctionOf != null) {
-      final markers =
-          await (db.select(db.localTransactions)..where(
-                (local) =>
-                    local.serverId.isNull() &
-                    local.correctionOfId.equals(correctionOf),
-              ))
-              .get();
-      if (markers.isNotEmpty) {
-        for (final extra in markers.skip(1)) {
-          await (db.delete(
-            db.localTransactions,
-          )..where((local) => local.localId.equals(extra.localId))).go();
-        }
-        await _replace(markers.first.localId, values);
         return;
       }
     }
