@@ -533,7 +533,9 @@ class ReportCategoryPage extends ConsumerWidget {
         if (item.row.kind == 'EXPENSE' && reportKeyOf(item.row) == categoryKey)
           item,
     ];
-    final total = displayTotal(items);
+    final total = items
+        .where(countsAsExpense)
+        .fold(BigInt.zero, (sum, item) => sum + rupiahOf(item.row.amount));
     return Scaffold(
       appBar: AppBar(title: Text(categoryName)),
       body: TransactionsTab(

@@ -14,6 +14,7 @@ LocalTransaction tx(
   String? correctionOfId,
   String privacy = 'HOUSEHOLD_VISIBLE',
   bool isOwner = true,
+  String syncState = 'SYNCED',
   DateTime? updatedAt,
 }) => LocalTransaction(
   localId: id,
@@ -30,7 +31,7 @@ LocalTransaction tx(
   categoryName: categoryName,
   reversalOfId: reversalOfId,
   correctionOfId: correctionOfId,
-  syncState: 'SYNCED',
+  syncState: syncState,
   serverVersion: 1,
   updatedAt: updatedAt ?? DateTime(2026, 11, 20),
 );
@@ -60,6 +61,17 @@ void main() {
       ('Bensin', BigInt.from(5000)),
     ]);
     expect(report.rows.first.fraction(report.total), closeTo(0.9, 1e-9));
+  });
+
+  test('rows refused by the server are not counted', () {
+    final items = foldForDisplay([
+      tx('ok', amount: '1000'),
+      tx('refused', amount: '9000', syncState: 'FAILED'),
+      tx('waiting', amount: '500', syncState: 'PENDING'),
+    ]);
+    final report = buildCategoryReport(items);
+    expect(report.total, BigInt.from(1500));
+    expect(report.count, 2);
   });
 
   test('partner private summaries become "Pribadi pasangan"', () {

@@ -1,5 +1,6 @@
 import '../../../core/database/app_database.dart';
 import '../../cash_flow/domain/cash_flow_rules.dart';
+import 'category_report.dart';
 import 'transaction_filter.dart';
 import 'transaction_folding.dart';
 
@@ -33,7 +34,7 @@ String kindLabel(String kind) => switch (kind) {
 
 /// CSV (RFC 4180, CRLF) of the filtered, folded [items] (newest first, as
 /// `foldForDisplay` sorts them), written oldest first.
-/// Cancelled rows are left out; corrections appear with their latest value.
+/// Cancelled rows and rows refused by the server are left out; corrections appear with their latest value.
 /// [walletTypes] maps wallet id → `walletType`; wallets not in it (credit)
 /// are Non-tunai.
 String buildReportCsv(
@@ -42,7 +43,7 @@ String buildReportCsv(
 }) {
   final rows = [
     for (final item in items.reversed)
-      if (item.counted) item.row,
+      if (countsInReport(item)) item.row,
   ];
   final buffer = StringBuffer()..write(_line(reportCsvHeader));
   for (final row in rows) {

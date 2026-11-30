@@ -61,11 +61,16 @@ String _nameOf(LocalTransaction row) {
   return row.categoryName ?? 'Tanpa nama';
 }
 
-/// Whether the report counts [item]: an expense that is not cancelled
-/// (corrections are already folded to their latest value). Transfers,
-/// income and credit bill payments are not expenses here.
+/// Whether [item] is real money: not cancelled (corrections are already
+/// folded to their latest value) and not refused by the server. Rows still
+/// waiting to be sent count.
+bool countsInReport(DisplayTransaction item) =>
+    item.counted && item.row.syncState != 'FAILED';
+
+/// Whether the report counts [item] as an expense. Transfers, income and
+/// credit bill payments are not expenses here.
 bool countsAsExpense(DisplayTransaction item) =>
-    item.counted && item.row.kind == 'EXPENSE';
+    countsInReport(item) && item.row.kind == 'EXPENSE';
 
 /// Expense per category of already filtered, folded [items].
 CategoryReport buildCategoryReport(Iterable<DisplayTransaction> items) {

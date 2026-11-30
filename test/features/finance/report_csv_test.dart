@@ -20,6 +20,7 @@ LocalTransaction tx(
   String? categoryName = 'Makanan',
   String privacy = 'HOUSEHOLD_VISIBLE',
   bool isOwner = true,
+  String syncState = 'SYNCED',
   DateTime? date,
 }) => LocalTransaction(
   localId: id,
@@ -40,7 +41,7 @@ LocalTransaction tx(
   counterpartWalletName: counterpartWalletName,
   categoryId: categoryId,
   categoryName: categoryName,
-  syncState: 'SYNCED',
+  syncState: syncState,
   serverVersion: 1,
   updatedAt: DateTime(2026, 11, 5),
 );
@@ -96,6 +97,7 @@ void main() {
       foldForDisplay([
         tx('half', amount: '1000.50', description: 'Parkir'),
         tx('gone', status: 'REVERSED', description: 'Batal'),
+        tx('refused', syncState: 'FAILED', description: 'Ditolak'),
         tx(
           'tarik',
           kind: 'TRANSFER',
@@ -138,6 +140,7 @@ void main() {
       walletTypes: types,
     );
     expect(csv, isNot(contains('Batal')));
+    expect(csv, isNot(contains('Ditolak')));
     expect(csv, contains(',Parkir,Keluarga,1001\r\n'));
     expect(
       csv,
