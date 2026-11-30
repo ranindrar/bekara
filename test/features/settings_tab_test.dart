@@ -24,6 +24,7 @@ Widget _settings({void Function(String)? on, VoidCallback? onInvitePartner}) {
         onCategory: call('category'),
         onTheme: call('theme'),
         onSecurity: call('security'),
+        onNotifications: call('notifications'),
         onBackup: call('backup'),
         onAbout: call('about'),
         onLogout: call('logout'),
@@ -49,6 +50,7 @@ void main() {
       'Undang pasangan',
       'Tema tampilan',
       'Keamanan',
+      'Notifikasi',
       'Backup/CSV',
       'Tentang & pembaruan',
       'Keluar',
@@ -57,7 +59,10 @@ void main() {
     expect([...ys]..sort(), ys);
     expect(find.text('Cash Flow'), findsNothing);
     expect(find.text('Laporan'), findsNothing);
-    expect(find.text('Notifikasi'), findsNothing);
+    expect(
+      find.text('Tagihan kredit, tagihan rutin, pengingat catat'),
+      findsOneWidget,
+    );
     expect(
       find.text('Tambah, rekonsiliasi, visibilitas untuk pasangan'),
       findsOneWidget,
@@ -73,6 +78,7 @@ void main() {
       'invite',
       'theme',
       'security',
+      'notifications',
       'backup',
       'about',
       'logout',

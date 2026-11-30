@@ -6,6 +6,8 @@ import 'package:bekara/features/cash_flow/presentation/cash_flow_page.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
 import 'package:bekara/features/household/presentation/household_gate.dart';
+import 'package:bekara/features/notifications/application/notification_providers.dart';
+import 'package:bekara/features/notifications/domain/notification_schedule.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +43,7 @@ Future<void> _pumpHome(
   String? role,
   List<Map<String, dynamic>> wallets = const [],
   SyncStatus? status,
+  NotificationTarget? tap,
 }) async {
   final db = AppDatabase(NativeDatabase.memory());
   addTearDown(db.close);
@@ -60,6 +63,7 @@ Future<void> _pumpHome(
           ),
         ),
         cashFlowDataProvider.overrideWith((ref) async => _cashFlowData()),
+        pendingNotificationTapProvider.overrideWith(() => PresetTap(tap)),
       ],
       child: MaterialApp(
         theme: _theme(),
@@ -249,4 +253,58 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Rekonsiliasi BCA Rani'), findsOneWidget);
   });
+
+  group('ketuk notifikasi', () {
+    localTestWidgets('tagihan kredit membuka tab Kredit', (t) async {
+      await _pumpHome(t, tap: NotificationTarget.credit);
+      expect(_selectedTab(t), 3);
+      expect(find.widgetWithText(AppBar, 'Kredit'), findsOneWidget);
+    });
+
+    localTestWidgets('tagihan rutin membuka tab Cash Flow', (t) async {
+      await _pumpHome(t, tap: NotificationTarget.cashFlow);
+      expect(_selectedTab(t), 2);
+    });
+
+    localTestWidgets('pengingat harian membuka form Catat', (t) async {
+      await _pumpHome(
+        t,
+        tap: NotificationTarget.record,
+        wallets: [testWallet('w1', 'BCA Rani')],
+      );
+      expect(_selectedTab(t), 0);
+      expect(find.text('Catat transaksi'), findsOneWidget);
+    });
+
+    localTestWidgets('ketukan saat app terbuka menutup halaman di atasnya', (
+      t,
+    ) async {
+      await _pumpHome(t);
+      await _openTab(t, 'Pengaturan');
+      await t.tap(find.text('Notifikasi'));
+      await t.pumpAndSettle();
+      expect(find.text('Pengingat catat harian'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(FinanceHomePage, skipOffstage: false)),
+      );
+      (container.read(pendingNotificationTapProvider.notifier) as PresetTap)
+          .emit(NotificationTarget.credit);
+      await t.pumpAndSettle();
+      expect(find.text('Pengingat catat harian'), findsNothing);
+      expect(_selectedTab(t), 3);
+      expect(container.read(pendingNotificationTapProvider), isNull);
+    });
+  });
+}
+
+class PresetTap extends PendingNotificationTap {
+  PresetTap(this.initial);
+
+  final NotificationTarget? initial;
+
+  @override
+  NotificationTarget? build() => initial;
+
+  void emit(NotificationTarget target) => state = target;
 }
