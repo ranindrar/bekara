@@ -11,23 +11,32 @@ class TransactionDay {
   final List<Map<String, dynamic>> items;
 }
 
-/// Kelompokkan transaksi per tanggal (terbaru dulu); urutan item dipertahankan.
-List<TransactionDay> groupTransactionsByDate(
-  List<Map<String, dynamic>> rows, {
+/// Items of one calendar day, with a relative label ("Hari ini", "Kemarin").
+class DayGroup<T> {
+  const DayGroup({required this.date, required this.label, required this.items});
+  final DateTime date;
+  final String label;
+  final List<T> items;
+}
+
+/// Kelompokkan [items] per tanggal (terbaru dulu); urutan item dipertahankan.
+List<DayGroup<T>> groupByDay<T>(
+  List<T> items,
+  DateTime Function(T item) dateOf, {
   DateTime? today,
 }) {
   final now = today ?? DateTime.now();
   final base = DateTime(now.year, now.month, now.day);
-  final byDate = <DateTime, List<Map<String, dynamic>>>{};
-  for (final r in rows) {
-    final d = DateTime.parse('${r['transaction_date']}');
-    byDate.putIfAbsent(DateTime(d.year, d.month, d.day), () => []).add(r);
+  final byDate = <DateTime, List<T>>{};
+  for (final item in items) {
+    final d = dateOf(item);
+    byDate.putIfAbsent(DateTime(d.year, d.month, d.day), () => []).add(item);
   }
   final dates = byDate.keys.toList()..sort((a, b) => b.compareTo(a));
   final fmt = DateFormat('EEEE, d MMM', 'id_ID');
   return [
     for (final d in dates)
-      TransactionDay(
+      DayGroup(
         date: d,
         label: d == base
             ? 'Hari ini'
@@ -38,6 +47,19 @@ List<TransactionDay> groupTransactionsByDate(
       ),
   ];
 }
+
+/// Kelompokkan transaksi per tanggal (terbaru dulu); urutan item dipertahankan.
+List<TransactionDay> groupTransactionsByDate(
+  List<Map<String, dynamic>> rows, {
+  DateTime? today,
+}) => [
+  for (final day in groupByDay(
+    rows,
+    (row) => DateTime.parse('${row['transaction_date']}'),
+    today: today,
+  ))
+    TransactionDay(date: day.date, label: day.label, items: day.items),
+];
 
 enum TransactionTone { income, expense, neutral }
 

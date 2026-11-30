@@ -1,15 +1,24 @@
 import 'package:bekara/app/theme.dart';
+import 'package:bekara/core/database/app_database.dart';
+import 'package:bekara/core/database/local_data_owner.dart';
 import 'package:bekara/core/providers/core_providers.dart';
+import 'package:bekara/core/sync/sync_providers.dart';
+import 'package:bekara/features/auth/presentation/auth_controller.dart';
 import 'package:bekara/features/finance/data/description_hint_store.dart';
 import 'package:bekara/features/finance/data/finance_service.dart';
+import 'package:bekara/features/finance/data/local_finance_writer.dart';
 import 'package:bekara/features/finance/domain/description_hints.dart';
+import 'package:bekara/features/finance/domain/transaction_folding.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
+import 'package:bekara/features/finance/presentation/local_finance_providers.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'finance/local_finance_fixture.dart';
 
 ThemeData _theme() => buildAppTheme(paletteFor(BekaraThemeId.jingga));
 
@@ -40,7 +49,8 @@ class _FakeClient implements SupabaseClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeFinance implements FinanceService {
+/// Online finance calls and the local writer.
+class _FakeFinance implements FinanceService, LocalFinanceWriter {
   bool? lastShared;
   String? lastName;
   int postCalls = 0;
@@ -84,7 +94,7 @@ class _FakeFinance implements FinanceService {
   ];
 
   @override
-  Future<FinancialMutationResult> postTransaction({
+  Future<String> recordTransaction({
     required String walletId,
     required String categoryId,
     required String kind,
@@ -97,7 +107,7 @@ class _FakeFinance implements FinanceService {
     postCalls++;
     lastScope = scope;
     lastPrivacy = privacyMode;
-    return FinancialMutationResult.committed;
+    return 'ref-$postCalls';
   }
 
   @override
@@ -148,43 +158,55 @@ DescriptionHint _hint(
   lastUsedAt: DateTime.now(),
 );
 
+const _categories = <Map<String, dynamic>>[
+  {
+    'id': 'c1',
+    'name': 'Makanan',
+    'direction': 'EXPENSE',
+    'scope': 'HOUSEHOLD',
+    'active': true,
+  },
+  {
+    'id': 'c2',
+    'name': 'Belanja Rumah',
+    'direction': 'EXPENSE',
+    'scope': 'HOUSEHOLD',
+    'active': true,
+  },
+  {
+    'id': 'c3',
+    'name': 'Perawatan',
+    'direction': 'EXPENSE',
+    'scope': 'PRIVATE',
+    'active': true,
+  },
+];
+
 Widget _host(
   _FakeFinance fake, [
   _FakeHintStore? hints,
   List<Map<String, dynamic>> extraWallets = const [],
-  List<Map<String, dynamic>> transactions = const [],
+  List<LocalTransaction> transactions = const [],
 ]) => ProviderScope(
   overrides: [
     supabaseClientProvider.overrideWithValue(_FakeClient()),
+    currentUserIdProvider.overrideWith(() => FixedUserId('me')),
+    localDataOwnerProvider.overrideWith((ref) async {}),
+    syncTransportProvider.overrideWithValue(null),
     financeServiceProvider.overrideWithValue(fake),
+    localFinanceWriterProvider.overrideWithValue(fake),
     descriptionHintStoreProvider.overrideWithValue(hints ?? _FakeHintStore()),
     descriptionHintSeedProvider.overrideWith((ref) async {}),
-    financeDataProvider.overrideWith(
-      (ref) async => {
-        'dashboard': <String, dynamic>{
-          'totalBalance': 0,
-          'monthlyIncome': 0,
-          'monthlyExpense': 0,
-        },
-        'wallets': <Map<String, dynamic>>[
-          {
-            'id': 'w1',
-            'name': 'BCA',
-            'walletType': 'BANK_ACCOUNT',
-            'balance': '100000',
-            'availableBalance': '100000',
-            'isShared': false,
-            'ownerId': 'me',
-            'partnerVisible': true,
-            'active': true,
-            'version': 1,
-          },
-          ...extraWallets,
-        ],
-        'transactions': transactions,
-        'report': <Map<String, dynamic>>[],
-        'pendingCount': 0,
-      },
+    localDashboardProvider.overrideWith((ref) => Stream.value(testDashboard)),
+    localWalletsProvider.overrideWith(
+      (ref) => Stream.value([testWallet('w1', 'BCA'), ...extraWallets]),
+    ),
+    localCategoriesProvider.overrideWith((ref) => Stream.value(_categories)),
+    localTransactionRowsProvider.overrideWith(
+      (ref) => Stream.value(transactions),
+    ),
+    localTransactionsProvider.overrideWith(
+      (ref) => Stream.value(foldForDisplay(transactions)),
     ),
   ],
   child: MaterialApp(
@@ -322,37 +344,28 @@ void main() {
   });
 
   testWidgets('transfer rows name the other person', (t) async {
-    final today = DateTime.now().toIso8601String().substring(0, 10);
     await t.pumpWidget(
       _host(_FakeFinance(), null, const [], [
-        {
-          'id': 't1',
-          'transaction_date': today,
-          'kind': 'TRANSFER',
-          'scope': 'HOUSEHOLD',
-          'status': 'POSTED',
-          'description': null,
-          'amount': '100000',
-          'direction': 'DEBIT',
-          'wallet_name': 'BCA',
-          'counterpart_name': 'Sari',
-          'counterpart_wallet_name': 'Mandiri Sari',
-          'is_owner': true,
-        },
-        {
-          'id': 't2',
-          'transaction_date': today,
-          'kind': 'TRANSFER',
-          'scope': 'HOUSEHOLD',
-          'status': 'POSTED',
-          'description': 'Kembalian',
-          'amount': '40000',
-          'direction': 'CREDIT',
-          'wallet_name': 'BCA',
-          'counterpart_name': 'Sari',
-          'counterpart_wallet_name': 'Mandiri Sari',
-          'is_owner': false,
-        },
+        localTransaction(
+          't1',
+          kind: 'TRANSFER',
+          description: null,
+          amount: '100000',
+          counterpartName: 'Sari',
+          counterpartWalletName: 'Mandiri Sari',
+          categoryName: null,
+        ),
+        localTransaction(
+          't2',
+          kind: 'TRANSFER',
+          description: 'Kembalian',
+          amount: '40000',
+          direction: 'CREDIT',
+          counterpartName: 'Sari',
+          counterpartWalletName: 'Mandiri Sari',
+          categoryName: null,
+          isOwner: false,
+        ),
       ]),
     );
     await t.pumpAndSettle();
@@ -567,6 +580,6 @@ void main() {
 
     expect(fake.postCalls, 1);
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('Transaksi berhasil disimpan.'), findsOneWidget);
+    expect(find.text('Transaksi disimpan.'), findsOneWidget);
   });
 }

@@ -7,6 +7,8 @@ import 'package:bekara/app/theme.dart';
 import 'package:bekara/app/theme/theme_preferences.dart';
 import 'package:bekara/core/database/app_database.dart';
 import 'package:bekara/core/providers/core_providers.dart';
+import 'package:bekara/core/sync/sync_providers.dart';
+import 'package:bekara/core/sync/sync_transport.dart';
 import 'package:bekara/features/auth/data/auth_service.dart';
 import 'package:bekara/features/auth/presentation/auth_controller.dart';
 import 'package:bekara/features/auth/presentation/auth_gate.dart';
@@ -14,6 +16,7 @@ import 'package:bekara/features/credit/data/credit_service.dart';
 import 'package:bekara/features/credit/presentation/credit_page.dart';
 import 'package:bekara/features/finance/data/finance_service.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
+import 'package:bekara/features/finance/presentation/local_finance_providers.dart';
 import 'package:bekara/features/household/data/household_service.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
 import 'package:bekara/features/household/presentation/household_gate.dart';
@@ -24,6 +27,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState;
+
 
 const _suamiWallet = 'Dompet Rahasia Suami';
 const _istriWallet = 'Dompet Istri';
@@ -78,43 +82,6 @@ class _FakeHousehold implements HouseholdService {
 }
 
 class _FakeFinance implements FinanceService {
-  _FakeFinance(this.auth);
-  final _FakeAuthService auth;
-
-  @override
-  Future<Map<String, dynamic>> dashboard() async => {
-    'totalBalance': auth.userId == 'suami' ? '9990000' : '100000',
-    'monthlyIncome': '0',
-    'monthlyExpense': '0',
-  };
-
-  @override
-  Future<List<Map<String, dynamic>>> wallets() async => [
-    if (auth.userId == 'suami')
-      {
-        'id': 'w-suami',
-        'name': _suamiWallet,
-        'walletType': 'CASH',
-        'balance': '9990000',
-        'isShared': false,
-        'ownerId': 'suami',
-        'partnerVisible': false,
-      }
-    else
-      {
-        'id': 'w-istri',
-        'name': _istriWallet,
-        'walletType': 'CASH',
-        'balance': '100000',
-        'isShared': false,
-        'ownerId': 'istri',
-        'partnerVisible': true,
-      },
-  ];
-
-  @override
-  Future<List<Map<String, dynamic>>> transactions() async => [];
-
   @override
   Future<List<Map<String, dynamic>>> categoryReport() async => [];
 
@@ -123,10 +90,55 @@ class _FakeFinance implements FinanceService {
       [];
 
   @override
-  Future<int> pendingMutationCount() async => 0;
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// sync_pull answers for whoever is signed in.
+class _FakeTransport implements SyncTransport {
+  _FakeTransport(this.auth);
+  final _FakeAuthService auth;
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<dynamic> rpc(String function, Map<String, dynamic> params) async {
+    if (function != 'sync_pull') throw UnimplementedError(function);
+    final suami = auth.userId == 'suami';
+    return {
+      'transactions': <Map<String, dynamic>>[],
+      'wallets': [
+        if (suami)
+          {
+            'id': 'w-suami',
+            'name': _suamiWallet,
+            'walletType': 'CASH',
+            'balance': '9990000',
+            'isShared': false,
+            'ownerId': 'suami',
+            'partnerVisible': true,
+            'active': true,
+          }
+        else
+          {
+            'id': 'w-istri',
+            'name': _istriWallet,
+            'walletType': 'CASH',
+            'balance': '100000',
+            'isShared': false,
+            'ownerId': 'istri',
+            'partnerVisible': true,
+            'active': true,
+          },
+      ],
+      'categories': <Map<String, dynamic>>[],
+      'dashboard': {
+        'totalBalance': suami ? '9990000' : '100000',
+        'monthlyIncome': '0',
+        'monthlyExpense': '0',
+      },
+      'nextCursor': 1,
+      'hasMore': false,
+      'snapshot': true,
+    };
+  }
 }
 
 class _FakeCredit implements CreditService {
@@ -152,7 +164,8 @@ ProviderContainer _container(_FakeAuthService auth, {AppLockState? lock}) {
       appDatabaseProvider.overrideWithValue(database),
       themePreferencesProvider.overrideWithValue(InMemoryThemePreferences()),
       householdServiceProvider.overrideWithValue(_FakeHousehold(auth)),
-      financeServiceProvider.overrideWithValue(_FakeFinance(auth)),
+      financeServiceProvider.overrideWithValue(_FakeFinance()),
+      syncTransportProvider.overrideWithValue(_FakeTransport(auth)),
       creditServiceProvider.overrideWithValue(_FakeCredit()),
       deviceAuthenticatorProvider.overrideWithValue(
         FakeAuthenticator(result: false),
@@ -164,7 +177,8 @@ ProviderContainer _container(_FakeAuthService auth, {AppLockState? lock}) {
   return container;
 }
 
-Future<void> _settleEvents() => Future<void>.delayed(Duration.zero);
+Future<void> _settleEvents() =>
+    Future<void>.delayed(const Duration(milliseconds: 20));
 
 void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
@@ -178,8 +192,11 @@ void main() {
       (await c.read(householdContextProvider.future)).displayName,
       'Suami',
     );
-    final before = await c.read(financeDataProvider.future);
-    expect('${before['wallets']}', contains(_suamiWallet));
+    c.listen(localWalletsProvider, (_, _) {});
+    await c.read(syncEngineProvider)!.requestSync();
+    await _settleEvents();
+    final before = await c.read(localWalletsProvider.future);
+    expect('$before', contains(_suamiWallet));
 
     await auth.signOut();
     await _settleEvents();
@@ -190,9 +207,15 @@ void main() {
       (await c.read(householdContextProvider.future)).displayName,
       'Istri',
     );
-    final after = await c.read(financeDataProvider.future);
-    expect('${after['wallets']}', isNot(contains(_suamiWallet)));
-    expect('${after['wallets']}', contains(_istriWallet));
+    expect(
+      '${await c.read(localWalletsProvider.future)}',
+      isNot(contains(_suamiWallet)),
+    );
+    await c.read(syncEngineProvider)!.requestSync();
+    await _settleEvents();
+    final after = await c.read(localWalletsProvider.future);
+    expect('$after', isNot(contains(_suamiWallet)));
+    expect('$after', contains(_istriWallet));
   });
 
   testWidgets('sign out from lock screen, sign in as partner: no stale data', (
@@ -247,5 +270,9 @@ void main() {
     expect(find.text('Halo, Suami!'), findsNothing);
     expect(find.text(_suamiWallet), findsNothing);
     expect(find.text(_istriWallet), findsOneWidget);
+    // Close the Drift streams and the database inside the test zone.
+    await t.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    await t.pump(const Duration(milliseconds: 10));
   });
 }

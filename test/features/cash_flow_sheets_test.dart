@@ -67,8 +67,9 @@ class _FakeCashFlow implements CashFlowService {
 Map<String, dynamic> _data({
   List<Map<String, dynamic>> obligations = const [],
   List<Map<String, dynamic>> funds = const [],
+  List<Map<String, dynamic>> periods = const [],
 }) => {
-  'periods': <Map<String, dynamic>>[],
+  'periods': [...periods],
   'forecast': <String, dynamic>{
     'safeDailyLimit': '95000',
     'availableCash': '1140000',
@@ -278,6 +279,53 @@ void main() {
     expect(laporan.dy > rutin.dy || laporan.dx > rutin.dx, isTrue);
     await t.tap(find.text('Laporan'));
     expect(reports, 1);
+  });
+
+  testWidgets('cash flow has no Sinkronkan or lock menu', (t) async {
+    final today = DateTime.now();
+    String day(DateTime d) => d.toIso8601String().substring(0, 10);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cashFlowServiceProvider.overrideWithValue(_FakeCashFlow()),
+          cashFlowDataProvider.overrideWith(
+            (ref) async => _data(
+              periods: [
+                {
+                  'id': 'p1',
+                  'type': 'HOUSEHOLD',
+                  'status': 'OPEN',
+                  'startDate': day(today.subtract(const Duration(days: 3))),
+                  'endDate': day(today.add(const Duration(days: 20))),
+                  'autoLockOn': day(today.add(const Duration(days: 30))),
+                },
+              ],
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(
+            body: CashFlowPage(
+              contextData: HouseholdContext(
+                displayName: 'Suami',
+                householdId: 'h1',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    expect(find.text('Sinkronkan'), findsNothing);
+    expect(find.textContaining('Sinkron otomatis'), findsOneWidget);
+    expect(find.textContaining('Auto-lock'), findsNothing);
+    await t.tap(find.byType(PopupMenuButton<String>));
+    await t.pumpAndSettle();
+    expect(find.text('Tandai sudah direview'), findsNothing);
+    expect(find.text('Tutup dan kunci'), findsNothing);
+    expect(find.text('Lihat laporan koreksi'), findsOneWidget);
   });
 
   testWidgets('section request scrolls to recurring', (t) async {

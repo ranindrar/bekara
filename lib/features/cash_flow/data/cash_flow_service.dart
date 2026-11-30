@@ -29,14 +29,6 @@ class CashFlowService {
     await client.rpc('set_my_period_start_day', params: {'requested_day': day});
   }
 
-  Future<void> reviewPeriod(String periodId) async {
-    await client.rpc('review_period', params: {'period_id': periodId});
-  }
-
-  Future<void> lockPeriod(String periodId) async {
-    await client.rpc('lock_period', params: {'period_id': periodId});
-  }
-
   Future<void> saveBudget({
     required String periodId,
     required String categoryId,
@@ -147,30 +139,6 @@ class CashFlowService {
         'rescheduled_date': rescheduledDate == null
             ? null
             : _date(rescheduledDate),
-      },
-    );
-  }
-
-  Future<void> correctTransaction({
-    required String transactionId,
-    required String correctedAmount,
-    required String reason,
-    required String description,
-    required DateTime correctionDate,
-  }) async {
-    await client.rpc(
-      'correct_transaction',
-      params: {
-        'payload': {
-          'transactionId': transactionId,
-          'correctedAmount': correctedAmount,
-          'reason': reason,
-          'description': description,
-          'correctionDate': _date(correctionDate),
-          'clientReferenceId': _uuid.v4(),
-          'walletId': '',
-          'categoryId': '',
-        },
       },
     );
   }

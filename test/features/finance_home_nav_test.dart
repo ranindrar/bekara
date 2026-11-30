@@ -1,13 +1,18 @@
 import 'package:bekara/app/theme.dart';
+import 'package:bekara/core/database/app_database.dart';
 import 'package:bekara/core/providers/core_providers.dart';
+import 'package:bekara/core/sync/sync_engine.dart';
 import 'package:bekara/features/cash_flow/presentation/cash_flow_page.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
 import 'package:bekara/features/household/presentation/household_gate.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+
+import 'finance/local_finance_fixture.dart';
 
 ThemeData _theme() => buildAppTheme(paletteFor(BekaraThemeId.jingga));
 
@@ -31,49 +36,47 @@ Map<String, dynamic> _cashFlowData() => {
   'activePersonalPeriod': null,
 };
 
-Widget _financeHome({
+Future<void> _pumpHome(
+  WidgetTester t, {
   String? role,
-  int pendingCount = 2,
   List<Map<String, dynamic>> wallets = const [],
-}) => ProviderScope(
-  overrides: [
-    supabaseClientProvider.overrideWithValue(null),
-    householdContextProvider.overrideWith(
-      (ref) async => HouseholdContext(
-        displayName: 'Rani',
-        householdId: 'h1',
-        householdName: 'Keluarga',
-        role: role,
-        reportingStartDay: 25,
+  SyncStatus? status,
+}) async {
+  final db = AppDatabase(NativeDatabase.memory());
+  addTearDown(db.close);
+  await seedLocal(db, wallets: wallets);
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        ...localFinanceOverrides(db, status: status),
+        supabaseClientProvider.overrideWithValue(null),
+        householdContextProvider.overrideWith(
+          (ref) async => HouseholdContext(
+            displayName: 'Rani',
+            householdId: 'h1',
+            householdName: 'Keluarga',
+            role: role,
+            reportingStartDay: 25,
+          ),
+        ),
+        cashFlowDataProvider.overrideWith((ref) async => _cashFlowData()),
+      ],
+      child: MaterialApp(
+        theme: _theme(),
+        home: FinanceHomePage(
+          contextData: HouseholdContext(
+            displayName: 'Rani',
+            householdId: 'h1',
+            householdName: 'Keluarga',
+            role: role,
+          ),
+        ),
       ),
     ),
-    financeDataProvider.overrideWith(
-      (ref) async => {
-        'dashboard': <String, dynamic>{
-          'totalBalance': 0,
-          'monthlyIncome': 0,
-          'monthlyExpense': 0,
-        },
-        'wallets': wallets,
-        'transactions': <Map<String, dynamic>>[],
-        'report': <Map<String, dynamic>>[],
-        'pendingCount': pendingCount,
-      },
-    ),
-    cashFlowDataProvider.overrideWith((ref) async => _cashFlowData()),
-  ],
-  child: MaterialApp(
-    theme: _theme(),
-    home: FinanceHomePage(
-      contextData: HouseholdContext(
-        displayName: 'Rani',
-        householdId: 'h1',
-        householdName: 'Keluarga',
-        role: role,
-      ),
-    ),
-  ),
-);
+  );
+  await t.pumpAndSettle();
+
+}
 
 Finder _tab(String label) =>
     find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
@@ -100,9 +103,8 @@ const _wallet = <String, dynamic>{
 void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
 
-  testWidgets('five tabs in order', (t) async {
-    await t.pumpWidget(_financeHome(pendingCount: 0));
-    await t.pumpAndSettle();
+  localTestWidgets('five tabs in order', (t) async {
+    await _pumpHome(t);
     final labels = t
         .widgetList<NavigationDestination>(find.byType(NavigationDestination))
         .map((d) => d.label)
@@ -116,9 +118,8 @@ void main() {
     ]);
   });
 
-  testWidgets('Catat FAB only on Beranda and Transaksi', (t) async {
-    await t.pumpWidget(_financeHome(pendingCount: 0));
-    await t.pumpAndSettle();
+  localTestWidgets('Catat FAB only on Beranda and Transaksi', (t) async {
+    await _pumpHome(t);
     final fab = find.widgetWithText(FloatingActionButton, 'Catat');
     for (final (tab, shown) in [
       ('Beranda', true),
@@ -135,9 +136,8 @@ void main() {
     }
   });
 
-  testWidgets('cash flow tab shows one app bar with Laporan', (t) async {
-    await t.pumpWidget(_financeHome(pendingCount: 0));
-    await t.pumpAndSettle();
+  localTestWidgets('cash flow tab shows one app bar with Laporan', (t) async {
+    await _pumpHome(t);
     await _openTab(t, 'Cash Flow');
 
     expect(find.byType(AppBar), findsOneWidget);
@@ -149,32 +149,36 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Laporan'), findsOneWidget);
   });
 
-  testWidgets('pending sync banner switches to Cash Flow tab', (t) async {
-    await t.pumpWidget(_financeHome());
-    await t.pumpAndSettle();
-    expect(find.text('2 perubahan menunggu sinkronisasi'), findsOneWidget);
-
-    await t.tap(find.text('2 perubahan menunggu sinkronisasi'));
-    await t.pumpAndSettle();
-    expect(_selectedTab(t), 2);
-    expect(find.byType(AppBar), findsOneWidget);
-    expect(find.widgetWithText(AppBar, 'Cash Flow'), findsOneWidget);
+  localTestWidgets('pending changes show in the sync status, not a banner', (
+    t,
+  ) async {
+    await _pumpHome(
+      t,
+      status: SyncStatus(
+        phase: SyncPhase.offline,
+        lastSuccessAt: DateTime.now().subtract(const Duration(minutes: 5)),
+        pendingCount: 2,
+      ),
+    );
+    expect(find.text('2 perubahan menunggu sinkronisasi'), findsNothing);
+    expect(
+      find.text('Offline · diperbarui 5 menit lalu · 2 belum terkirim'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('Tagihan quick action switches to Cash Flow tab', (t) async {
-    await t.pumpWidget(_financeHome(pendingCount: 0));
-    await t.pumpAndSettle();
+  localTestWidgets('Tagihan quick action switches to Cash Flow tab', (t) async {
+    await _pumpHome(t);
     await t.tap(find.text('Tagihan'));
     await t.pumpAndSettle();
     expect(_selectedTab(t), 2);
     expect(find.text('Belum ada tagihan rutin.'), findsOneWidget);
   });
 
-  testWidgets('Pengaturan lists entries in order', (t) async {
+  localTestWidgets('Pengaturan lists entries in order', (t) async {
     await t.binding.setSurfaceSize(const Size(400, 1000));
     addTearDown(() => t.binding.setSurfaceSize(null));
-    await t.pumpWidget(_financeHome(role: 'OWNER', pendingCount: 0));
-    await t.pumpAndSettle();
+    await _pumpHome(t, role: 'OWNER');
     await _openTab(t, 'Pengaturan');
     expect(find.widgetWithText(AppBar, 'Pengaturan'), findsOneWidget);
 
@@ -193,9 +197,8 @@ void main() {
     expect([...ys]..sort(), ys);
   });
 
-  testWidgets('opens profile page from Pengaturan', (t) async {
-    await t.pumpWidget(_financeHome(role: 'MEMBER', pendingCount: 0));
-    await t.pumpAndSettle();
+  localTestWidgets('opens profile page from Pengaturan', (t) async {
+    await _pumpHome(t, role: 'MEMBER');
     await _openTab(t, 'Pengaturan');
     expect(find.text('Keluarga · Anggota'), findsOneWidget);
 
@@ -205,11 +208,10 @@ void main() {
   });
 
   for (final (role, visible) in [('OWNER', true), ('MEMBER', false)]) {
-    testWidgets('$role ${visible ? 'sees' : 'does not see'} invite entry', (
+    localTestWidgets('$role ${visible ? 'sees' : 'does not see'} invite entry', (
       t,
     ) async {
-      await t.pumpWidget(_financeHome(role: role, pendingCount: 0));
-      await t.pumpAndSettle();
+      await _pumpHome(t, role: role);
       await _openTab(t, 'Pengaturan');
       expect(
         find.text('Undang pasangan'),
@@ -218,11 +220,10 @@ void main() {
     });
   }
 
-  testWidgets('Pengaturan → Dompet opens wallets page with add button', (
+  localTestWidgets('Pengaturan → Dompet opens wallets page with add button', (
     t,
   ) async {
-    await t.pumpWidget(_financeHome(pendingCount: 0, wallets: [_wallet]));
-    await t.pumpAndSettle();
+    await _pumpHome(t, wallets: [_wallet]);
     await _openTab(t, 'Pengaturan');
     await t.tap(find.text('Dompet'));
     await t.pumpAndSettle();
@@ -238,9 +239,8 @@ void main() {
     expect(find.widgetWithText(TextField, 'Saldo awal'), findsOneWidget);
   });
 
-  testWidgets('long-press wallet opens reconcile sheet', (t) async {
-    await t.pumpWidget(_financeHome(pendingCount: 0, wallets: [_wallet]));
-    await t.pumpAndSettle();
+  localTestWidgets('long-press wallet opens reconcile sheet', (t) async {
+    await _pumpHome(t, wallets: [_wallet]);
     await _openTab(t, 'Pengaturan');
     await t.tap(find.text('Dompet'));
     await t.pumpAndSettle();
