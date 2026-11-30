@@ -567,14 +567,89 @@ void main() {
     expect((await engine.currentStatus()).pendingCount, 0);
   });
 
+  Future<void> storeCursor(int cursor) => db
+      .into(db.syncCursors)
+      .insertOnConflictUpdate(
+        SyncCursorsCompanion.insert(
+          householdId: household,
+          cursor: Value(BigInt.from(cursor)),
+        ),
+      );
+
+  test('snapshot pages loop with snapshot_after and a fixed cursor', () async {
+    transport.pages = [
+      page(nextCursor: 7, hasMore: true, snapshot: true)
+        ..['snapshotAfter'] = 'id-2',
+      page(nextCursor: 7, hasMore: true, snapshot: true)
+        ..['snapshotAfter'] = 'id-4',
+      page(nextCursor: 7, snapshot: true)..['snapshotAfter'] = 'id-5',
+    ];
+
+    await engine.requestSync();
+
+    expect(
+      [
+        for (final call in transport.calls)
+          [
+            call.$2['cursor_value'],
+            call.$2['snapshot_after'],
+            call.$2['snapshot_cursor'],
+          ],
+      ],
+      [
+        [0, null, null],
+        [0, 'id-2', 7],
+        [0, 'id-4', 7],
+      ],
+    );
+    expect((await db.select(db.syncCursors).getSingle()).cursor.toInt(), 7);
+  });
+
+  test('unconfirmed accepted row triggers a snapshot at most hourly', () async {
+    var now = DateTime.utc(2026, 12, 1, 8);
+    final clocked = SyncEngine(
+      db: db,
+      transport: transport,
+      scope: () async => const SyncScope(userId: me, householdId: household),
+      clock: () => now,
+    );
+    addTearDown(clocked.dispose);
+    await storeCursor(5);
+    await record();
+    List<int> pulls() => [
+      for (final call in transport.calls)
+        if (call.$1 == 'sync_pull') call.$2['cursor_value'] as int,
+    ];
+
+    // Accepted, but no pull brings the row back (a skipped change).
+    await clocked.requestSync();
+    expect(pulls(), [5]);
+    now = now.add(const Duration(minutes: 9));
+    await clocked.requestSync();
+    expect(pulls(), [5, 1]);
+
+    now = now.add(const Duration(minutes: 2));
+    await clocked.requestSync();
+    expect(pulls(), [5, 1, 1, 0], reason: 'pending over 10 minutes');
+
+    now = now.add(const Duration(minutes: 30));
+    await clocked.requestSync();
+    expect(pulls(), [5, 1, 1, 0, 1], reason: 'once per hour');
+
+    now = now.add(const Duration(minutes: 31));
+    await clocked.requestSync();
+    expect(pulls(), [5, 1, 1, 0, 1, 1, 0]);
+  });
+
   test('pull loops until hasMore false', () async {
+    await storeCursor(1);
     transport.pages = [page(nextCursor: 5, hasMore: true), page(nextCursor: 9)];
 
     await engine.requestSync();
 
     expect(
       [for (final call in transport.calls) call.$2['cursor_value']],
-      [0, 5],
+      [1, 5],
     );
     final cursor = await db.select(db.syncCursors).getSingle();
     expect(cursor.cursor.toInt(), 9);

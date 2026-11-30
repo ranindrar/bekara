@@ -63,7 +63,10 @@ bool isRefusedMutation(String syncStatus, String? lastError) =>
     _failed.contains(syncStatus) && isBusinessErrorCode(lastError);
 
 /// Background sync: push the signed-in user's queue (oldest first), then pull
-/// `sync_pull` pages until `hasMore` is false.
+/// `sync_pull` pages until `hasMore` is false: every snapshot page when there
+/// is no cursor yet, else change pages after the cursor. A row the server
+/// accepted but no pull confirmed within [unconfirmedLimit] triggers a
+/// reconciling snapshot (at most once per [reconcileEvery]).
 ///
 /// Only one sync runs at a time. Requests made while it runs are coalesced
 /// into exactly one follow-up round.
@@ -73,13 +76,26 @@ class SyncEngine {
     required this.transport,
     required this.scope,
     this.pageLimit = 200,
-  }) : _applier = SyncPullApplier(db);
+    DateTime Function()? clock,
+  }) : _applier = SyncPullApplier(db),
+       _clock = clock ?? DateTime.now;
 
   final AppDatabase db;
   final SyncTransport transport;
   final Future<SyncScope?> Function() scope;
   final SyncPullApplier _applier;
   final int pageLimit;
+  final DateTime Function() _clock;
+
+  /// A row accepted by the server (it has a server id) that no pull has
+  /// confirmed for this long means a change was missed: a snapshot pull
+  /// reconciles, at most once per [reconcileEvery].
+  static const unconfirmedLimit = Duration(minutes: 10);
+  static const reconcileEvery = Duration(hours: 1);
+
+  /// Since when each accepted-but-unconfirmed server id has been seen.
+  final _unconfirmedSince = <String, DateTime>{};
+  DateTime? _lastReconcileAt;
 
   final _phaseChanges = StreamController<SyncPhase>.broadcast();
   SyncPhase _phase = SyncPhase.idle;
@@ -220,7 +236,48 @@ class SyncEngine {
         await (db.select(db.syncCursors)
               ..where((row) => row.householdId.equals(scope.householdId)))
             .getSingleOrNull();
-    var cursor = stored?.cursor.toInt() ?? 0;
+    final cursor = stored?.cursor.toInt() ?? 0;
+    if (cursor == 0) {
+      await _snapshot(scope);
+    } else {
+      await _changes(scope, cursor);
+    }
+    if (!_disposed && await _shouldReconcile()) await _snapshot(scope);
+  }
+
+  /// Every snapshot page (cursor 0), with the cursor of the first page.
+  Future<void> _snapshot(SyncScope scope) async {
+    final seen = <String>{};
+    String? after;
+    int? snapshotCursor;
+    while (!_disposed) {
+      final response = Map<String, dynamic>.from(
+        await transport.rpc('sync_pull', {
+              'cursor_value': 0,
+              'result_limit': pageLimit,
+              'snapshot_after': ?after,
+              'snapshot_cursor': ?snapshotCursor,
+            })
+            as Map,
+      );
+      if (_disposed) return;
+      snapshotCursor ??= (response['nextCursor'] as num).toInt();
+      await _applier.apply(
+        response,
+        householdId: scope.householdId,
+        ownerUserId: scope.userId,
+        snapshotSeen: seen,
+      );
+      if (response['hasMore'] != true) return;
+      after = response['snapshotAfter'] as String?;
+      if (after == null) {
+        throw StateError('snapshot page without snapshotAfter');
+      }
+    }
+  }
+
+  /// Change pages after [cursor] until `hasMore` is false.
+  Future<void> _changes(SyncScope scope, int cursor) async {
     while (!_disposed) {
       final response = Map<String, dynamic>.from(
         await transport.rpc('sync_pull', {
@@ -237,6 +294,33 @@ class SyncEngine {
       );
       if (response['hasMore'] != true) return;
     }
+  }
+
+  /// Whether an accepted row has waited too long for its pull (see
+  /// [unconfirmedLimit]) and no reconciling snapshot ran within the last
+  /// [reconcileEvery].
+  Future<bool> _shouldReconcile() async {
+    final now = _clock();
+    final unconfirmed =
+        await (db.select(db.localTransactions)..where(
+              (row) =>
+                  row.serverId.isNotNull() & row.syncState.equals('PENDING'),
+            ))
+            .get();
+    final ids = {for (final row in unconfirmed) row.serverId!};
+    _unconfirmedSince.removeWhere((id, _) => !ids.contains(id));
+    for (final id in ids) {
+      _unconfirmedSince.putIfAbsent(id, () => now);
+    }
+    final overdue = _unconfirmedSince.values.any(
+      (since) => now.difference(since) >= unconfirmedLimit,
+    );
+    final last = _lastReconcileAt;
+    if (!overdue || (last != null && now.difference(last) < reconcileEvery)) {
+      return false;
+    }
+    _lastReconcileAt = now;
+    return true;
   }
 
   /// The server accepted [mutation]: drop it from the queue and remember the

@@ -286,6 +286,52 @@ void main() {
     expect(dashboard.syncedAt.isAtSameMomentAs(now), isTrue);
   });
 
+  test('paged snapshot deletes stale rows only after the final page', () async {
+    for (final id in ['gone', 'keep-1', 'keep-2']) {
+      await db
+          .into(db.localTransactions)
+          .insert(localRow(id, serverId: id, syncState: 'SYNCED'));
+    }
+    await db
+        .into(db.syncCursors)
+        .insert(
+          SyncCursorsCompanion.insert(
+            householdId: household,
+            cursor: Value(BigInt.from(3)),
+          ),
+        );
+    final seen = <String>{};
+
+    final first = response([upsert(txRow('keep-1'))], snapshot: true)
+      ..['hasMore'] = true
+      ..['nextCursor'] = 9;
+    await applier.apply(
+      first,
+      householdId: household,
+      ownerUserId: me,
+      snapshotSeen: seen,
+    );
+    // Not finished: nothing deleted, the old cursor is kept (a snapshot cut
+    // short starts over next time).
+    expect((await rows()).map((row) => row.localId), [
+      'gone',
+      'keep-1',
+      'keep-2',
+    ]);
+    expect((await db.select(db.syncCursors).getSingle()).cursor.toInt(), 3);
+
+    final last = response([upsert(txRow('keep-2'))], snapshot: true)
+      ..['nextCursor'] = 9;
+    await applier.apply(
+      last,
+      householdId: household,
+      ownerUserId: me,
+      snapshotSeen: seen,
+    );
+    expect((await rows()).map((row) => row.localId), ['keep-1', 'keep-2']);
+    expect((await db.select(db.syncCursors).getSingle()).cursor.toInt(), 9);
+  });
+
   test('cursor saved', () async {
     final next = await apply(response([], nextCursor: 42));
     expect(next, 42);
