@@ -187,36 +187,44 @@ void main() {
     expect(row.errorMessage, isNull);
   });
 
-  test('pending correction adopted by correctionOfId', () async {
-    await db
-        .into(db.localTransactions)
-        .insert(localRow('s0', serverId: 's0', syncState: 'SYNCED'));
-    await db
-        .into(db.localTransactions)
-        .insert(
-          localRow(
-            'ref-correction',
-            clientReferenceId: 'ref-correction',
-            correctionOfId: 's0',
-            amount: '45.00',
-          ),
-        );
+  test(
+    "partner's correction never adopts this user's pending correction",
+    () async {
+      await db
+          .into(db.localTransactions)
+          .insert(localRow('s0', serverId: 's0', syncState: 'SYNCED'));
+      await db
+          .into(db.localTransactions)
+          .insert(
+            localRow(
+              'ref-correction',
+              clientReferenceId: 'ref-correction',
+              correctionOfId: 's0',
+              amount: '45.00',
+            ),
+          );
 
-    await apply(
-      response([
-        upsert(txRow('s0', status: 'REVERSED')),
-        upsert(txRow('s-rev', kind: 'REVERSAL', reversalOfId: 's0')),
-        upsert(txRow('s-new', amount: '45.00', correctionOfId: 's0')),
-      ]),
-    );
+      // The partner corrected s0 first (their replacement has a reference of
+      // its own, never ours).
+      await apply(
+        response([
+          upsert(txRow('s0', status: 'REVERSED')),
+          upsert(txRow('s-rev', kind: 'REVERSAL', reversalOfId: 's0')),
+          upsert(txRow('s-new', amount: '30.00', correctionOfId: 's0')),
+        ]),
+      );
 
-    final all = await rows();
-    expect(all.map((row) => row.serverId), ['s-new', 's-rev', 's0']);
-    final replacement = all.firstWhere((row) => row.serverId == 's-new');
-    expect(replacement.localId, 'ref-correction');
-    expect(replacement.syncState, 'SYNCED');
-    expect(replacement.correctionOfId, 's0');
-  });
+      final all = await rows();
+      final marker = all.firstWhere((row) => row.localId == 'ref-correction');
+      expect(marker.serverId, isNull);
+      expect(marker.syncState, 'PENDING');
+      expect(marker.amount, '45.00');
+      final partner = all.firstWhere((row) => row.serverId == 's-new');
+      expect(partner.localId, 's-new');
+      expect(partner.syncState, 'SYNCED');
+      expect(partner.correctionOfId, 's0');
+    },
+  );
 
   test('tombstone deletes row', () async {
     await apply(response([upsert(txRow('s1')), upsert(txRow('s2'))]));

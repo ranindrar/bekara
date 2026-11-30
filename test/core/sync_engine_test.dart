@@ -243,6 +243,114 @@ void main() {
     expect(transport.functions, ['post_transaction', 'sync_pull', 'sync_pull']);
   });
 
+  test('refusal never marks a row the server already has', () async {
+    // A row with this mutation's local id that already carries a server id
+    // (e.g. adopted by an older app version) belongs to the server: only the
+    // queued call is marked failed.
+    await db
+        .into(db.localTransactions)
+        .insert(
+          LocalTransactionsCompanion.insert(
+            localId: 'ref-x',
+            serverId: const Value('s-partner'),
+            clientReferenceId: const Value('ref-x'),
+            ownerUserId: 'u2',
+            kind: 'EXPENSE',
+            status: 'POSTED',
+            scope: 'HOUSEHOLD',
+            privacy: 'HOUSEHOLD_VISIBLE',
+            isOwner: false,
+            transactionDate: DateTime(2026, 12, 1),
+            amount: '30.00',
+            syncState: 'SYNCED',
+            updatedAt: DateTime.utc(2026, 12, 1),
+          ),
+        );
+    await db
+        .into(db.pendingMutations)
+        .insert(
+          PendingMutationsCompanion.insert(
+            clientReferenceId: 'ref-x',
+            operation: 'correct_transaction',
+            payloadJson: jsonEncode({
+              'params': {
+                'payload': {'clientReferenceId': 'ref-x'},
+              },
+            }),
+            syncStatus: const Value('PENDING_SYNC'),
+            ownerUserId: const Value(me),
+            localTransactionId: const Value('ref-x'),
+          ),
+        );
+    transport.failNextPush = Exception('VALIDATION_ERROR');
+
+    await engine.requestSync();
+
+    final local = await row('ref-x');
+    expect(local.syncState, 'SYNCED');
+    expect(local.errorMessage, isNull);
+    expect((await queue()).single.syncStatus, 'SYNC_FAILED');
+  });
+
+  test(
+    "partner's correction first: own refused correction stays visible",
+    () async {
+      // s0 is confirmed; this user corrects it offline.
+      await db
+          .into(db.localTransactions)
+          .insert(
+            LocalTransactionsCompanion.insert(
+              localId: 's0',
+              serverId: const Value('s0'),
+              ownerUserId: me,
+              kind: 'EXPENSE',
+              status: 'POSTED',
+              scope: 'HOUSEHOLD',
+              privacy: 'HOUSEHOLD_VISIBLE',
+              isOwner: true,
+              transactionDate: DateTime(2026, 12, 1),
+              amount: '50.00',
+              direction: const Value('DEBIT'),
+              syncState: 'SYNCED',
+              updatedAt: DateTime.utc(2026, 12, 1),
+            ),
+          );
+      await writer.recordCorrection(
+        serverTransactionId: 's0',
+        correctedAmount: '45',
+        description: '',
+        reason: 'salah ketik',
+        correctionDate: DateTime(2026, 12, 1),
+      );
+      // The partner's correction arrived first: the server refuses ours.
+      transport.failNextPush = Exception('VALIDATION_ERROR');
+      final partner = serverRow('s-new', 'partner-ref');
+      (partner['row'] as Map)
+        ..['correctionOfId'] = 's0'
+        ..['ownerId'] = 'u2'
+        ..['isOwner'] = false
+        ..['clientReferenceId'] = null;
+      transport.pages = [
+        page(transactions: [partner]),
+      ];
+
+      await engine.requestSync();
+
+      final marker = await row('ref-1');
+      expect(marker.serverId, isNull);
+      expect(marker.syncState, 'FAILED');
+      final theirs = await (db.select(
+        db.localTransactions,
+      )..where((r) => r.serverId.equals('s-new'))).getSingle();
+      expect(theirs.syncState, 'SYNCED');
+      expect((await engine.currentStatus()).failedCount, 1);
+
+      await writer.discard('ref-1');
+      expect(await queue(), isEmpty);
+      expect((await engine.currentStatus()).failedCount, 0);
+    },
+  );
+
   test('user messages', () {
     expect(
       userMessageFor(Exception('FORBIDDEN: wallet')),

@@ -251,14 +251,17 @@ class SyncEngine {
           );
       final localId = mutation.localTransactionId;
       if (localId == null) return;
-      await (db.update(
-        db.localTransactions,
-      )..where((row) => row.localId.equals(localId))).write(
-        LocalTransactionsCompanion(
-          syncState: const Value('FAILED'),
-          errorMessage: Value(userMessageFor(error)),
-        ),
-      );
+      // Only this phone's unconfirmed row: a row with a server id belongs to
+      // the server and is never marked failed.
+      await (db.update(db.localTransactions)..where(
+            (row) => row.localId.equals(localId) & row.serverId.isNull(),
+          ))
+          .write(
+            LocalTransactionsCompanion(
+              syncState: const Value('FAILED'),
+              errorMessage: Value(userMessageFor(error)),
+            ),
+          );
     });
   }
 

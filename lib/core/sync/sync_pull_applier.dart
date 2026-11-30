@@ -9,9 +9,11 @@ import '../database/app_database.dart';
 /// - `snapshot: true` drops every SYNCED transaction first (rows still
 ///   PENDING/FAILED on this phone stay);
 /// - each UPSERT updates the row with that server id, else adopts this
-///   user's unconfirmed row with the same clientReferenceId, else adopts an
-///   unconfirmed correction marker with the same correctionOfId, else inserts
-///   a new row (localId = server id);
+///   user's unconfirmed row with the same clientReferenceId, else inserts a
+///   new row (localId = server id). Correction markers are never adopted by
+///   `correctionOfId`: the partner may have corrected the same original, and
+///   this user's accepted correction already got its server id from the push
+///   (`SyncEngine._accepted`);
 /// - each TOMBSTONE deletes the row with that server id;
 /// - wallets, categories and the dashboard are replaced wholesale;
 /// - the cursor and `lastSuccessAt` are saved in [SyncCursors].
@@ -134,26 +136,6 @@ class SyncPullApplier {
               .getSingleOrNull();
       if (own != null) {
         await _replace(own.localId, values);
-        return;
-      }
-    }
-
-    final correctionOf = row['correctionOfId'] as String?;
-    if (correctionOf != null) {
-      final markers =
-          await (db.select(db.localTransactions)..where(
-                (local) =>
-                    local.serverId.isNull() &
-                    local.correctionOfId.equals(correctionOf),
-              ))
-              .get();
-      if (markers.isNotEmpty) {
-        for (final extra in markers.skip(1)) {
-          await (db.delete(
-            db.localTransactions,
-          )..where((local) => local.localId.equals(extra.localId))).go();
-        }
-        await _replace(markers.first.localId, values);
         return;
       }
     }
