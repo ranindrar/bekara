@@ -8,6 +8,8 @@ import '../../../core/providers/core_providers.dart';
 import '../../finance/presentation/sync_status_line.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../finance/data/finance_service.dart';
+import '../../finance/data/personal_period_store.dart';
+import '../../finance/presentation/filter_providers.dart';
 import '../../finance/domain/finance_validation.dart';
 import '../../../ui/ui.dart';
 import '../../household/domain/household_context.dart';
@@ -48,6 +50,21 @@ final cashFlowDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
     (period) => isCurrent(period, 'PERSONAL'),
     orElse: () => null,
   );
+  final userId = ref.read(currentUserIdProvider);
+  if (activePersonal != null && userId != null) {
+    // Laporan/Transaksi "Periode ini" with Cakupan Pribadi reads this day.
+    try {
+      await ref
+          .read(personalPeriodStoreProvider)
+          .rememberFromPeriodStart(
+            userId,
+            DateTime.parse(activePersonal['startDate'] as String),
+          );
+      ref.invalidate(personalStartDayProvider);
+    } catch (_) {
+      // Optional: "Periode ini" then uses the household day.
+    }
+  }
   int periodGroup(Map<String, dynamic> period) {
     if (isCurrent(period, period['type'] as String)) return 0;
     final end = DateTime.parse(period['endDate'] as String);
