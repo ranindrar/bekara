@@ -248,6 +248,17 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# Account package: emails carry an 8-digit code, no links. Production gets the
+# same text through `node tool/apply_auth_config.mjs --apply`, never through
+# `supabase config push` (the rest of [auth] here intentionally differs).
+[auth.email.template.confirmation]
+subject = "Kode konfirmasi Bekara"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Kode reset kata sandi Bekara"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true
