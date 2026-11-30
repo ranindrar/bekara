@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -93,13 +92,22 @@ class CashFlowPage extends ConsumerStatefulWidget {
   const CashFlowPage({
     required this.contextData,
     this.onSynchronized,
+    this.onReport,
     this.initialSection = CashFlowSection.top,
+    this.sectionRequest = 0,
     super.key,
   });
 
   final HouseholdContext contextData;
   final VoidCallback? onSynchronized;
+
+  /// Shows the "Laporan" action when non-null.
+  final VoidCallback? onReport;
   final CashFlowSection initialSection;
+
+  /// Bump to scroll to [initialSection] again while the page stays mounted
+  /// (the page lives in a tab).
+  final int sectionRequest;
 
   @override
   ConsumerState<CashFlowPage> createState() => _CashFlowPageState();
@@ -109,6 +117,12 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
   final _recurringKey = GlobalKey();
   final _scrollController = ScrollController();
   bool _scrolled = false;
+
+  @override
+  void didUpdateWidget(CashFlowPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sectionRequest != widget.sectionRequest) _scrolled = false;
+  }
 
   @override
   void dispose() {
@@ -194,15 +208,16 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                           icon: const Icon(Icons.event_repeat),
                           label: const Text('Tagihan rutin'),
                         ),
+                        if (widget.onReport case final onReport?)
+                          FilledButton.tonalIcon(
+                            onPressed: onReport,
+                            icon: const Icon(Icons.pie_chart_outline),
+                            label: const Text('Laporan'),
+                          ),
                         OutlinedButton.icon(
                           onPressed: _synchronize,
                           icon: const Icon(Icons.sync),
                           label: const Text('Sinkronkan'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _showBackup,
-                          icon: const Icon(Icons.backup_outlined),
-                          label: const Text('Backup/CSV'),
                         ),
                       ],
                     ),
@@ -888,54 +903,6 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
         ),
       );
       widget.onSynchronized?.call();
-    });
-  }
-
-  Future<void> _showBackup() async {
-    await _run(() async {
-      final remote = await ref.read(cashFlowServiceProvider).exportRemoteData();
-      final backup = BackupService(ref.read(appDatabaseProvider));
-      final json = await backup.createBackup(remote);
-      final csv = backup.transactionsCsv(remote);
-      if (!mounted) return;
-      await BekaraSheet.show<void>(
-        context,
-        title: 'Backup dan export',
-        cancelLabel: 'Tutup',
-        builder: (_) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const HintBox(
-              'Backup JSON memiliki checksum dan dapat direstore secara idempotent. CSV tidak menyertakan deskripsi transaksi private.',
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: csv));
-                    },
-                    icon: const Icon(Icons.table_chart_outlined),
-                    label: const Text('Salin CSV'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: json));
-                    },
-                    icon: const Icon(Icons.data_object),
-                    label: const Text('Salin JSON'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
     });
   }
 

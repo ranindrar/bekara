@@ -196,6 +196,21 @@ Future<void> _openTab(WidgetTester t, String label) async {
   await t.pumpAndSettle();
 }
 
+/// Pengaturan → Dompet → "+".
+Future<void> _openWalletSheet(WidgetTester t) async {
+  await t.tap(
+    find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('Pengaturan'),
+    ),
+  );
+  await t.pumpAndSettle();
+  await t.tap(find.text('Dompet'));
+  await t.pumpAndSettle();
+  await t.tap(find.byTooltip('Tambah dompet'));
+  await t.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
 
@@ -205,7 +220,7 @@ void main() {
       final fake = _FakeFinance();
       await t.pumpWidget(_host(fake));
       await t.pumpAndSettle();
-      await _openTab(t, 'Dompet');
+      await _openWalletSheet(t);
 
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(BottomSheet), findsOneWidget);

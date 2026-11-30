@@ -19,15 +19,16 @@ class ProfileSummary {
   final String householdLabel;
 }
 
-class MoreTab extends StatelessWidget {
-  const MoreTab({
+/// Tab "Pengaturan": kartu profil lalu entri pengaturan.
+class SettingsTab extends StatelessWidget {
+  const SettingsTab({
     required this.profile,
     required this.onProfile,
-    required this.onCashFlow,
-    required this.onReport,
+    required this.onWallets,
     required this.onCategory,
     required this.onTheme,
     required this.onSecurity,
+    required this.onBackup,
     required this.onAbout,
     required this.onLogout,
     this.onInvitePartner,
@@ -36,11 +37,11 @@ class MoreTab extends StatelessWidget {
 
   final ProfileSummary profile;
   final VoidCallback onProfile;
-  final VoidCallback onCashFlow;
-  final VoidCallback onReport;
+  final VoidCallback onWallets;
   final VoidCallback onCategory;
   final VoidCallback onTheme;
   final VoidCallback onSecurity;
+  final VoidCallback onBackup;
   final VoidCallback onAbout;
   final VoidCallback onLogout;
 
@@ -53,22 +54,34 @@ class MoreTab extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         _ProfileCard(profile: profile, onTap: onProfile),
-        _entry(Icons.insights_outlined, 'Cash Flow', onCashFlow),
-        _entry(Icons.pie_chart_outline, 'Laporan', onReport),
+        _entry(
+          Icons.account_balance_wallet_outlined,
+          'Dompet',
+          onWallets,
+          subtitle: 'Tambah, rekonsiliasi, visibilitas untuk pasangan',
+        ),
         _entry(Icons.category_outlined, 'Kategori', onCategory),
         if (onInvitePartner case final invite?)
           _entry(Icons.person_add_alt_1, 'Undang pasangan', invite),
         _entry(Icons.palette_outlined, 'Tema tampilan', onTheme),
         _entry(Icons.lock_outline, 'Keamanan', onSecurity),
+        // Paket notifikasi menambahkan entri "Notifikasi" di sini.
+        _entry(Icons.backup_outlined, 'Backup/CSV', onBackup),
         _entry(Icons.system_update_outlined, 'Tentang & pembaruan', onAbout),
         _entry(Icons.logout, 'Keluar', onLogout),
       ],
     );
   }
 
-  Widget _entry(IconData icon, String title, VoidCallback onTap) => ListTile(
+  Widget _entry(
+    IconData icon,
+    String title,
+    VoidCallback onTap, {
+    String? subtitle,
+  }) => ListTile(
     leading: IconTile(icon),
     title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
     trailing: const Icon(Icons.chevron_right),
     onTap: onTap,
   );

@@ -12,9 +12,10 @@ import 'dashboard_tab.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../cash_flow/presentation/cash_flow_page.dart';
-import '../../more/presentation/more_tab.dart';
 import '../../profile/presentation/profile_page.dart';
+import '../../settings/presentation/backup_sheet.dart';
 import '../../settings/presentation/security_settings_page.dart';
+import '../../settings/presentation/settings_tab.dart';
 import '../../settings/presentation/theme_settings_page.dart';
 import '../../attachments/data/attachment_service.dart';
 import '../../credit/presentation/credit_page.dart';
@@ -89,14 +90,37 @@ class FinanceHomePage extends ConsumerStatefulWidget {
 }
 
 class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
-  int _index = 0;
-  final _titles = const [
+  static const _cashFlowTab = 2;
+  static const _titles = [
     'Ringkasan',
     'Transaksi',
-    'Dompet',
+    'Cash Flow',
     'Kredit',
-    'Lainnya',
+    'Pengaturan',
   ];
+
+  int _index = 0;
+
+  /// Tabs are built the first time they are opened, so Cash Flow and Kredit
+  /// do not load their data at start-up.
+  final _visited = <int>{0};
+  CashFlowSection _cashFlowSection = CashFlowSection.top;
+  int _cashFlowRequest = 0;
+
+  void _selectTab(int index) => setState(() {
+    _index = index;
+    _visited.add(index);
+  });
+
+  /// Switches to the Cash Flow tab, optionally scrolling to [section].
+  void _openCashFlowTab({CashFlowSection? section}) => setState(() {
+    if (section != null) {
+      _cashFlowSection = section;
+      _cashFlowRequest++;
+    }
+    _index = _cashFlowTab;
+    _visited.add(_cashFlowTab);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -141,13 +165,13 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       'Buka Cash Flow untuk mengirim data ke server.',
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: openCashFlow,
+                    onTap: _openCashFlowTab,
                   ),
                 ),
               Expanded(
                 child: IndexedStack(
                   index: _index,
-                  children: [
+                  children: _lazy([
                     DashboardTab(
                       displayName: _displayName(),
                       householdName: widget.contextData.householdName ?? '',
@@ -161,29 +185,27 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       onRecord: () => _showTransactionDialog(wallets),
                       onTransfer: () =>
                           _showTransactionDialog(wallets, transfer: true),
-                      onBills: () =>
-                          openCashFlow(section: CashFlowSection.recurring),
+                      onBills: () => _openCashFlowTab(
+                        section: CashFlowSection.recurring,
+                      ),
                     ),
                     _TransactionsTab(
                       transactions: transactions,
                       onReverse: _correctTransaction,
                       onAttachments: _showAttachments,
                     ),
-                    _WalletsTab(
-                      wallets: wallets,
-                      currentUserId: ref
-                          .read(supabaseClientProvider)
-                          ?.auth
-                          .currentUser
-                          ?.id,
-                      onReconcile: _reconcileWallet,
-                      onToggleVisibility: _toggleWalletVisibility,
+                    CashFlowPage(
+                      contextData: widget.contextData,
+                      onSynchronized: _refresh,
+                      onReport: openReport,
+                      initialSection: _cashFlowSection,
+                      sectionRequest: _cashFlowRequest,
                     ),
                     CreditPage(
                       householdId: widget.contextData.householdId!,
                       onChanged: _refresh,
                     ),
-                    MoreTab(
+                    SettingsTab(
                       profile: ProfileSummary(
                         name: _displayName(),
                         email:
@@ -192,42 +214,37 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                             '${widget.contextData.householdName ?? 'Keluarga'} · ${widget.contextData.roleLabel}',
                       ),
                       onProfile: _openProfile,
-                      onCashFlow: openCashFlow,
-                      onReport: openReport,
+                      onWallets: _openWallets,
                       onCategory: _showCategoryDialog,
                       onTheme: _openTheme,
                       onSecurity: _openSecurity,
+                      onBackup: () => showBackupSheet(context, ref),
                       onAbout: _openAbout,
                       onLogout: () => ref.read(authServiceProvider)?.signOut(),
                       onInvitePartner: widget.contextData.isOwner
                           ? () => showInvitePartnerSheet(context, ref)
                           : null,
                     ),
-                  ],
+                  ]),
                 ),
               ),
             ],
           );
         },
       ),
-      floatingActionButton: data.valueOrNull == null || ![1, 2].contains(_index)
+      // "Catat" only on Beranda and Transaksi.
+      floatingActionButton: data.valueOrNull == null || _index > 1
           ? null
           : FloatingActionButton.extended(
-              onPressed: () {
-                final wallets =
-                    data.value!['wallets'] as List<Map<String, dynamic>>;
-                if (_index == 2) {
-                  _showWalletDialog();
-                } else if (_index == 1) {
-                  _showTransactionDialog(wallets);
-                }
-              },
+              onPressed: () => _showTransactionDialog(
+                data.value!['wallets'] as List<Map<String, dynamic>>,
+              ),
               icon: const Icon(Icons.add),
-              label: Text(_index == 2 ? 'Dompet' : 'Catat'),
+              label: const Text('Catat'),
             ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (value) => setState(() => _index = value),
+        onDestinationSelected: _selectTab,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -238,16 +255,16 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             label: 'Transaksi',
           ),
           NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            label: 'Dompet',
+            icon: Icon(Icons.insights_outlined),
+            label: 'Cash Flow',
           ),
           NavigationDestination(
             icon: Icon(Icons.credit_card_outlined),
             label: 'Kredit',
           ),
           NavigationDestination(
-            icon: Icon(Icons.grid_view_rounded),
-            label: 'Lainnya',
+            icon: Icon(Icons.settings_outlined),
+            label: 'Pengaturan',
           ),
         ],
       ),
@@ -262,18 +279,52 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     return email.split('@').first;
   }
 
-  void _refresh() => ref.read(financeRefreshProvider.notifier).state++;
+  List<Widget> _lazy(List<Widget> tabs) => [
+    for (var i = 0; i < tabs.length; i++)
+      _visited.contains(i) ? tabs[i] : const SizedBox.shrink(),
+  ];
 
-  void openCashFlow({CashFlowSection section = CashFlowSection.top}) {
+  /// Finance changes (transactions, wallets) also move the Cash Flow numbers,
+  /// and the Cash Flow tab stays mounted, so refresh both.
+  void _refresh() {
+    ref.read(financeRefreshProvider.notifier).state++;
+    ref.read(cashFlowRefreshProvider.notifier).state++;
+  }
+
+  /// Pengaturan → Dompet: wallet list with add, reconcile (long-press) and
+  /// partner visibility.
+  void _openWallets() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Cash Flow')),
-          body: CashFlowPage(
-            contextData: widget.contextData,
-            onSynchronized: _refresh,
-            initialSection: section,
-          ),
+        builder: (_) => Consumer(
+          builder: (context, ref, _) {
+            final wallets =
+                ref.watch(financeDataProvider).valueOrNull?['wallets']
+                    as List<Map<String, dynamic>>? ??
+                const [];
+            return Scaffold(
+              appBar: AppBar(
+                title: const Text('Dompet'),
+                actions: [
+                  IconButton(
+                    tooltip: 'Tambah dompet',
+                    onPressed: _showWalletDialog,
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
+              body: _WalletList(
+                wallets: wallets,
+                currentUserId: ref
+                    .read(supabaseClientProvider)
+                    ?.auth
+                    .currentUser
+                    ?.id,
+                onReconcile: _reconcileWallet,
+                onToggleVisibility: _toggleWalletVisibility,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -1465,8 +1516,8 @@ class _TransactionsTab extends StatelessWidget {
   }
 }
 
-class _WalletsTab extends StatelessWidget {
-  const _WalletsTab({
+class _WalletList extends StatelessWidget {
+  const _WalletList({
     required this.wallets,
     required this.currentUserId,
     required this.onReconcile,
