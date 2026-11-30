@@ -291,6 +291,9 @@ class AppDatabase extends _$AppDatabase {
         await migrator.createIndex(localTransactionsDateIdx);
         await migrator.createIndex(localTransactionsCategoryIdx);
         await migrator.createIndex(localTransactionsWalletIdx);
+        // The cursor of the old sync_changes feed is not a sync_pull cursor:
+        // start over with a full snapshot.
+        await customStatement('DELETE FROM sync_cursors');
       }
     },
   );

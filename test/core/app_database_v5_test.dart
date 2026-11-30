@@ -132,6 +132,14 @@ void main() {
             "INSERT INTO local_wallets (id, owner_id, household_id, name, wallet_type, updated_at) "
             "VALUES ('w-old', 'u1', 'h1', 'Lama', 'CASH', 0)",
           );
+          raw.execute(
+            'CREATE TABLE sync_cursors (household_id TEXT NOT NULL, '
+            'cursor INTEGER NOT NULL DEFAULT 0, last_success_at INTEGER NULL, '
+            'PRIMARY KEY (household_id))',
+          );
+          raw.execute(
+            "INSERT INTO sync_cursors (household_id, cursor) VALUES ('h1', 500)",
+          );
           raw.execute('PRAGMA user_version = 4');
         },
       ),
@@ -143,6 +151,7 @@ void main() {
     expect(pending.ownerUserId, '');
     expect(pending.localTransactionId, isNull);
     expect(await db.select(db.localWallets).get(), isEmpty);
+    expect(await db.select(db.syncCursors).get(), isEmpty);
     await db
         .into(db.localWallets)
         .insert(

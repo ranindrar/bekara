@@ -186,7 +186,7 @@
 - Consumes: tabel Task 3 dan bentuk respons Task 2.
 - Produces: `class SyncPullApplier { SyncPullApplier(AppDatabase db); Future<int> apply(Map<String, dynamic> response, {required String householdId, required String ownerUserId}); }`. Mengembalikan `nextCursor` dan menyimpannya ke `SyncCursors` beserta `lastSuccessAt`.
 
-- [ ] **Step 1: Tulis test:**
+- [x] **Step 1: Tulis test:**
   - `snapshot replaces local synced rows`: baris `SYNCED` yang tidak ada di snapshot dihapus. Baris `PENDING`/`FAILED` dipertahankan.
   - `upsert by server id`.
   - `pending row adopted by clientReferenceId`: baris lokal `PENDING` berubah menjadi `SYNCED` dengan `serverId` dari server, tanpa duplikat.
@@ -195,10 +195,10 @@
   - `re-emitted row overwrites stale wallet name`.
   - `wallets/categories/dashboard replaced wholesale`.
   - `cursor saved`.
-- [ ] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
-- [ ] **Step 3: Implementasi** dalam satu `database.transaction`. Pemetaan TxRow ke kolom ditulis eksplisit, dan `amount` disimpan sebagai string.
-- [ ] **Step 4: Jalankan** test. Hasil yang diharapkan: PASS.
-- [ ] **Step 5: Commit** `feat(sync): apply sync_pull pages to local tables`.
+- [x] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
+- [x] **Step 3: Implementasi** dalam satu `database.transaction`. Pemetaan TxRow ke kolom ditulis eksplisit, dan `amount` disimpan sebagai string.
+- [x] **Step 4: Jalankan** test. Hasil yang diharapkan: PASS.
+- [x] **Step 5: Commit** `feat(sync): apply sync_pull pages to local tables`.
 
 ### Task 6: Tulis lokal (optimistic)
 
@@ -342,3 +342,44 @@
   - Keluar saat ada antrean → ditolak.
   - Kalau Asqa sudah bergabung: pasangan melihat transaksi Keluarga setelah membuka app.
 - [ ] **Step 6: Commit** catatan uji, lalu push `main`.
+
+## Catatan eksekusi
+
+### Tahap A (Task 1–5), 1 Des 2026
+
+- **Nama migration:** `202612010004_remove_period_lock.sql` dan `202612010005_sync_pull.sql` (bukan `202611300001/2`), supaya urut setelah paket akun dan privasi.
+- **Task 1**
+  - Migration juga mengosongkan `reviewed_*`, `review_summary`, `locked_*`, dan `lock_summary`, supaya `list_periods` menampilkan ringkasan terkini, bukan ringkasan saat dikunci.
+  - `upsert_budget` dengan `periodId` yang tidak ada sekarang memberi `NOT_FOUND: period` (sebelumnya `PERIOD_LOCKED`).
+  - Assertion `transaction period guard is installed` di `phase2_cashflow.sql` dibalik menjadi `... is removed`.
+- **Task 2: bentuk TxRow mengikuti `list_transactions` versi `202612010003`**
+  - Semua transaksi household terlihat, jadi `TOMBSTONE` hanya muncul untuk perubahan yang tidak bisa dibaca pemanggil (aggregate tidak ada, atau bukan household aktifnya).
+  - Kunci TxRow: `id, clientReferenceId, kind, status, scope, privacy, ownerId, isOwner, transactionDate, amount, direction, description, walletId, walletName, counterpartWalletId, counterpartWalletName, counterpartName, categoryId, categoryName, reversalOfId, correctionOfId, updatedAt, version`.
+  - **`destinationWalletId/Name` diganti `counterpartWalletId/Name`.** Transfer dikirim sesuai sisi yang dilihat pemanggil: `walletId` adalah dompet pemanggil (`direction` `DEBIT` = asal, `CREDIT` = tujuan untuk penerima transfer lintas pemilik), dan `counterpartWallet*` adalah sisi lainnya. `counterpartName` adalah orang di sisi lain (null untuk transfer antar dompet sendiri).
+  - Detail (`direction`, `description`, `walletId/Name`, `categoryId/Name`, `counterpart*`) hanya untuk pemilik atau `HOUSEHOLD_VISIBLE`. Dompet kredit milik orang lain tampil `'Kredit pribadi'` dengan id null.
+  - Snapshot (`cursor_value = 0`) mengabaikan `result_limit`. Halaman inkremental hanya membaca `sync_changes` entity `TRANSACTION`; setiap id muncul sekali per halaman (sequence terbaru). `result_limit` maksimal 500.
+  - Helper bernama `sync_tx_row(target_id uuid)`, karena nama parameter `aggregate_id` bentrok dengan kolom di PL/pgSQL. Helper ini internal (tidak di-grant ke `authenticated`).
+  - Kirim ulang otomatis hanya pada perubahan `wallets.name`, `categories.name`, dan `profiles.display_name` (untuk transfer lintas pemilik). Visibilitas dompet tidak lagi memengaruhi masking.
+- **Task 3**
+  - Kolom transfer di `LocalTransactions` adalah `counterpartWalletId`, `counterpartWalletName`, dan `counterpartName` (lihat Task 2). Nama index: `local_transactions_{date,category,wallet}_idx`.
+  - Upgrade ke v5 juga mengosongkan `sync_cursors`, karena cursor `sync_changes` lama bukan cursor `sync_pull`. Sinkron pertama setelah update menjadi snapshot penuh.
+  - **Untuk Task 7:** `SyncService` lama masih menulis cursor `sync_changes` ke `SyncCursors` dengan `householdId` yang sama, jadi harus dihapus sebelum engine baru dipakai.
+  - Restore backup ikut membawa `ownerUserId` dan `localTransactionId` dari antrean.
+- **Task 4: penanda lokal, kontrak untuk Task 6**
+  - **Koreksi tertunda:** baris baru di `LocalTransactions` (`localId` = reference koreksi, `serverId` null, `PENDING`, `correctionOfId` = id server asli, nilai baru, field lain disalin dari asli). Baris asli tidak diubah. `foldForDisplay` menyembunyikan asli dan menampilkan penanda sebagai `corrected`.
+  - **Pembatalan tertunda:** baris `kind = REVERSAL`, `PENDING`, `reversalOfId` = id asli, `clientReferenceId` = reference yang dikirim ke `reverse_transaction` (server memakai reference itu untuk aggregate pembalik, jadi pull mengadopsinya). Asli tampil `cancelled`.
+  - `DisplayTransaction` ditambah `reversals` (baris REVERSAL per id asli; deskripsinya adalah alasan koreksi) dan getter `counted`.
+  - Helper tambahan: `transactionKey`, `displayTotal`, `rupiahOf`.
+  - `pendingBalanceDelta`:
+    - Koreksi tertunda dihitung sebagai efek baru dikurangi efek asli.
+    - Pembatalan tertunda dihitung sebagai minus efek asli.
+    - Keduanya 0 kalau asli sudah `REVERSED` di server.
+    - Baris `FAILED` tidak dihitung.
+  - Urutan tampil: tanggal, lalu `updatedAt`, lalu `localId` (stabil).
+- **Task 5**
+  - `SyncPullApplier(db, {clock})`. Adopsi berurutan:
+    1. `serverId` yang sama;
+    2. `clientReferenceId` yang sama, untuk baris belum terkonfirmasi milik `ownerUserId`;
+    3. penanda koreksi (`correctionOfId` sama dan `serverId` null).
+  - Baris yang diadopsi mempertahankan `localId` (reference lokal), supaya `pendingMutations.localTransactionId` tetap menunjuk ke baris itu.
+  - `updatedAt` tersimpan dengan presisi detik (format DateTime bawaan Drift).
