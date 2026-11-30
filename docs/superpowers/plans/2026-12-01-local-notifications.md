@@ -83,3 +83,15 @@
 ### Task 6: Verifikasi akhir
 
 - [ ] `flutter analyze`, `flutter test`, build APK debug; review `git diff main...feat/notif`; Commit `docs: local notifications status` bila ada catatan.
+
+## Status (1 Des 2026)
+
+Selesai di `feat/notif`: `flutter analyze` bersih, `flutter test` 443 lulus (44 baru), APK debug terbangun. Belum di-merge, belum dicoba di HP.
+
+Cek manual di HP (Android 13+):
+1. Login pertama → dialog izin notifikasi muncul; tolak → Pengaturan → Notifikasi menampilkan kartu "Notifikasi Bekara belum diizinkan" + "Buka pengaturan".
+2. "Kirim contoh notifikasi" → notifikasi muncul; ketuk → form Catat terbuka.
+3. Kartu kredit dengan tagihan jatuh tempo besok/lusa → notifikasi H-1 jam 08:00 (toleransi beberapa menit, alarm inexact); ketuk → tab Kredit.
+4. Tagihan rutin PENDING (buka Cash Flow sekali) → notifikasi hari-H 08:00; ketuk → Cash Flow bagian Tagihan rutin.
+5. Ganti jam pengingat ke 2–3 menit ke depan tanpa mencatat → pengingat muncul; catat transaksi dulu → pengingat hari itu tidak muncul.
+6. Reboot HP → jadwal tetap ada. Keluar akun → tidak ada notifikasi lagi.
