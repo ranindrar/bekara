@@ -36,10 +36,13 @@ import '../data/local_finance_writer.dart';
 import '../domain/description_hints.dart';
 import '../domain/transaction_folding.dart';
 import 'failed_transaction_sheet.dart';
+import 'filter_providers.dart';
 import 'hint_suggestion_chip.dart';
 import 'local_finance_providers.dart';
 import 'sync_status_line.dart';
+import 'transaction_filter_bar.dart';
 import 'transactions_tab.dart';
+import '../domain/transaction_filter.dart';
 import '../domain/finance_validation.dart';
 import '../domain/privacy_rules.dart';
 import '../domain/transaction_selection.dart';
@@ -138,6 +141,18 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         ref.watch(localWalletsProvider).valueOrNull ?? const [];
     final wallets = walletsWithPending(serverWallets, delta);
     final transactions = ref.watch(localTransactionsProvider);
+    final txFilter = ref.watch(transactionsFilterProvider);
+    final txRange = watchFilterRange(
+      ref,
+      txFilter,
+      householdStartDay: widget.contextData.reportingStartDay ?? 1,
+    );
+    final filteredTransactions = applyTransactionFilter(
+      transactions.valueOrNull ?? const [],
+      txFilter,
+      txRange,
+      ref.watch(walletTypesProvider),
+    );
     final summary = dashboard.valueOrNull;
     final foreignUnsent =
         ref.watch(foreignUnsentCountProvider).valueOrNull ?? 0;
@@ -209,9 +224,45 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                                       'dan tidak bisa dikirim.',
                                   onDiscard: _discardOrphanFailed,
                                 ),
+                              TransactionFilterBar(
+                                filter: txFilter,
+                                range: txRange,
+                                categories:
+                                    ref
+                                        .watch(localCategoriesProvider)
+                                        .valueOrNull ??
+                                    const [],
+                                wallets: serverWallets,
+                                onChanged: (value) =>
+                                    ref
+                                            .read(
+                                              transactionsFilterProvider
+                                                  .notifier,
+                                            )
+                                            .state =
+                                        value,
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  4,
+                                  20,
+                                  0,
+                                ),
+                                child: Text(
+                                  '${filteredTransactions.length} transaksi',
+                                  style: TextStyle(
+                                    color: context.palette.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
-                          items: transactions.valueOrNull ?? const [],
+                          emptyMessage: txFilter.isDefault
+                              ? 'Belum ada transaksi periode ini.'
+                              : 'Tidak ada transaksi untuk filter ini.',
+                          items: filteredTransactions,
                           onTap: _onTransactionTap,
                           onLongPress: _correctTransaction,
                           onRefresh: _sync,

@@ -44,6 +44,7 @@ class TransactionsTab extends StatelessWidget {
     required this.onLongPress,
     required this.onRefresh,
     this.header,
+    this.emptyMessage = 'Belum ada transaksi.',
     super.key,
   });
 
@@ -54,6 +55,9 @@ class TransactionsTab extends StatelessWidget {
 
   /// Shown above the list (sync status, banners).
   final Widget? header;
+
+  /// Shown when [items] is empty.
+  final String emptyMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -67,10 +71,7 @@ class TransactionsTab extends StatelessWidget {
         children: [
           ?header,
           if (items.isEmpty)
-            const EmptyState(
-              icon: Icons.receipt_long,
-              message: 'Belum ada transaksi.',
-            ),
+            EmptyState(icon: Icons.receipt_long, message: emptyMessage),
           for (final day in days) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
