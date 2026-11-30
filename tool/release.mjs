@@ -133,13 +133,13 @@ async function main() {
   copyFileSync(builtApk, apkPath);
 
   // APK first, so latest.json never points at a file that is not there yet.
-  run('npx', ['supabase', 'storage', 'cp', apkPath, `ss:///${bucket}/${apkName}`, '--remote',
+  run('npx', ['supabase', 'storage', 'cp', apkPath, `ss:///${bucket}/${apkName}`, '--remote', '--experimental', '--yes',
     '--content-type', 'application/vnd.android.package-archive', '--cache-control', 'max-age=86400']);
-  const jsonArgs = ['supabase', 'storage', 'cp', manifestPath, `ss:///${bucket}/latest.json`, '--remote',
+  const jsonArgs = ['supabase', 'storage', 'cp', manifestPath, `ss:///${bucket}/latest.json`, '--remote', '--experimental', '--yes',
     '--cache-control', 'max-age=60', '--content-type', 'application/json'];
   if (!run('npx', jsonArgs, { allowFail: true })) {
     console.log('Menimpa latest.json gagal; hapus lalu unggah ulang.');
-    run('npx', ['supabase', 'storage', 'rm', `ss:///${bucket}/latest.json`, '--remote']);
+    run('npx', ['supabase', 'storage', 'rm', `ss:///${bucket}/latest.json`, '--remote', '--experimental', '--yes']);
     run('npx', jsonArgs);
   }
 
@@ -147,13 +147,13 @@ async function main() {
   if (!after || Number(after.build) !== build) fail('latest.json live belum menunjukkan build baru; cek bucket di dashboard');
 
   // Keep the newest APKs only: Storage on the Free plan is 1 GB.
-  const listing = capture('npx', ['supabase', 'storage', 'ls', `ss:///${bucket}/`, '--remote']);
+  const listing = capture('npx', ['supabase', 'storage', 'ls', `ss:///${bucket}/`, '--remote', '--experimental']);
   const buildOf = (name) => Number(name.match(/-b(\d+)\.apk$/)[1]);
   const apks = [...new Set(listing.out.match(/bekara-\d+\.\d+\.\d+-b\d+\.apk/g) ?? [])]
     .sort((a, b) => buildOf(b) - buildOf(a));
   for (const old of apks.slice(args.keep)) {
     if (old === apkName) continue;
-    run('npx', ['supabase', 'storage', 'rm', `ss:///${bucket}/${old}`, '--remote'], { allowFail: true });
+    run('npx', ['supabase', 'storage', 'rm', `ss:///${bucket}/${old}`, '--remote', '--experimental', '--yes'], { allowFail: true });
   }
 
   console.log(`\n✓ Bekara ${version} (build ${build}) sudah live.`);
