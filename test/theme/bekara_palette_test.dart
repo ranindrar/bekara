@@ -120,4 +120,15 @@ void main() {
     });
     expect(style!.color, p.accentInk);
   });
+
+  test(
+    'every palette has six distinct chart colours plus Lainnya/pasangan',
+    () {
+      for (final p in allPalettes) {
+        expect(p.series, hasLength(6));
+        final all = {...p.series, p.seriesOther, p.seriesPartner};
+        expect(all, hasLength(8), reason: '${p.accent}');
+      }
+    },
+  );
 }

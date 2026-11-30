@@ -36,6 +36,7 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
     required this.income,
     required this.expense,
     required this.error,
+    this.series = lightChartSeries,
   }) : accentStrong = accentStrong ?? accent;
 
   final Brightness brightness;
@@ -57,6 +58,15 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
   final Color expense;
   final Color error;
 
+  /// Six categorical chart colours; each category keeps a fixed slot.
+  final List<Color> series;
+
+  /// Chart colour of "Lainnya" (categories without a slot).
+  Color get seriesOther => muted;
+
+  /// Chart colour of "Pribadi pasangan".
+  Color get seriesPartner => Color.lerp(ink, card, 0.35)!;
+
   @override
   BekaraPalette copyWith({
     Brightness? brightness,
@@ -74,6 +84,7 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
     Color? income,
     Color? expense,
     Color? error,
+    List<Color>? series,
   }) {
     return BekaraPalette(
       brightness: brightness ?? this.brightness,
@@ -91,6 +102,7 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
       income: income ?? this.income,
       expense: expense ?? this.expense,
       error: error ?? this.error,
+      series: series ?? this.series,
     );
   }
 
@@ -114,9 +126,21 @@ class BekaraPalette extends ThemeExtension<BekaraPalette> {
       income: l(income, other.income),
       expense: l(expense, other.expense),
       error: l(error, other.error),
+      series: t < 0.5 ? series : other.series,
     );
   }
 }
+
+/// Default categorical chart colours of the light themes (validated slots
+/// from the mockup, with the theme accent replacing the closest hue).
+const lightChartSeries = <Color>[
+  Color(0xFF2A78D6),
+  Color(0xFFEB6834),
+  Color(0xFF1BAF7A),
+  Color(0xFFEDA100),
+  Color(0xFFE87BA4),
+  Color(0xFF7A5CC2),
+];
 
 const _lightIncome = Color(0xFF2E7D5B);
 const _lightExpense = Color(0xFFC2571A);
@@ -139,6 +163,14 @@ const _jingga = BekaraPalette(
   income: _lightIncome,
   expense: _lightExpense,
   error: _lightError,
+  series: [
+    Color(0xFFE07A3F),
+    Color(0xFF2A78D6),
+    Color(0xFF1BAF7A),
+    Color(0xFFEDA100),
+    Color(0xFFE87BA4),
+    Color(0xFF7A5CC2),
+  ],
 );
 
 const _daun = BekaraPalette(
@@ -157,6 +189,14 @@ const _daun = BekaraPalette(
   income: _lightIncome,
   expense: _lightExpense,
   error: _lightError,
+  series: [
+    Color(0xFF5E8B3E),
+    Color(0xFF2A78D6),
+    Color(0xFFEB6834),
+    Color(0xFFEDA100),
+    Color(0xFFE87BA4),
+    Color(0xFF7A5CC2),
+  ],
 );
 
 const _laut = BekaraPalette(
@@ -174,6 +214,14 @@ const _laut = BekaraPalette(
   income: _lightIncome,
   expense: _lightExpense,
   error: _lightError,
+  series: [
+    Color(0xFF2F6FB0),
+    Color(0xFFEB6834),
+    Color(0xFF1BAF7A),
+    Color(0xFFEDA100),
+    Color(0xFFE87BA4),
+    Color(0xFF7A5CC2),
+  ],
 );
 
 const _berry = BekaraPalette(
@@ -191,6 +239,14 @@ const _berry = BekaraPalette(
   income: _lightIncome,
   expense: _lightExpense,
   error: _lightError,
+  series: [
+    Color(0xFFC2456B),
+    Color(0xFF2A78D6),
+    Color(0xFF1BAF7A),
+    Color(0xFFEDA100),
+    Color(0xFFEB6834),
+    Color(0xFF7A5CC2),
+  ],
 );
 
 /// Palet gelap, dipakai saat mode gelap aktif apa pun tema terangnya.
@@ -209,6 +265,14 @@ const BekaraPalette malamHangat = BekaraPalette(
   income: Color(0xFF7FD1A8),
   expense: Color(0xFFF4A36B),
   error: Color(0xFFF2B8B5),
+  series: [
+    Color(0xFFF2A541),
+    Color(0xFF6CA8F0),
+    Color(0xFF5FD0A0),
+    Color(0xFFF08A5D),
+    Color(0xFFF09CC0),
+    Color(0xFFB39DF0),
+  ],
 );
 
 BekaraPalette paletteFor(BekaraThemeId id) => switch (id) {
