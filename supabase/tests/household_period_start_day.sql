@@ -13,8 +13,8 @@ values
     '{"display_name":"Pasangan"}', false, false, now(), now()),
   ('70000000-0000-0000-0000-000000000003', 'period-outsider@example.test',
     '{"display_name":"Orang Lain"}', false, false, now(), now());
-insert into public.households(id, name, owner_id, reporting_start_day)
-values ('70000000-0000-0000-0000-000000000010', 'Rumah Periode',
+insert into public.households(id, name, timezone, owner_id, reporting_start_day)
+values ('70000000-0000-0000-0000-000000000010', 'Rumah Periode', 'UTC',
   '70000000-0000-0000-0000-000000000001', 25);
 insert into public.household_members(household_id, user_id, role, status)
 values
@@ -163,7 +163,7 @@ select is((select count(*)::integer from public.financial_periods p join public.
 select ok(not has_function_privilege('anon', 'public.set_household_period_start_day(integer)', 'execute'),
   'anon cannot execute set_household_period_start_day');
 select ok(not has_function_privilege('authenticated',
-  'public.rebuild_future_periods(uuid, uuid, public.period_type, integer)', 'execute'),
+  'public.rebuild_future_periods(uuid, uuid, public.period_type, integer, date)', 'execute'),
   'rebuild helper is internal');
 
 select * from finish();

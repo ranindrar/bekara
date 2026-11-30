@@ -81,7 +81,7 @@ Product owner menilai paket ini krusial dan memilih mengerjakannya **sebelum** o
   - *Reset password*: "Kode reset kata sandi Bekara: {{ .Token }}. Abaikan kalau kamu tidak memintanya."
   - Template disimpan di repo (`supabase/templates/confirmation.html`, `recovery.html`) sebagai sumber teks. Kredensial SMTP **tidak** masuk repo.
 - **Cara menerapkan ke production** *(keputusan builder-check)*:
-  - **Jangan memakai `npx supabase config push`.** Bagian `[auth]` di `config.toml` lokal berbeda dari production di beberapa setelan: `enable_confirmations` false vs true, `otp_length` 6 vs 8, `max_frequency` 1s vs 1m, `rate_limit.email_sent` 2 vs 30. Push penuh akan mematikan konfirmasi dan mengubah setelan lain di production.
+  - **Jangan memakai `npx supabase config push`.** Bagian `[auth]` di `config.toml` lokal berbeda dari production di beberapa setelan: `enable_confirmations` false vs true, `max_frequency` 1s vs 1m, `rate_limit.email_sent` 2 vs 30. Push penuh akan mematikan konfirmasi dan mengubah setelan lain di production.
   - Hanya field yang dibutuhkan yang diubah: template confirmation/recovery (subjek + isi), `site_url`, dan `otp_expiry`. Caranya lewat Management API (`PATCH /v1/projects/{ref}/config/auth` dengan field itu saja, memakai token login CLI) atau lewat dashboard.
   - Sebelum dan sesudah perubahan, jalankan `npx supabase config diff` dan tunjukkan hasilnya ke product owner.
   - Stack lokal **tetap tanpa konfirmasi email**, supaya `tool/seed_local_demo.mjs` dan `tool/two_account_smoke.mjs` tetap jalan. Layar kode diuji dengan widget test memakai `AuthService` palsu, dan secara manual di production.

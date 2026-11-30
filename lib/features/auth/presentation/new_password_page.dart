@@ -44,10 +44,6 @@ class _NewPasswordPageState extends ConsumerState<NewPasswordPage> {
     });
     try {
       await service.updatePassword(_password.text);
-      await recovery.end();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Kata sandi baru disimpan.')),
-      );
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -55,7 +51,23 @@ class _NewPasswordPageState extends ConsumerState<NewPasswordPage> {
           _error = authErrorMessage(error);
         });
       }
+      return;
     }
+    // The password is changed now; failing to clear the recovery flag must
+    // not look like a failed save. end() clears the in-memory state first.
+    try {
+      await recovery.end();
+    } on Object catch (error, stackTrace) {
+      AppLogger.error(
+        'Recovery flag could not be cleared after password change',
+        error,
+        stackTrace,
+        name: 'bekara.auth',
+      );
+    }
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Kata sandi baru disimpan.')),
+    );
   }
 
   Future<void> _cancel() async {

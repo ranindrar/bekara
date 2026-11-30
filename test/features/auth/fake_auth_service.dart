@@ -27,6 +27,9 @@ class FakeAuthService implements AuthService {
     _events.add(AuthState(AuthChangeEvent.signedIn, null));
   }
 
+  /// Simulates Supabase restoring a persisted session after start-up.
+  void restoreSession(String address) => _signedIn(address);
+
   Future<void> _maybeThrow(Object? error) async {
     if (error != null) throw error;
   }

@@ -19,11 +19,13 @@ const _onboarding = 'Mulai bersama Bekara';
 Future<ProviderContainer> _pumpGate(
   WidgetTester t,
   FakeAuthService auth, {
-  InMemoryThemePreferences? prefs,
+  ThemePreferences? prefs,
+  bool initialRecovery = false,
 }) async {
   await t.pumpWidget(
     ProviderScope(
       overrides: [
+        initialPasswordRecoveryProvider.overrideWithValue(initialRecovery),
         supabaseClientProvider.overrideWithValue(null),
         authServiceProvider.overrideWithValue(auth),
         themePreferencesProvider.overrideWithValue(
@@ -222,4 +224,90 @@ void main() {
     expect(auth.calls, ['signOut']);
     expect(container.read(passwordRecoveryProvider), isFalse);
   });
+
+  group('recovery left over from a killed app', () {
+    testWidgets('session restored after start opens new password page', (
+      t,
+    ) async {
+      final prefs = InMemoryThemePreferences();
+      await prefs.write(recoveryPendingKey, '1');
+      final auth = FakeAuthService();
+      await _pumpGate(t, auth, prefs: prefs, initialRecovery: true);
+      expect(find.widgetWithText(FilledButton, 'Masuk'), findsOneWidget);
+
+      // Supabase restores the persisted session only after start-up.
+      auth.restoreSession('asqa@contoh.test');
+      await t.pump(); // auth event delivered
+      await t.pump();
+      expect(find.byType(NewPasswordPage), findsOneWidget);
+      expect(find.byType(HouseholdGate), findsNothing);
+      await t.pumpAndSettle();
+      expect(find.byType(NewPasswordPage), findsOneWidget);
+      expect(find.text(_onboarding), findsNothing);
+    });
+
+    testWidgets('session present at start opens new password page', (t) async {
+      final auth = FakeAuthService(userId: 'u1', email: 'asqa@contoh.test');
+      await _pumpGate(t, auth, initialRecovery: true);
+      expect(find.byType(NewPasswordPage), findsOneWidget);
+      expect(find.text(_onboarding), findsNothing);
+    });
+
+    testWidgets('losing the session ends it, a later sign in opens the app', (
+      t,
+    ) async {
+      final prefs = InMemoryThemePreferences();
+      await prefs.write(recoveryPendingKey, '1');
+      final auth = FakeAuthService(userId: 'u1', email: 'asqa@contoh.test');
+      final container = await _pumpGate(
+        t,
+        auth,
+        prefs: prefs,
+        initialRecovery: true,
+      );
+
+      await auth.signOut(); // e.g. the refresh token was rejected
+      await t.pumpAndSettle();
+      expect(container.read(passwordRecoveryProvider), isFalse);
+      expect(await prefs.read(recoveryPendingKey), '0');
+
+      await auth.signIn('asqa@contoh.test', 'rahasia-lama');
+      await t.pumpAndSettle();
+      expect(find.byType(NewPasswordPage), findsNothing);
+      expect(find.text(_onboarding), findsOneWidget);
+    });
+  });
+
+  testWidgets('saved password counts even if clearing the flag fails', (
+    t,
+  ) async {
+    final prefs = _FailingClearPreferences();
+    final auth = FakeAuthService(userId: 'u1', email: 'asqa@contoh.test');
+    final container = await _pumpGate(t, auth, prefs: prefs);
+    await container.read(passwordRecoveryProvider.notifier).begin();
+    await t.pumpAndSettle();
+
+    await _fill(t, 'Kata sandi baru', 'rahasia-baru');
+    await _fill(t, 'Ulangi kata sandi baru', 'rahasia-baru');
+    await t.tap(find.text('Simpan kata sandi'));
+    await t.pump();
+
+    expect(auth.calls.last, 'updatePassword:rahasia-baru');
+    expect(find.text('Kata sandi baru disimpan.'), findsOneWidget);
+    await t.pumpAndSettle();
+    expect(find.byType(NewPasswordPage), findsNothing);
+    expect(find.text(_onboarding), findsOneWidget);
+    expect(container.read(passwordRecoveryProvider), isFalse);
+  });
+}
+
+/// Clearing the recovery flag fails (storage error); setting it works.
+class _FailingClearPreferences extends InMemoryThemePreferences {
+  @override
+  Future<void> write(String key, String value) async {
+    if (key == recoveryPendingKey && value == '0') {
+      throw StateError('storage unavailable');
+    }
+    await super.write(key, value);
+  }
 }

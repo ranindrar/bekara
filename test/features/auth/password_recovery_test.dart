@@ -21,43 +21,52 @@ void main() {
     expect(await prefs.read(recoveryPendingKey), '0');
   });
 
-  test('stale recovery flag signs out on start', () async {
+  test('initial state comes from the start-up flag', () {
+    final container = ProviderContainer(
+      overrides: [
+        themePreferencesProvider.overrideWithValue(InMemoryThemePreferences()),
+        initialPasswordRecoveryProvider.overrideWithValue(true),
+      ],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(passwordRecoveryProvider), isTrue);
+  });
+
+  test('flag with a session keeps recovery pending', () async {
     final prefs = InMemoryThemePreferences();
     await prefs.write(recoveryPendingKey, '1');
-    var signOuts = 0;
 
-    final cleared = await clearStaleRecoverySession(prefs, () async {
-      signOuts++;
-    });
+    expect(await loadRecoveryPending(prefs, hasSession: () => true), isTrue);
+    expect(await prefs.read(recoveryPendingKey), '1');
+  });
 
-    expect(cleared, isTrue);
-    expect(signOuts, 1);
+  test('flag without a session is cleared', () async {
+    final prefs = InMemoryThemePreferences();
+    await prefs.write(recoveryPendingKey, '1');
+
+    expect(await loadRecoveryPending(prefs, hasSession: () => false), isFalse);
     expect(await prefs.read(recoveryPendingKey), '0');
   });
 
-  test('no flag => no sign out', () async {
+  test('no flag => not pending', () async {
     final prefs = InMemoryThemePreferences();
-    var signOuts = 0;
-    expect(
-      await clearStaleRecoverySession(prefs, () async => signOuts++),
-      isFalse,
-    );
+    expect(await loadRecoveryPending(prefs, hasSession: () => true), isFalse);
     await prefs.write(recoveryPendingKey, '0');
-    expect(
-      await clearStaleRecoverySession(prefs, () async => signOuts++),
-      isFalse,
-    );
-    expect(signOuts, 0);
+    expect(await loadRecoveryPending(prefs, hasSession: () => true), isFalse);
   });
 
-  test('sign out failure still clears flag', () async {
-    final prefs = InMemoryThemePreferences();
-    await prefs.write(recoveryPendingKey, '1');
-    final cleared = await clearStaleRecoverySession(
-      prefs,
-      () async => throw Exception('offline'),
+  test('unreadable flag => not pending', () async {
+    expect(
+      await loadRecoveryPending(
+        _UnreadablePreferences(),
+        hasSession: () => true,
+      ),
+      isFalse,
     );
-    expect(cleared, isTrue);
-    expect(await prefs.read(recoveryPendingKey), '0');
   });
+}
+
+class _UnreadablePreferences extends InMemoryThemePreferences {
+  @override
+  Future<String?> read(String key) async => throw StateError('broken');
 }
