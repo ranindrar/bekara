@@ -66,6 +66,7 @@ class _FakeCashFlow implements CashFlowService {
 
 Map<String, dynamic> _data({
   List<Map<String, dynamic>> obligations = const [],
+  List<Map<String, dynamic>> funds = const [],
 }) => {
   'periods': <Map<String, dynamic>>[],
   'forecast': <String, dynamic>{
@@ -77,7 +78,7 @@ Map<String, dynamic> _data({
     'routineNeeds': '360000',
     'health': 'AMAN',
   },
-  'funds': <Map<String, dynamic>>[],
+  'funds': funds,
   'obligations': obligations,
   'wallets': <Map<String, dynamic>>[
     {'id': 'w1', 'name': 'BCA', 'availableBalance': '100000'},
@@ -109,6 +110,38 @@ Widget _host(
     ),
   ),
 );
+
+class _SectionHost extends StatefulWidget {
+  const _SectionHost();
+  @override
+  State<_SectionHost> createState() => _SectionHostState();
+}
+
+class _SectionHostState extends State<_SectionHost> {
+  int request = 0;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      actions: [
+        IconButton(
+          tooltip: 'Lompat',
+          onPressed: () => setState(() => request++),
+          icon: const Icon(Icons.event_repeat),
+        ),
+      ],
+    ),
+    body: CashFlowPage(
+      contextData: const HouseholdContext(
+        displayName: 'Suami',
+        householdId: 'h1',
+      ),
+      initialSection: request == 0
+          ? CashFlowSection.top
+          : CashFlowSection.recurring,
+      sectionRequest: request,
+    ),
+  );
+}
 
 Future<void> _openObligation(WidgetTester t) async {
   await t.tap(find.widgetWithText(FilledButton, 'Tagihan rutin'));
@@ -211,6 +244,65 @@ void main() {
     expect(fake.confirmCalls, 1);
     expect(fake.resolveCalls, 0);
     expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('cash flow shows Laporan action and no Backup/CSV', (t) async {
+    var reports = 0;
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cashFlowServiceProvider.overrideWithValue(_FakeCashFlow()),
+          cashFlowDataProvider.overrideWith((ref) async => _data()),
+        ],
+        child: MaterialApp(
+          theme: _theme(),
+          home: Scaffold(
+            body: CashFlowPage(
+              contextData: const HouseholdContext(
+                displayName: 'Suami',
+                householdId: 'h1',
+              ),
+              onReport: () => reports++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    expect(find.text('Backup/CSV'), findsNothing);
+    final laporan = t.getTopLeft(find.text('Laporan'));
+    final rutin = t.getTopLeft(
+      find.widgetWithText(FilledButton, 'Tagihan rutin'),
+    );
+    expect(laporan.dy > rutin.dy || laporan.dx > rutin.dx, isTrue);
+    await t.tap(find.text('Laporan'));
+    expect(reports, 1);
+  });
+
+  testWidgets('section request scrolls to recurring', (t) async {
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cashFlowServiceProvider.overrideWithValue(_FakeCashFlow()),
+          cashFlowDataProvider.overrideWith(
+            (ref) async => _data(
+              funds: [
+                for (var i = 0; i < 30; i++)
+                  {'label': 'Dana $i', 'wallet': 'BCA', 'amount': '1000'},
+              ],
+            ),
+          ),
+        ],
+        child: MaterialApp(theme: _theme(), home: const _SectionHost()),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Belum ada tagihan rutin.'), findsNothing);
+
+    await t.tap(find.byTooltip('Lompat'));
+    await t.pumpAndSettle();
+    expect(find.text('Belum ada tagihan rutin.'), findsOneWidget);
   });
 
   testWidgets('onboarding offers create or join as choice cards', (t) async {
