@@ -26,6 +26,15 @@ class AuthService {
       password: password,
       data: {'display_name': name.trim()},
     );
+    // With email confirmation on, Supabase hides existing accounts behind a
+    // user without identities instead of an error; no code is sent then.
+    if (response.session == null &&
+        response.user?.identities?.isEmpty == true) {
+      throw const AuthException(
+        'User already registered',
+        code: 'user_already_exists',
+      );
+    }
     return response.session == null;
   }
 

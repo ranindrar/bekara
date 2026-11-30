@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../data/auth_service.dart';
+import '../domain/auth_errors.dart';
 
 final authServiceProvider = Provider<AuthService?>((ref) {
   final client = ref.watch(supabaseClientProvider);
@@ -13,23 +14,33 @@ final authControllerProvider =
       (ref) => AuthController(ref.watch(authServiceProvider)),
     );
 
+enum SignInOutcome { success, needsConfirmation, failed }
+
 class AuthController extends StateNotifier<AsyncValue<void>> {
   AuthController(this._service) : super(const AsyncData(null));
 
   final AuthService? _service;
 
-  Future<bool> signIn(String email, String password) => _execute(() async {
-    await _requiredService.signIn(email, password);
-    return true;
-  });
+  /// An unconfirmed email is not an error: the caller opens the code screen.
+  Future<SignInOutcome> signIn(String email, String password) async {
+    state = const AsyncLoading();
+    try {
+      await _requiredService.signIn(email, password);
+      state = const AsyncData(null);
+      return SignInOutcome.success;
+    } catch (error, stackTrace) {
+      if (isEmailNotConfirmed(error)) {
+        state = const AsyncData(null);
+        return SignInOutcome.needsConfirmation;
+      }
+      state = AsyncError(error, stackTrace);
+      return SignInOutcome.failed;
+    }
+  }
 
+  /// True when the new account must confirm its email with a code.
   Future<bool> signUp(String name, String email, String password) =>
       _execute(() => _requiredService.signUp(name, email, password));
-
-  Future<bool> resetPassword(String email) => _execute(() async {
-    await _requiredService.resetPassword(email);
-    return true;
-  });
 
   AuthService get _requiredService =>
       _service ?? (throw StateError('Supabase belum dikonfigurasi'));
