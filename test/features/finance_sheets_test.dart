@@ -13,6 +13,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 ThemeData _theme() => buildAppTheme(paletteFor(BekaraThemeId.jingga));
 
+const _privateNote =
+    'Pasangan tetap melihat nominal dan tanggal. Keterangan, kategori, dan dompet disembunyikan.';
+
 class _FakeAuth implements GoTrueClient {
   @override
   User? get currentUser => const User(
@@ -41,6 +44,8 @@ class _FakeFinance implements FinanceService {
   bool? lastShared;
   String? lastName;
   int postCalls = 0;
+  String? lastScope;
+  String? lastPrivacy;
 
   @override
   Future<void> createWallet({
@@ -91,6 +96,8 @@ class _FakeFinance implements FinanceService {
     required DateTime transactionDate,
   }) async {
     postCalls++;
+    lastScope = scope;
+    lastPrivacy = privacyMode;
     return FinancialMutationResult.committed;
   }
 
@@ -333,8 +340,59 @@ void main() {
     await t.pumpAndSettle();
 
     expect(categoryField('Perawatan (Pribadi)'), findsOneWidget);
-    expect(find.text('Ringkasan — nominal & tanggal'), findsOneWidget);
+    expect(find.text(_privateNote), findsOneWidget);
     expect(find.byKey(chip), findsNothing);
+  });
+
+  testWidgets('Catat defaults to Keluarga and Pribadi is always a summary', (
+    t,
+  ) async {
+    final fake = _FakeFinance();
+    await t.pumpWidget(_host(fake));
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+
+    expect(find.text(_privateNote), findsNothing);
+    await t.tap(find.text('Pribadi'));
+    await t.pumpAndSettle();
+    expect(find.text(_privateNote), findsOneWidget);
+    expect(
+      find.widgetWithText(DropdownButtonFormField<String>, 'Privasi'),
+      findsNothing,
+    );
+    expect(find.text('Penuh — hanya saya'), findsNothing);
+
+    await t.enterText(find.widgetWithText(TextField, 'Nominal'), '50000');
+    await t.ensureVisible(find.text('Simpan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+
+    expect(fake.lastScope, 'PRIVATE');
+    expect(fake.lastPrivacy, 'PRIVATE_SUMMARY');
+  });
+
+  testWidgets('a full-privacy hint is applied as a summary', (t) async {
+    final fake = _FakeFinance();
+    final hints = _FakeHintStore([
+      _hint('kado', 'c3', scope: 'PRIVATE', privacy: 'PRIVATE_FULL'),
+    ]);
+    await t.pumpWidget(_host(fake, hints));
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+
+    await t.enterText(description(), 'kado');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(chip));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Nominal'), '90000');
+    await t.ensureVisible(find.text('Simpan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+
+    expect(fake.lastScope, 'PRIVATE');
+    expect(fake.lastPrivacy, 'PRIVATE_SUMMARY');
   });
 
   testWidgets('no suggestion under three letters or in transfer mode', (

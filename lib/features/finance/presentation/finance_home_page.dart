@@ -29,6 +29,7 @@ import '../data/finance_service.dart';
 import '../domain/description_hints.dart';
 import 'hint_suggestion_chip.dart';
 import '../domain/finance_validation.dart';
+import '../domain/privacy_rules.dart';
 import '../domain/transaction_grouping.dart';
 import '../domain/transaction_selection.dart';
 
@@ -659,7 +660,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     var transactionDate = DateTime.now();
     var kind = 'EXPENSE';
     var scope = 'HOUSEHOLD';
-    var privacyMode = 'PRIVATE_FULL';
     String? walletId = TransactionSelection.firstId(
       transfer
           ? TransactionSelection.transferSources(wallets, userId)
@@ -753,7 +753,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                   amount: amount.text,
                   description: description.text,
                   scope: scope,
-                  privacyMode: privacyMode,
+                  privacyMode: privacyForScope(scope),
                   transactionDate: transactionDate,
                 ),
           );
@@ -767,9 +767,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
               categoryId: categoryId!,
               walletId: walletId!,
               scope: scope,
-              privacyMode: scope == 'HOUSEHOLD'
-                  ? 'HOUSEHOLD_VISIBLE'
-                  : privacyMode,
+              privacyMode: privacyForScope(scope),
             );
           }
           return true;
@@ -799,9 +797,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 !(suggestion.categoryId == categoryId &&
                     suggestion.scope == scope &&
                     (suggestion.walletId == null ||
-                        suggestion.walletId == walletId) &&
-                    (scope == 'HOUSEHOLD' ||
-                        suggestion.privacyMode == privacyMode));
+                        suggestion.walletId == walletId));
             final selectableWallets = transfer
                 ? TransactionSelection.transferSources(wallets, userId)
                 : transactionWallets;
@@ -978,9 +974,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         onApply: () => setSheetState(() {
                           categoryId = suggestion.categoryId;
                           scope = suggestion.scope;
-                          if (scope == 'PRIVATE') {
-                            privacyMode = suggestion.privacyMode;
-                          }
                           if (suggestion.walletId != null) {
                             walletId = suggestion.walletId;
                           }
@@ -1018,14 +1011,14 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       ChoiceCards<String>(
                         options: const [
                           ChoiceOption(
-                            value: 'PRIVATE',
-                            label: 'Pribadi',
-                            icon: Icons.visibility_off_outlined,
-                          ),
-                          ChoiceOption(
                             value: 'HOUSEHOLD',
                             label: 'Keluarga',
                             icon: Icons.family_restroom,
+                          ),
+                          ChoiceOption(
+                            value: 'PRIVATE',
+                            label: 'Pribadi',
+                            icon: Icons.visibility_off_outlined,
                           ),
                         ],
                         value: scope,
@@ -1042,27 +1035,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         }),
                       ),
                       if (scope == 'PRIVATE')
-                        DropdownButtonFormField<String>(
-                          key: ValueKey('privacy-$privacyMode'),
-                          initialValue: privacyMode,
-                          decoration: const InputDecoration(
-                            labelText: 'Privasi',
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'PRIVATE_FULL',
-                              child: Text('Penuh — hanya saya'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'PRIVATE_SUMMARY',
-                              child: Text('Ringkasan — nominal & tanggal'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'HOUSEHOLD_VISIBLE',
-                              child: Text('Terlihat lengkap'),
-                            ),
-                          ],
-                          onChanged: (value) => privacyMode = value!,
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: HintBox(privateSummaryNote),
                         ),
                     ],
                   ),

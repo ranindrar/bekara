@@ -16,7 +16,26 @@ class _FakeCredit implements CreditService {
   Map<String, Object?>? created;
   Object? createError;
   int payCalls = 0;
+  String? purchaseScope;
+  String? purchasePrivacy;
   List<Map<String, dynamic>> accounts = const [];
+
+  @override
+  Future<FinancialMutationResult> postPurchase({
+    required String accountId,
+    required String categoryId,
+    required String principal,
+    required String financingCost,
+    required int tenor,
+    required String description,
+    required String scope,
+    required String privacyMode,
+    required DateTime transactionDate,
+  }) async {
+    purchaseScope = scope;
+    purchasePrivacy = privacyMode;
+    return FinancialMutationResult.committed;
+  }
 
   @override
   Future<Map<String, dynamic>> dashboard(String householdId) async => {
@@ -77,8 +96,9 @@ class _FakeFinance implements FinanceService {
   ];
 
   @override
-  Future<List<Map<String, dynamic>>> categories([String? direction]) async =>
-      const [];
+  Future<List<Map<String, dynamic>>> categories([String? direction]) async => [
+    {'id': 'c1', 'name': 'Belanja', 'direction': 'EXPENSE'},
+  ];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -283,5 +303,52 @@ void main() {
     await t.pumpAndSettle();
     expect(fake.payCalls, 1);
     expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('private purchase has no privacy choice and is a summary', (
+    t,
+  ) async {
+    final fake = _FakeCredit()
+      ..accounts = [
+        {
+          'id': 'a2',
+          'accountName': 'Kartu Rani',
+          'providerName': 'BNI',
+          'accountType': 'CREDIT_CARD',
+          'scope': 'PRIVATE',
+          'status': 'ACTIVE',
+          'outstanding': '0',
+          'remainingLimit': '5000000',
+          'creditLimit': '5000000',
+          'statementDay': 25,
+          'dueDay': 10,
+          'version': 1,
+        },
+      ];
+    await t.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(_host(fake));
+    await t.pumpAndSettle();
+
+    await t.ensureVisible(find.text('Belanja').first);
+    await t.tap(find.widgetWithText(FilledButton, 'Belanja'));
+    await t.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('Detail pribadi'), findsNothing);
+    expect(find.text('Ringkasan pribadi'), findsNothing);
+    expect(
+      find.text(
+        'Pasangan tetap melihat nominal dan tanggal. Keterangan, kategori, dan dompet disembunyikan.',
+      ),
+      findsOneWidget,
+    );
+
+    await t.enterText(find.widgetWithText(TextField, 'Pokok'), '150000');
+    await t.ensureVisible(find.widgetWithText(FilledButton, 'Catat'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Catat'));
+    await t.pumpAndSettle();
+    expect(fake.purchaseScope, 'PRIVATE');
+    expect(fake.purchasePrivacy, 'PRIVATE_SUMMARY');
   });
 }
