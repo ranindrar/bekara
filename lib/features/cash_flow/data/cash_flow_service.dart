@@ -1,6 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../finance/domain/privacy_rules.dart';
+
 class CashFlowService {
   CashFlowService(this.client);
 
@@ -105,9 +107,7 @@ class CashFlowService {
           'walletId': walletId,
           'categoryId': categoryId,
           'scope': scope,
-          'privacyMode': scope == 'HOUSEHOLD'
-              ? 'HOUSEHOLD_VISIBLE'
-              : 'PRIVATE_FULL',
+          'privacyMode': privacyForScope(scope),
           'frequency': frequency,
           'estimatedAmount': estimatedAmount,
           'nextDueDate': _date(nextDueDate),

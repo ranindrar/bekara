@@ -38,4 +38,58 @@ void main() {
       'Transaksi pribadi',
     );
   });
+
+  test('transfer without description is titled Transfer', () {
+    expect(
+      transactionTitle({'kind': 'TRANSFER', 'description': null}),
+      'Transfer',
+    );
+    expect(
+      transactionTitle({'kind': 'TRANSFER', 'description': 'Uang belanja'}),
+      'Uang belanja',
+    );
+  });
+
+  test('transfer subtitle names the other person and wallet', () {
+    expect(
+      transactionSubtitle({
+        'kind': 'TRANSFER',
+        'direction': 'DEBIT',
+        'wallet_name': 'BCA',
+        'counterpart_name': 'Sari',
+        'counterpart_wallet_name': 'Mandiri Sari',
+      }),
+      'Ke Sari · Mandiri Sari',
+    );
+    expect(
+      transactionSubtitle({
+        'kind': 'TRANSFER',
+        'direction': 'CREDIT',
+        'wallet_name': 'Mandiri Sari',
+        'counterpart_name': 'Randy',
+        'counterpart_wallet_name': 'BCA',
+      }),
+      'Masuk dari Randy · BCA',
+    );
+    expect(
+      transactionSubtitle({
+        'kind': 'TRANSFER',
+        'direction': 'DEBIT',
+        'wallet_name': 'BCA',
+        'counterpart_name': null,
+        'counterpart_wallet_name': 'Tabungan',
+      }),
+      'BCA → Tabungan',
+    );
+    // Old server without counterpart columns.
+    expect(
+      transactionSubtitle({'kind': 'TRANSFER', 'wallet_name': 'BCA'}),
+      'BCA',
+    );
+    expect(
+      transactionSubtitle({'kind': 'EXPENSE', 'wallet_name': 'BCA'}),
+      'BCA',
+    );
+    expect(transactionSubtitle({'kind': 'EXPENSE'}), isNull);
+  });
 }

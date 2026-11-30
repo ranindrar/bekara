@@ -1,4 +1,5 @@
 import '../../importer/domain/csv_import_parser.dart';
+import 'privacy_rules.dart';
 import 'transaction_selection.dart';
 
 /// One remembered combination of a description and the choices made for it.
@@ -158,11 +159,6 @@ abstract final class DescriptionHints {
     ).where((c) => c['id'] == hint.categoryId).firstOrNull;
   }
 
-  static String _privacy(DescriptionHint hint) {
-    if (hint.scope == 'HOUSEHOLD') return 'HOUSEHOLD_VISIBLE';
-    const private = {'PRIVATE_FULL', 'PRIVATE_SUMMARY', 'HOUSEHOLD_VISIBLE'};
-    return private.contains(hint.privacyMode)
-        ? hint.privacyMode
-        : 'PRIVATE_FULL';
-  }
+  /// Pribadi selalu ringkasan, juga untuk saran lama yang tersimpan penuh.
+  static String _privacy(DescriptionHint hint) => privacyForScope(hint.scope);
 }

@@ -29,6 +29,7 @@ import '../data/finance_service.dart';
 import '../domain/description_hints.dart';
 import 'hint_suggestion_chip.dart';
 import '../domain/finance_validation.dart';
+import '../domain/privacy_rules.dart';
 import '../domain/transaction_grouping.dart';
 import '../domain/transaction_selection.dart';
 
@@ -185,9 +186,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       onRecord: () => _showTransactionDialog(wallets),
                       onTransfer: () =>
                           _showTransactionDialog(wallets, transfer: true),
-                      onBills: () => _openCashFlowTab(
-                        section: CashFlowSection.recurring,
-                      ),
+                      onBills: () =>
+                          _openCashFlowTab(section: CashFlowSection.recurring),
                     ),
                     _TransactionsTab(
                       transactions: transactions,
@@ -291,8 +291,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     ref.read(cashFlowRefreshProvider.notifier).state++;
   }
 
-  /// Pengaturan → Dompet: wallet list with add, reconcile (long-press) and
-  /// partner visibility.
+  /// Pengaturan → Dompet: wallet list with add and reconcile (long-press).
+  /// Every wallet is always visible to the partner.
   void _openWallets() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -321,7 +321,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     .currentUser
                     ?.id,
                 onReconcile: _reconcileWallet,
-                onToggleVisibility: _toggleWalletVisibility,
               ),
             );
           },
@@ -373,19 +372,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     ).push(MaterialPageRoute<void>(builder: (_) => const AboutUpdatePage()));
   }
 
-  Future<void> _toggleWalletVisibility(Map<String, dynamic> wallet) async {
-    final visible = wallet['partnerVisible'] != false;
-    await _execute(
-      () => ref
-          .read(financeServiceProvider)
-          .setWalletPartnerVisibility(
-            walletId: wallet['id'] as String,
-            expectedVersion: (wallet['version'] as num).toInt(),
-            visible: !visible,
-          ),
-    );
-  }
-
   /// Galat dari sheet: tampil di dalam sheet bila masih terbuka; bila sheet
   /// sudah ditutup, jatuh ke SnackBar seperti sebelumnya.
   void _sheetError(SheetError error, String message) {
@@ -400,7 +386,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     final balance = TextEditingController(text: '0');
     var type = 'BANK_ACCOUNT';
     var shared = false;
-    var partnerVisible = true;
     final error = SheetError();
     await BekaraSheet.show<bool>(
       context,
@@ -418,7 +403,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 type: type,
                 openingBalance: balance.text,
                 shared: shared,
-                partnerVisible: partnerVisible,
               ),
         );
         if (failure == null) return true;
@@ -486,28 +470,21 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         ),
                         ChoiceOption(
                           value: true,
-                          label: 'Dompet bersama',
+                          label: 'Dipakai berdua (mis. uang tunai di rumah)',
                           icon: Icons.family_restroom,
                         ),
                       ],
                       value: shared,
                       onChanged: (value) => setSheetState(() => shared = value),
                     ),
+                    const HintBox(
+                      'Total keluarga di Beranda sudah menggabungkan semua '
+                      'dompet kalian, jadi pilih "Dipakai berdua" hanya untuk '
+                      'uang yang benar-benar dipegang bersama. Nama dan saldo '
+                      'setiap dompet selalu terlihat oleh pasangan.',
+                    ),
                   ],
                 ),
-                if (!shared)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: partnerVisible,
-                    title: const Text('Terlihat oleh pasangan'),
-                    subtitle: Text(
-                      partnerVisible
-                          ? 'Pasangan melihat nama dan saldo dompet ini'
-                          : 'Dompet dan saldonya disembunyikan dari pasangan',
-                    ),
-                    onChanged: (value) =>
-                        setSheetState(() => partnerVisible = value),
-                  ),
                 SheetErrorText(error.message),
               ],
             );
@@ -659,7 +636,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     var transactionDate = DateTime.now();
     var kind = 'EXPENSE';
     var scope = 'HOUSEHOLD';
-    var privacyMode = 'PRIVATE_FULL';
     String? walletId = TransactionSelection.firstId(
       transfer
           ? TransactionSelection.transferSources(wallets, userId)
@@ -753,7 +729,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                   amount: amount.text,
                   description: description.text,
                   scope: scope,
-                  privacyMode: privacyMode,
+                  privacyMode: privacyForScope(scope),
                   transactionDate: transactionDate,
                 ),
           );
@@ -767,9 +743,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
               categoryId: categoryId!,
               walletId: walletId!,
               scope: scope,
-              privacyMode: scope == 'HOUSEHOLD'
-                  ? 'HOUSEHOLD_VISIBLE'
-                  : privacyMode,
+              privacyMode: privacyForScope(scope),
             );
           }
           return true;
@@ -799,9 +773,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 !(suggestion.categoryId == categoryId &&
                     suggestion.scope == scope &&
                     (suggestion.walletId == null ||
-                        suggestion.walletId == walletId) &&
-                    (scope == 'HOUSEHOLD' ||
-                        suggestion.privacyMode == privacyMode));
+                        suggestion.walletId == walletId));
             final selectableWallets = transfer
                 ? TransactionSelection.transferSources(wallets, userId)
                 : transactionWallets;
@@ -902,17 +874,13 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         decoration: const InputDecoration(
                           labelText: 'Dompet tujuan',
                         ),
-                        items: destinations
-                            .map(
-                              (wallet) => DropdownMenuItem(
-                                value: wallet['id'] as String,
-                                child: Text(
-                                  wallet['name'] as String,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
+                        items: _destinationItems(
+                          TransactionSelection.transferDestinationGroups(
+                            wallets,
+                            userId,
+                            walletId,
+                          ),
+                        ),
                         onChanged: (value) => setSheetState(() {
                           destinationId = value;
                           validation.message = null;
@@ -923,6 +891,16 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.info_outline),
                         title: Text('Tidak ada dompet tujuan yang tersedia.'),
+                      ),
+                    if (transfer &&
+                        destinations.any(
+                          (wallet) =>
+                              wallet['id'] == destinationId &&
+                              wallet['ownerId'] != userId &&
+                              wallet['isShared'] != true,
+                        ))
+                      const HintBox(
+                        'Transfer ke dompet pasangan terlihat oleh kalian berdua.',
                       ),
                     if (!transfer && categories.isNotEmpty)
                       DropdownButtonFormField<String>(
@@ -978,9 +956,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         onApply: () => setSheetState(() {
                           categoryId = suggestion.categoryId;
                           scope = suggestion.scope;
-                          if (scope == 'PRIVATE') {
-                            privacyMode = suggestion.privacyMode;
-                          }
                           if (suggestion.walletId != null) {
                             walletId = suggestion.walletId;
                           }
@@ -1018,14 +993,14 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       ChoiceCards<String>(
                         options: const [
                           ChoiceOption(
-                            value: 'PRIVATE',
-                            label: 'Pribadi',
-                            icon: Icons.visibility_off_outlined,
-                          ),
-                          ChoiceOption(
                             value: 'HOUSEHOLD',
                             label: 'Keluarga',
                             icon: Icons.family_restroom,
+                          ),
+                          ChoiceOption(
+                            value: 'PRIVATE',
+                            label: 'Pribadi',
+                            icon: Icons.visibility_off_outlined,
                           ),
                         ],
                         value: scope,
@@ -1042,27 +1017,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         }),
                       ),
                       if (scope == 'PRIVATE')
-                        DropdownButtonFormField<String>(
-                          key: ValueKey('privacy-$privacyMode'),
-                          initialValue: privacyMode,
-                          decoration: const InputDecoration(
-                            labelText: 'Privasi',
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'PRIVATE_FULL',
-                              child: Text('Penuh — hanya saya'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'PRIVATE_SUMMARY',
-                              child: Text('Ringkasan — nominal & tanggal'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'HOUSEHOLD_VISIBLE',
-                              child: Text('Terlihat lengkap'),
-                            ),
-                          ],
-                          onChanged: (value) => privacyMode = value!,
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: HintBox(privateSummaryNote),
                         ),
                     ],
                   ),
@@ -1073,6 +1030,45 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         ),
       ),
     );
+  }
+
+  /// Item dropdown tujuan transfer dengan judul kelompok yang tidak bisa
+  /// dipilih: "Dompetku" lalu "Dompet pasangan".
+  List<DropdownMenuItem<String>> _destinationItems(
+    ({List<Map<String, dynamic>> mine, List<Map<String, dynamic>> partner})
+    groups,
+  ) {
+    DropdownMenuItem<String> header(String key, String label) =>
+        DropdownMenuItem(
+          value: key,
+          enabled: false,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: context.palette.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        );
+    DropdownMenuItem<String> item(Map<String, dynamic> wallet) =>
+        DropdownMenuItem(
+          value: wallet['id'] as String,
+          child: Text(
+            wallet['name'] as String,
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
+    return [
+      if (groups.mine.isNotEmpty) ...[
+        header('group:mine', 'Dompetku'),
+        ...groups.mine.map(item),
+      ],
+      if (groups.partner.isNotEmpty) ...[
+        header('group:partner', 'Dompet pasangan'),
+        ...groups.partner.map(item),
+      ],
+    ];
   }
 
   /// Menyimpan pilihan transaksi sebagai saran; kegagalan tidak boleh
@@ -1104,8 +1100,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     }
   }
 
-  /// Seperti [_execute], tetapi mengembalikan pesan galat (null = sukses)
-  /// agar sheet tetap terbuka saat gagal.
+  /// Menjalankan aksi lalu memuat ulang; mengembalikan pesan galat
+  /// (null = sukses) agar sheet tetap terbuka saat gagal.
   Future<String?> _attempt(Future<void> Function() action) async {
     try {
       await action();
@@ -1138,19 +1134,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       return null;
     } catch (error) {
       return FinanceValidation.friendlyError(error);
-    }
-  }
-
-  Future<void> _execute(Future<void> Function() action) async {
-    try {
-      await action();
-      _refresh();
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(FinanceValidation.friendlyError(error))),
-        );
-      }
     }
   }
 
@@ -1466,7 +1449,7 @@ class _TransactionsTab extends StatelessWidget {
       TransactionTone.expense => MoneyTone.expense,
       TransactionTone.neutral => MoneyTone.neutral,
     };
-    final wallet = t['wallet_name'] as String?;
+    final wallet = transactionSubtitle(t);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -1521,12 +1504,10 @@ class _WalletList extends StatelessWidget {
     required this.wallets,
     required this.currentUserId,
     required this.onReconcile,
-    required this.onToggleVisibility,
   });
   final List<Map<String, dynamic>> wallets;
   final String? currentUserId;
   final ValueChanged<Map<String, dynamic>> onReconcile;
-  final ValueChanged<Map<String, dynamic>> onToggleVisibility;
 
   @override
   Widget build(BuildContext context) {
@@ -1544,15 +1525,11 @@ class _WalletList extends StatelessWidget {
         final w = wallets[i];
         final isMine = w['ownerId'] == currentUserId;
         final shared = w['isShared'] == true;
-        final ownPrivate = isMine && !shared;
-        final visible = w['partnerVisible'] != false;
         final label = shared
             ? 'Bersama'
             : !isMine
             ? 'Milik pasangan'
-            : visible
-            ? 'Pribadi · terlihat'
-            : 'Disembunyikan dari pasangan';
+            : 'Pribadi · selalu terlihat pasangan';
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Material(
@@ -1588,17 +1565,6 @@ class _WalletList extends StatelessWidget {
                       ),
                     ),
                     MoneyText(w['balance'], tone: MoneyTone.number),
-                    if (ownPrivate)
-                      IconButton(
-                        tooltip: visible
-                            ? 'Sembunyikan dari pasangan'
-                            : 'Tampilkan ke pasangan',
-                        icon: Icon(
-                          visible ? Icons.visibility : Icons.visibility_off,
-                          color: p.muted,
-                        ),
-                        onPressed: () => onToggleVisibility(w),
-                      ),
                   ],
                 ),
               ),

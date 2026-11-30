@@ -15,6 +15,7 @@ import '../../finance/data/finance_service.dart';
 import '../../finance/domain/description_hints.dart';
 import '../../finance/domain/transaction_selection.dart';
 import '../../finance/domain/finance_validation.dart';
+import '../../finance/domain/privacy_rules.dart';
 import '../../finance/presentation/finance_home_page.dart'
     show financeServiceProvider;
 import '../../importer/data/import_service.dart';
@@ -657,7 +658,6 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     String? categoryId = expenses.first['id'] as String?;
     final householdAccount = account['scope'] == 'HOUSEHOLD';
     var scope = householdAccount ? 'HOUSEHOLD' : 'PRIVATE';
-    var privacy = 'PRIVATE_FULL';
     var tenor = 1;
     var date = DateTime.now();
     await _formSheet(
@@ -677,7 +677,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
             tenor: tenor,
             description: description.text,
             scope: scope,
-            privacyMode: privacy,
+            privacyMode: privacyForScope(scope),
             transactionDate: date,
           );
           if (result == FinancialMutationResult.queued) {
@@ -765,28 +765,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
             ),
           ],
         ),
-        if (scope == 'PRIVATE')
-          FormSection(
-            'Privasi',
-            children: [
-              ChoiceCards<String>(
-                options: const [
-                  ChoiceOption(
-                    value: 'PRIVATE_FULL',
-                    label: 'Detail pribadi',
-                    icon: Icons.visibility_off_outlined,
-                  ),
-                  ChoiceOption(
-                    value: 'PRIVATE_SUMMARY',
-                    label: 'Ringkasan pribadi',
-                    icon: Icons.summarize_outlined,
-                  ),
-                ],
-                value: privacy,
-                onChanged: (value) => setSheetState(() => privacy = value),
-              ),
-            ],
-          ),
+        if (scope == 'PRIVATE') const HintBox(privateSummaryNote),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Tanggal transaksi'),
@@ -1140,7 +1119,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                 expenseCategoryId: expenseId!,
                 incomeCategoryId: incomeId!,
                 scope: scope,
-                privacyMode: 'PRIVATE_FULL',
+                privacyMode: privacyForScope(scope),
                 rowCategoryIds: {...assigned, ...overrides},
               );
           if (committed['duplicate'] != true && userId != null) {
@@ -1341,9 +1320,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
           categoryId: categoryId,
           walletId: walletId,
           scope: scope,
-          privacyMode: scope == 'HOUSEHOLD'
-              ? 'HOUSEHOLD_VISIBLE'
-              : 'PRIVATE_FULL',
+          privacyMode: privacyForScope(scope),
           at: now,
         );
       }

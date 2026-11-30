@@ -221,29 +221,23 @@ void main() {
     expect(suggestion.categoryId, 'c-rumah');
   });
 
-  test('suggest keeps private privacy mode', () {
-    final summary = suggest([
-      hint(
-        'skincare',
-        category: 'c-skin',
-        scope: 'PRIVATE',
-        privacy: 'PRIVATE_SUMMARY',
-      ),
-    ], 'skincare')!;
-    expect(summary.privacyMode, 'PRIVATE_SUMMARY');
-    final invalid = suggest([
-      hint('skincare', category: 'c-skin', scope: 'PRIVATE', privacy: 'X'),
-    ], 'skincare')!;
-    expect(invalid.privacyMode, 'PRIVATE_FULL');
-    final visible = suggest([
-      hint(
-        'skincare',
-        category: 'c-skin',
-        scope: 'PRIVATE',
-        privacy: 'HOUSEHOLD_VISIBLE',
-      ),
-    ], 'skincare')!;
-    expect(visible.privacyMode, 'HOUSEHOLD_VISIBLE');
+  test('private suggestions are always summaries', () {
+    for (final privacy in [
+      'PRIVATE_SUMMARY',
+      'PRIVATE_FULL',
+      'HOUSEHOLD_VISIBLE',
+      'X',
+    ]) {
+      final suggestion = suggest([
+        hint(
+          'skincare',
+          category: 'c-skin',
+          scope: 'PRIVATE',
+          privacy: privacy,
+        ),
+      ], 'skincare')!;
+      expect(suggestion.privacyMode, 'PRIVATE_SUMMARY', reason: privacy);
+    }
   });
 
   test('importCategories assigns only matching rows within batch scope', () {

@@ -56,7 +56,7 @@ void main() {
     expect(result.map((wallet) => wallet['id']), ['own-active']);
   });
 
-  test('transfer destinations exclude source and enforce acceptance', () {
+  test('transfer destinations: every active wallet except the source', () {
     final result = TransactionSelection.transferDestinations(
       wallets,
       actor,
@@ -64,7 +64,33 @@ void main() {
     );
 
     expect(result.map((wallet) => wallet['id']), [
+      'partner-private',
       'partner-shared',
+      'partner-transfer-only',
+    ]);
+  });
+
+  test('transfer destinations are grouped Dompetku / Dompet pasangan', () {
+    final fromShared = TransactionSelection.transferDestinationGroups(
+      [
+        ...wallets,
+        {
+          'id': 'own-second',
+          'ownerId': actor,
+          'active': true,
+          'isShared': false,
+        },
+      ],
+      actor,
+      'own-active',
+    );
+
+    expect(fromShared.mine.map((wallet) => wallet['id']), [
+      'partner-shared',
+      'own-second',
+    ]);
+    expect(fromShared.partner.map((wallet) => wallet['id']), [
+      'partner-private',
       'partner-transfer-only',
     ]);
   });

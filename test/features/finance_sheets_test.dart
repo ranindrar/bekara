@@ -13,6 +13,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 ThemeData _theme() => buildAppTheme(paletteFor(BekaraThemeId.jingga));
 
+const _privateNote =
+    'Pasangan tetap melihat nominal dan tanggal. Keterangan, kategori, dan dompet disembunyikan.';
+
 class _FakeAuth implements GoTrueClient {
   @override
   User? get currentUser => const User(
@@ -41,6 +44,8 @@ class _FakeFinance implements FinanceService {
   bool? lastShared;
   String? lastName;
   int postCalls = 0;
+  String? lastScope;
+  String? lastPrivacy;
 
   @override
   Future<void> createWallet({
@@ -48,7 +53,6 @@ class _FakeFinance implements FinanceService {
     required String type,
     required String openingBalance,
     bool shared = false,
-    bool partnerVisible = true,
   }) async {
     lastName = name;
     lastShared = shared;
@@ -91,6 +95,8 @@ class _FakeFinance implements FinanceService {
     required DateTime transactionDate,
   }) async {
     postCalls++;
+    lastScope = scope;
+    lastPrivacy = privacyMode;
     return FinancialMutationResult.committed;
   }
 
@@ -142,7 +148,12 @@ DescriptionHint _hint(
   lastUsedAt: DateTime.now(),
 );
 
-Widget _host(_FakeFinance fake, [_FakeHintStore? hints]) => ProviderScope(
+Widget _host(
+  _FakeFinance fake, [
+  _FakeHintStore? hints,
+  List<Map<String, dynamic>> extraWallets = const [],
+  List<Map<String, dynamic>> transactions = const [],
+]) => ProviderScope(
   overrides: [
     supabaseClientProvider.overrideWithValue(_FakeClient()),
     financeServiceProvider.overrideWithValue(fake),
@@ -168,8 +179,9 @@ Widget _host(_FakeFinance fake, [_FakeHintStore? hints]) => ProviderScope(
             'active': true,
             'version': 1,
           },
+          ...extraWallets,
         ],
-        'transactions': <Map<String, dynamic>>[],
+        'transactions': transactions,
         'report': <Map<String, dynamic>>[],
         'pendingCount': 0,
       },
@@ -215,7 +227,7 @@ void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
 
   testWidgets(
-    'wallet sheet uses choice cards and hides partner switch when shared',
+    'wallet sheet has no visibility switch and explains shared ownership',
     (t) async {
       final fake = _FakeFinance();
       await t.pumpWidget(_host(fake));
@@ -225,11 +237,14 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(BottomSheet), findsOneWidget);
       expect(find.text('Tambah dompet'), findsOneWidget);
-      expect(find.text('Terlihat oleh pasangan'), findsOneWidget);
-
-      await t.tap(find.text('Dompet bersama'));
-      await t.pumpAndSettle();
       expect(find.text('Terlihat oleh pasangan'), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.text('Dompet pribadi'), findsOneWidget);
+      expect(find.text('Dompet bersama'), findsNothing);
+      expect(find.textContaining('Total keluarga di Beranda'), findsOneWidget);
+
+      await t.tap(find.text('Dipakai berdua (mis. uang tunai di rumah)'));
+      await t.pumpAndSettle();
 
       await t.enterText(find.widgetWithText(TextField, 'Nama'), 'Kas');
       await t.ensureVisible(find.text('Simpan'));
@@ -242,6 +257,118 @@ void main() {
       expect(find.byType(BottomSheet), findsNothing);
     },
   );
+
+  testWidgets('wallet list has no eye toggle and says always visible', (
+    t,
+  ) async {
+    await t.pumpWidget(_host(_FakeFinance()));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Pengaturan'),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Dompet'));
+    await t.pumpAndSettle();
+
+    expect(find.text('BCA'), findsOneWidget);
+    expect(find.text('Pribadi · selalu terlihat pasangan'), findsOneWidget);
+    expect(find.byIcon(Icons.visibility), findsNothing);
+    expect(find.byIcon(Icons.visibility_off), findsNothing);
+    expect(find.byTooltip('Sembunyikan dari pasangan'), findsNothing);
+  });
+
+  testWidgets('transfer destinations are grouped and include partner wallets', (
+    t,
+  ) async {
+    Map<String, dynamic> wallet(String id, String name, String owner) => {
+      'id': id,
+      'name': name,
+      'walletType': 'BANK_ACCOUNT',
+      'balance': '0',
+      'availableBalance': '0',
+      'isShared': false,
+      'acceptsHouseholdTransfer': false,
+      'ownerId': owner,
+      'active': true,
+      'version': 1,
+    };
+    await t.pumpWidget(
+      _host(_FakeFinance(), null, [
+        wallet('w2', 'Tabungan', 'me'),
+        wallet('w3', 'Mandiri Sari', 'partner'),
+      ]),
+    );
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+    await t.tap(find.text('Transfer'));
+    await t.pumpAndSettle();
+
+    await t.tap(
+      find.widgetWithText(DropdownButtonFormField<String>, 'Dompet tujuan'),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Dompetku'), findsOneWidget);
+    expect(find.text('Dompet pasangan'), findsOneWidget);
+    expect(find.text('Tabungan'), findsWidgets);
+    await t.tap(find.text('Mandiri Sari').last);
+    await t.pumpAndSettle();
+    expect(
+      find.text('Transfer ke dompet pasangan terlihat oleh kalian berdua.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('transfer rows name the other person', (t) async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    await t.pumpWidget(
+      _host(_FakeFinance(), null, const [], [
+        {
+          'id': 't1',
+          'transaction_date': today,
+          'kind': 'TRANSFER',
+          'scope': 'HOUSEHOLD',
+          'status': 'POSTED',
+          'description': null,
+          'amount': '100000',
+          'direction': 'DEBIT',
+          'wallet_name': 'BCA',
+          'counterpart_name': 'Sari',
+          'counterpart_wallet_name': 'Mandiri Sari',
+          'is_owner': true,
+        },
+        {
+          'id': 't2',
+          'transaction_date': today,
+          'kind': 'TRANSFER',
+          'scope': 'HOUSEHOLD',
+          'status': 'POSTED',
+          'description': 'Kembalian',
+          'amount': '40000',
+          'direction': 'CREDIT',
+          'wallet_name': 'BCA',
+          'counterpart_name': 'Sari',
+          'counterpart_wallet_name': 'Mandiri Sari',
+          'is_owner': false,
+        },
+      ]),
+    );
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Transaksi'),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    expect(find.text('Transfer'), findsOneWidget);
+    expect(find.text('Ke Sari · Mandiri Sari'), findsOneWidget);
+    expect(find.text('Kembalian'), findsOneWidget);
+    expect(find.text('Masuk dari Sari · Mandiri Sari'), findsOneWidget);
+  });
 
   testWidgets('transaction sheet keeps open on invalid amount', (t) async {
     final fake = _FakeFinance();
@@ -333,8 +460,59 @@ void main() {
     await t.pumpAndSettle();
 
     expect(categoryField('Perawatan (Pribadi)'), findsOneWidget);
-    expect(find.text('Ringkasan — nominal & tanggal'), findsOneWidget);
+    expect(find.text(_privateNote), findsOneWidget);
     expect(find.byKey(chip), findsNothing);
+  });
+
+  testWidgets('Catat defaults to Keluarga and Pribadi is always a summary', (
+    t,
+  ) async {
+    final fake = _FakeFinance();
+    await t.pumpWidget(_host(fake));
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+
+    expect(find.text(_privateNote), findsNothing);
+    await t.tap(find.text('Pribadi'));
+    await t.pumpAndSettle();
+    expect(find.text(_privateNote), findsOneWidget);
+    expect(
+      find.widgetWithText(DropdownButtonFormField<String>, 'Privasi'),
+      findsNothing,
+    );
+    expect(find.text('Penuh — hanya saya'), findsNothing);
+
+    await t.enterText(find.widgetWithText(TextField, 'Nominal'), '50000');
+    await t.ensureVisible(find.text('Simpan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+
+    expect(fake.lastScope, 'PRIVATE');
+    expect(fake.lastPrivacy, 'PRIVATE_SUMMARY');
+  });
+
+  testWidgets('a full-privacy hint is applied as a summary', (t) async {
+    final fake = _FakeFinance();
+    final hints = _FakeHintStore([
+      _hint('kado', 'c3', scope: 'PRIVATE', privacy: 'PRIVATE_FULL'),
+    ]);
+    await t.pumpWidget(_host(fake, hints));
+    await t.pumpAndSettle();
+    await _openTab(t, 'Transaksi');
+
+    await t.enterText(description(), 'kado');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(chip));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Nominal'), '90000');
+    await t.ensureVisible(find.text('Simpan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+
+    expect(fake.lastScope, 'PRIVATE');
+    expect(fake.lastPrivacy, 'PRIVATE_SUMMARY');
   });
 
   testWidgets('no suggestion under three letters or in transfer mode', (
