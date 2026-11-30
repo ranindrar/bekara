@@ -88,6 +88,7 @@ void main() {
         onCategory: () {},
         onTheme: () {},
         onSecurity: () {},
+        onAbout: () {},
         onLogout: () {},
         onInvitePartner: onInvitePartner,
       ),
