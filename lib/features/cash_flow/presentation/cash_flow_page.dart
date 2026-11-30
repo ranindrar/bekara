@@ -13,6 +13,7 @@ import '../../finance/presentation/filter_providers.dart';
 import '../../finance/domain/finance_validation.dart';
 import '../../../ui/ui.dart';
 import '../../household/domain/household_context.dart';
+import '../../notifications/data/recurring_occurrence_cache.dart';
 import '../data/cash_flow_service.dart';
 
 final cashFlowServiceProvider = Provider<CashFlowService>(
@@ -63,6 +64,16 @@ final cashFlowDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
       ref.invalidate(personalStartDayProvider);
     } catch (_) {
       // Optional: "Periode ini" then uses the household day.
+    }
+  }
+  if (userId != null) {
+    // Recurring bill reminders are scheduled from this copy.
+    try {
+      await ref
+          .read(recurringOccurrenceCacheProvider)
+          .save(userId, values[3] as List<Map<String, dynamic>>);
+    } catch (_) {
+      // Optional: reminders keep the previous copy.
     }
   }
   int periodGroup(Map<String, dynamic> period) {
