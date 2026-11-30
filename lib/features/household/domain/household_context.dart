@@ -21,7 +21,9 @@ class HouseholdContext {
       role: membership?['role'] as String?,
       reportingStartDay: (household?['reportingStartDay'] as num?)?.toInt(),
       periodStartDayChangedBy: change?['byName'] as String?,
-      periodStartDayChangedAt: DateTime.tryParse(change?['at'] as String? ?? ''),
+      periodStartDayChangedAt: DateTime.tryParse(
+        change?['at'] as String? ?? '',
+      ),
     );
   }
 

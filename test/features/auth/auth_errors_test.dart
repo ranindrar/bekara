@@ -62,7 +62,10 @@ void main() {
       statusCode: '502',
     );
     expect(isNetworkError(error), isFalse);
-    expect(authErrorMessage(error), 'Server sedang bermasalah, coba lagi nanti');
+    expect(
+      authErrorMessage(error),
+      'Server sedang bermasalah, coba lagi nanti',
+    );
   });
 
   test('unknown auth error does not mention koneksi', () {
