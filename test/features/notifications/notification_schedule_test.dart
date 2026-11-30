@@ -72,7 +72,10 @@ void main() {
       expect(items, hasLength(1));
       final item = items.single;
       expect(item.at, tz.TZDateTime(jakarta, 2026, 12, 9, 8));
-      expect(item.title, 'Tagihan BCA Everyday jatuh tempo besok · Rp 1.250.000');
+      expect(
+        item.title,
+        'Tagihan BCA Everyday jatuh tempo besok · Rp 1.250.000',
+      );
       expect(item.target, NotificationTarget.credit);
       expect(item.repeatsDaily, isFalse);
       expect(item.id, stableNotificationId('credit:b1'));
@@ -188,9 +191,7 @@ void main() {
     });
 
     test('mulai besok bila jamnya sudah lewat', () {
-      final items = build(
-        prefs: allOn.copyWith(dailyHour: 7, dailyMinute: 15),
-      );
+      final items = build(prefs: allOn.copyWith(dailyHour: 7, dailyMinute: 15));
       expect(items.single.at, tz.TZDateTime(jakarta, 2026, 12, 2, 7, 15));
     });
 

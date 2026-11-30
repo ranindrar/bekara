@@ -28,6 +28,8 @@ import '../../credit/presentation/credit_page.dart';
 import '../../household/domain/household_context.dart';
 import '../../household/presentation/invite_partner_sheet.dart';
 import '../../notifications/application/notification_providers.dart';
+import '../../notifications/domain/notification_schedule.dart';
+import '../../notifications/presentation/notification_settings_page.dart';
 import '../../../app/theme/theme_preferences.dart';
 import '../../../core/database/local_data_owner.dart';
 import '../../../core/logging/app_logger.dart';
@@ -94,6 +96,7 @@ class FinanceHomePage extends ConsumerStatefulWidget {
 class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   static const _transactionsTab = 1;
   static const _cashFlowTab = 2;
+  static const _creditTab = 3;
   static const _titles = [
     'Ringkasan',
     'Transaksi',
@@ -126,12 +129,52 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   });
 
   @override
+  void initState() {
+    super.initState();
+    // A notification tap that opened the app (or came in before this page).
+    scheduleMicrotask(_routeNotificationTap);
+  }
+
+  /// Kredit, Cash Flow (Tagihan rutin) or the Catat form, by the tapped
+  /// notification.
+  void _routeNotificationTap() {
+    if (!mounted) return;
+    final target = ref.read(pendingNotificationTapProvider.notifier).consume();
+    if (target == null) return;
+    // Back to the tabs from any page, sheet or dialog on top.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    switch (target) {
+      case NotificationTarget.credit:
+        _selectTab(_creditTab);
+      case NotificationTarget.cashFlow:
+        _openCashFlowTab(section: CashFlowSection.recurring);
+      case NotificationTarget.record:
+        _selectTab(0);
+        unawaited(_recordFromNotification());
+    }
+  }
+
+  Future<void> _recordFromNotification() async {
+    try {
+      // On a cold start the local wallets may not be read yet.
+      await ref.read(localWalletsProvider.future);
+    } catch (_) {
+      // The form then explains that a wallet is needed.
+    }
+    if (!mounted) return;
+    await _showTransactionDialog(_currentWallets());
+  }
+
+  @override
   Widget build(BuildContext context) {
     ref.watch(descriptionHintSeedProvider);
     if (widget.contextData.householdId case final householdId?) {
       // Keeps the phone reminders scheduled while signed in.
       ref.watch(notificationSchedulingProvider(householdId));
     }
+    ref.listen(pendingNotificationTapProvider, (_, next) {
+      if (next != null) scheduleMicrotask(_routeNotificationTap);
+    });
     final dashboard = ref.watch(localDashboardProvider);
     final delta = ref.watch(pendingBalanceDeltaProvider);
     final serverWallets =
@@ -286,6 +329,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     onCategory: _showCategoryDialog,
                     onTheme: _openTheme,
                     onSecurity: _openSecurity,
+                    onNotifications: _openNotifications,
                     onBackup: () => showBackupSheet(context, ref),
                     onAbout: _openAbout,
                     onLogout: _logout,
@@ -487,6 +531,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   void _openSecurity() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const SecuritySettingsPage()),
+    );
+  }
+
+  void _openNotifications() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const NotificationSettingsPage()),
     );
   }
 

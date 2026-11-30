@@ -11,10 +11,7 @@ const _profile = ProfileSummary(
   householdLabel: 'Keluarga · Pemilik',
 );
 
-Widget _settings({
-  void Function(String)? on,
-  VoidCallback? onInvitePartner,
-}) {
+Widget _settings({void Function(String)? on, VoidCallback? onInvitePartner}) {
   VoidCallback call(String name) =>
       () => on?.call(name);
   return MaterialApp(
@@ -27,6 +24,7 @@ Widget _settings({
         onCategory: call('category'),
         onTheme: call('theme'),
         onSecurity: call('security'),
+        onNotifications: call('notifications'),
         onBackup: call('backup'),
         onAbout: call('about'),
         onLogout: call('logout'),
@@ -37,9 +35,7 @@ Widget _settings({
 }
 
 void main() {
-  testWidgets('settings lists entries in order and fires callbacks', (
-    t,
-  ) async {
+  testWidgets('settings lists entries in order and fires callbacks', (t) async {
     final calls = <String>[];
     await t.binding.setSurfaceSize(const Size(400, 1000));
     addTearDown(() => t.binding.setSurfaceSize(null));
@@ -54,6 +50,7 @@ void main() {
       'Undang pasangan',
       'Tema tampilan',
       'Keamanan',
+      'Notifikasi',
       'Backup/CSV',
       'Tentang & pembaruan',
       'Keluar',
@@ -62,7 +59,10 @@ void main() {
     expect([...ys]..sort(), ys);
     expect(find.text('Cash Flow'), findsNothing);
     expect(find.text('Laporan'), findsNothing);
-    expect(find.text('Notifikasi'), findsNothing);
+    expect(
+      find.text('Tagihan kredit, tagihan rutin, pengingat catat'),
+      findsOneWidget,
+    );
     expect(
       find.text('Tambah, rekonsiliasi, visibilitas untuk pasangan'),
       findsOneWidget,
@@ -78,6 +78,7 @@ void main() {
       'invite',
       'theme',
       'security',
+      'notifications',
       'backup',
       'about',
       'logout',

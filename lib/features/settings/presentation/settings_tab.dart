@@ -28,6 +28,7 @@ class SettingsTab extends StatelessWidget {
     required this.onCategory,
     required this.onTheme,
     required this.onSecurity,
+    required this.onNotifications,
     required this.onBackup,
     required this.onAbout,
     required this.onLogout,
@@ -41,6 +42,7 @@ class SettingsTab extends StatelessWidget {
   final VoidCallback onCategory;
   final VoidCallback onTheme;
   final VoidCallback onSecurity;
+  final VoidCallback onNotifications;
   final VoidCallback onBackup;
   final VoidCallback onAbout;
   final VoidCallback onLogout;
@@ -65,7 +67,12 @@ class SettingsTab extends StatelessWidget {
           _entry(Icons.person_add_alt_1, 'Undang pasangan', invite),
         _entry(Icons.palette_outlined, 'Tema tampilan', onTheme),
         _entry(Icons.lock_outline, 'Keamanan', onSecurity),
-        // Paket notifikasi menambahkan entri "Notifikasi" di sini.
+        _entry(
+          Icons.notifications_active_outlined,
+          'Notifikasi',
+          onNotifications,
+          subtitle: 'Tagihan kredit, tagihan rutin, pengingat catat',
+        ),
         _entry(Icons.backup_outlined, 'Backup/CSV', onBackup),
         _entry(Icons.system_update_outlined, 'Tentang & pembaruan', onAbout),
         _entry(Icons.logout, 'Keluar', onLogout),
