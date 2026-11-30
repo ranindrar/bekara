@@ -141,14 +141,14 @@
   - `schemaVersion => 5`.
   - `clearUserScopedData({String? keepPendingOfOtherThan})`: menghapus semua tabel, kecuali baris `pending_mutations` yang `ownerUserId` ≠ `keepPendingOfOtherThan` (antrean akun lain disisihkan).
 
-- [ ] **Step 1: Tulis test** (memakai `NativeDatabase.memory()`):
+- [x] **Step 1: Tulis test** (memakai `NativeDatabase.memory()`):
   - `fresh v5 creates all tables`: insert dan select satu baris tiap tabel baru.
   - `upgrade from v4 keeps pending mutations`: buat DB v4 dengan `PendingMutations` berisi 1 baris lewat skema mentah SQL v4 (`CREATE TABLE pending_mutations (...)`, `PRAGMA user_version = 4`), buka dengan `AppDatabase`, lalu baris itu masih ada dengan `ownerUserId == ''`.
   - `clear keeps other owners pending`: pending milik `u1` dan `u2`, lalu `clearUserScopedData(keepPendingOfOtherThan: 'u2')`. Yang tersisa hanya milik `u1`, dan tabel lain kosong.
-- [ ] **Step 2: Jalankan** `flutter.bat test test/core/app_database_v5_test.dart`. Hasil yang diharapkan: FAIL (kompilasi).
-- [ ] **Step 3: Implementasi** tabel dan migration `if (from < 5)`: `addColumn` untuk dua kolom pending, `deleteTable('local_wallets')`, lalu `createTable` untuk `localWallets`, `localTransactions`, `localCategories`, dan `localDashboard`. Pending lama yang `ownerUserId`-nya kosong diadopsi oleh pengguna yang login berikutnya (lihat Task 9).
-- [ ] **Step 4: Jalankan** test ini dan seluruh `flutter.bat test`. Hasil yang diharapkan: PASS.
-- [ ] **Step 5: Commit** `feat(local): drift v5 local transactions, wallets, categories, dashboard`.
+- [x] **Step 2: Jalankan** `flutter.bat test test/core/app_database_v5_test.dart`. Hasil yang diharapkan: FAIL (kompilasi).
+- [x] **Step 3: Implementasi** tabel dan migration `if (from < 5)`: `addColumn` untuk dua kolom pending, `deleteTable('local_wallets')`, lalu `createTable` untuk `localWallets`, `localTransactions`, `localCategories`, dan `localDashboard`. Pending lama yang `ownerUserId`-nya kosong diadopsi oleh pengguna yang login berikutnya (lihat Task 9).
+- [x] **Step 4: Jalankan** test ini dan seluruh `flutter.bat test`. Hasil yang diharapkan: PASS.
+- [x] **Step 5: Commit** `feat(local): drift v5 local transactions, wallets, categories, dashboard`.
 
 ### Task 4: Penggabungan tampilan (fungsi murni)
 

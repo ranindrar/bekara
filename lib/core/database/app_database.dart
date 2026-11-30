@@ -3,21 +3,78 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 part 'app_database.g.dart';
 
+/// Wallet rows exactly as `list_wallets()` returns them; replaced wholesale on
+/// every `sync_pull` page.
 class LocalWallets extends Table {
   TextColumn get id => text()();
-  TextColumn get ownerId => text()();
-  TextColumn get householdId => text()();
-  TextColumn get name => text().withLength(min: 1, max: 80)();
-  TextColumn get walletType => text()();
-  Int64Column get balanceMinor =>
-      int64().withDefault(const CustomExpression<BigInt>('0'))();
-  BoolColumn get isShared => boolean().withDefault(const Constant(false))();
-  BoolColumn get active => boolean().withDefault(const Constant(true))();
-  IntColumn get serverVersion => integer().withDefault(const Constant(1))();
-  DateTimeColumn get updatedAt => dateTime()();
+  TextColumn get payloadJson => text()();
+  IntColumn get sortIndex => integer()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Category rows exactly as `list_categories(null)` returns them.
+class LocalCategories extends Table {
+  TextColumn get id => text()();
+  TextColumn get payloadJson => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// One row (`key = 'current'`) holding `dashboard_summary()` from the last
+/// successful pull.
+class LocalDashboard extends Table {
+  TextColumn get key => text()();
+  TextColumn get payloadJson => text()();
+  DateTimeColumn get syncedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {key};
+}
+
+/// Transactions as the server masked them for this user (one row per
+/// aggregate, `sync_pull` TxRow), plus rows written on this phone that are not
+/// confirmed yet (`syncState` PENDING/FAILED).
+///
+/// `localId` is the server id for rows that came from the server, or the
+/// clientReferenceId for rows created on this phone. For transfers `walletId`
+/// is the side this user sees (`direction` DEBIT = source, CREDIT =
+/// destination) and `counterpartWallet*` the other side.
+@TableIndex(name: 'local_transactions_date_idx', columns: {#transactionDate})
+@TableIndex(name: 'local_transactions_category_idx', columns: {#categoryId})
+@TableIndex(name: 'local_transactions_wallet_idx', columns: {#walletId})
+class LocalTransactions extends Table {
+  TextColumn get localId => text()();
+  TextColumn get serverId => text().nullable().unique()();
+  TextColumn get clientReferenceId => text().nullable()();
+  TextColumn get ownerUserId => text()();
+  TextColumn get kind => text()();
+  TextColumn get status => text()();
+  TextColumn get scope => text()();
+  TextColumn get privacy => text()();
+  BoolColumn get isOwner => boolean()();
+  DateTimeColumn get transactionDate => dateTime()();
+  TextColumn get amount => text()();
+  TextColumn get direction => text().nullable()();
+  TextColumn get description => text().nullable()();
+  TextColumn get walletId => text().nullable()();
+  TextColumn get walletName => text().nullable()();
+  TextColumn get counterpartWalletId => text().nullable()();
+  TextColumn get counterpartWalletName => text().nullable()();
+  TextColumn get counterpartName => text().nullable()();
+  TextColumn get categoryId => text().nullable()();
+  TextColumn get categoryName => text().nullable()();
+  TextColumn get reversalOfId => text().nullable()();
+  TextColumn get correctionOfId => text().nullable()();
+  TextColumn get syncState => text()();
+  TextColumn get errorMessage => text().nullable()();
+  IntColumn get serverVersion => integer().withDefault(const Constant(0))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {localId};
 }
 
 class PendingMutations extends Table {
@@ -31,6 +88,14 @@ class PendingMutations extends Table {
   TextColumn get lastError => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// Account that queued the mutation; it is only ever pushed for that
+  /// account. Empty for items queued by app 0.1.0 (adopted on next sign-in).
+  TextColumn get ownerUserId => text().withDefault(const Constant(''))();
+
+  /// The `LocalTransactions.localId` this mutation creates or changes; null
+  /// for items queued by app 0.1.0.
+  TextColumn get localTransactionId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {clientReferenceId};
@@ -147,6 +212,9 @@ class LocalDescriptionHints extends Table {
 @DriftDatabase(
   tables: [
     LocalWallets,
+    LocalCategories,
+    LocalDashboard,
+    LocalTransactions,
     PendingMutations,
     CachedSyncChanges,
     SyncCursors,
@@ -163,15 +231,28 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'bekara'));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   /// Deletes every cached row and queued mutation. All local tables belong to
   /// the account that wrote them, so this runs when a different user signs in.
-  Future<void> clearUserScopedData() => transaction(() async {
-    for (final table in allTables) {
-      await delete(table).go();
-    }
-  });
+  ///
+  /// With [keepPendingOfOtherThan] (the account signing in), queued mutations
+  /// owned by any other account are set aside instead of deleted: they are
+  /// never pushed for the new account, and are sent once their owner signs in
+  /// again.
+  Future<void> clearUserScopedData({String? keepPendingOfOtherThan}) =>
+      transaction(() async {
+        for (final table in allTables) {
+          if (keepPendingOfOtherThan != null && table == pendingMutations) {
+            await (delete(pendingMutations)..where(
+                  (row) => row.ownerUserId.equals(keepPendingOfOtherThan),
+                ))
+                .go();
+            continue;
+          }
+          await delete(table).go();
+        }
+      });
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -190,6 +271,23 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 4) {
         await migrator.createTable(localDescriptionHints);
+      }
+      if (from < 5) {
+        await migrator.addColumn(pendingMutations, pendingMutations.ownerUserId);
+        await migrator.addColumn(
+          pendingMutations,
+          pendingMutations.localTransactionId,
+        );
+        // v4 local_wallets was never used as a display source; v5 stores the
+        // list_wallets() payload instead.
+        await migrator.deleteTable('local_wallets');
+        await migrator.createTable(localWallets);
+        await migrator.createTable(localCategories);
+        await migrator.createTable(localDashboard);
+        await migrator.createTable(localTransactions);
+        await migrator.createIndex(localTransactionsDateIdx);
+        await migrator.createIndex(localTransactionsCategoryIdx);
+        await migrator.createIndex(localTransactionsWalletIdx);
       }
     },
   );
