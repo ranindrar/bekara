@@ -1,0 +1,387 @@
+import 'dart:convert';
+
+import 'package:bekara/core/database/app_database.dart';
+import 'package:bekara/features/finance/data/local_finance_writer.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const me = 'u1';
+
+void main() {
+  late AppDatabase db;
+  late LocalFinanceWriter writer;
+  var userId = me;
+  var counter = 0;
+  final now = DateTime(2026, 12, 1, 9, 30);
+
+  setUp(() async {
+    db = AppDatabase(NativeDatabase.memory());
+    userId = me;
+    counter = 0;
+    writer = LocalFinanceWriter(
+      db,
+      currentUserId: () => userId,
+      newReference: () => 'ref-${++counter}',
+      clock: () => now,
+    );
+    for (final (index, wallet) in [
+      {'id': 'w1', 'name': 'BCA', 'ownerId': me, 'isShared': false},
+      {'id': 'w2', 'name': 'Tabungan', 'ownerId': me, 'isShared': false},
+    ].indexed) {
+      await db
+          .into(db.localWallets)
+          .insert(
+            LocalWalletsCompanion.insert(
+              id: wallet['id']! as String,
+              payloadJson: jsonEncode(wallet),
+              sortIndex: index,
+            ),
+          );
+    }
+    await db
+        .into(db.localCategories)
+        .insert(
+          LocalCategoriesCompanion.insert(
+            id: 'c1',
+            payloadJson: jsonEncode({'id': 'c1', 'name': 'Makanan'}),
+          ),
+        );
+  });
+  tearDown(() => db.close());
+
+  Future<List<LocalTransaction>> rows() => (db.select(
+    db.localTransactions,
+  )..orderBy([(row) => OrderingTerm.asc(row.localId)])).get();
+  Future<List<PendingMutation>> queue() => (db.select(
+    db.pendingMutations,
+  )..orderBy([(row) => OrderingTerm.asc(row.clientReferenceId)])).get();
+  Map<String, dynamic> params(PendingMutation mutation) =>
+      (jsonDecode(mutation.payloadJson) as Map<String, dynamic>)['params']
+          as Map<String, dynamic>;
+
+  Future<String> expense({String amount = '185.000'}) =>
+      writer.recordTransaction(
+        walletId: 'w1',
+        categoryId: 'c1',
+        kind: 'EXPENSE',
+        amount: amount,
+        description: ' Belanja ',
+        scope: 'HOUSEHOLD',
+        privacyMode: 'HOUSEHOLD_VISIBLE',
+        transactionDate: DateTime(2026, 11, 30, 18),
+      );
+
+  Future<void> insertSynced(
+    String id, {
+    String status = 'POSTED',
+    String kind = 'EXPENSE',
+    String owner = me,
+    String scope = 'HOUSEHOLD',
+  }) => db
+      .into(db.localTransactions)
+      .insert(
+        LocalTransactionsCompanion.insert(
+          localId: id,
+          serverId: Value(id),
+          ownerUserId: owner,
+          kind: kind,
+          status: status,
+          scope: scope,
+          privacy: 'HOUSEHOLD_VISIBLE',
+          isOwner: owner == me,
+          transactionDate: DateTime(2026, 11, 20),
+          amount: '50000.00',
+          direction: const Value('DEBIT'),
+          description: const Value('Bensin'),
+          walletId: const Value('w1'),
+          walletName: const Value('BCA'),
+          categoryId: const Value('c1'),
+          categoryName: const Value('Makanan'),
+          syncState: 'SYNCED',
+          updatedAt: DateTime.utc(2026, 11, 20),
+        ),
+      );
+
+  test('record writes local row and queue atomically', () async {
+    final reference = await expense();
+
+    expect(reference, 'ref-1');
+    final [row] = await rows();
+    expect(row.localId, reference);
+    expect(row.clientReferenceId, reference);
+    expect(row.serverId, isNull);
+    expect(row.syncState, 'PENDING');
+    expect(row.status, 'POSTED');
+    expect(row.kind, 'EXPENSE');
+    expect(row.direction, 'DEBIT');
+    expect(row.amount, '185000');
+    expect(row.description, 'Belanja');
+    expect(row.walletName, 'BCA');
+    expect(row.categoryName, 'Makanan');
+    expect(row.isOwner, isTrue);
+    expect(row.transactionDate, DateTime(2026, 11, 30));
+
+    final [mutation] = await queue();
+    expect(mutation.clientReferenceId, reference);
+    expect(mutation.operation, 'post_transaction');
+    expect(mutation.localTransactionId, reference);
+    expect(mutation.syncStatus, 'PENDING_SYNC');
+    expect(params(mutation), {
+      'payload': {
+        'clientReferenceId': reference,
+        'walletId': 'w1',
+        'categoryId': 'c1',
+        'kind': 'EXPENSE',
+        'amount': '185000',
+        'description': 'Belanja',
+        'transactionDate': '2026-11-30',
+        'scope': 'HOUSEHOLD',
+        'privacyMode': 'HOUSEHOLD_VISIBLE',
+      },
+    });
+  });
+
+  test('invalid amount writes nothing', () async {
+    await expectLater(expense(amount: 'abc'), throwsFormatException);
+    expect(await rows(), isEmpty);
+    expect(await queue(), isEmpty);
+  });
+
+  test('private transaction is always a summary', () async {
+    await writer.recordTransaction(
+      walletId: 'w1',
+      categoryId: 'c1',
+      kind: 'INCOME',
+      amount: '10000',
+      description: '',
+      scope: 'PRIVATE',
+      privacyMode: 'PRIVATE_FULL',
+      transactionDate: now,
+    );
+    final [row] = await rows();
+    expect(row.privacy, 'PRIVATE_SUMMARY');
+    expect(row.direction, 'CREDIT');
+    expect(row.description, isNull);
+    final payload = params((await queue()).single)['payload'] as Map;
+    expect(payload['privacyMode'], 'PRIVATE_SUMMARY');
+  });
+
+  test('transfer row carries both wallets', () async {
+    final reference = await writer.recordTransfer(
+      sourceWalletId: 'w1',
+      destinationWalletId: 'w2',
+      amount: '250000',
+      description: 'Nabung',
+      transactionDate: DateTime(2026, 12, 1),
+    );
+
+    final [row] = await rows();
+    expect(row.kind, 'TRANSFER');
+    expect(row.direction, 'DEBIT');
+    expect(row.scope, 'HOUSEHOLD');
+    expect(row.walletId, 'w1');
+    expect(row.walletName, 'BCA');
+    expect(row.counterpartWalletId, 'w2');
+    expect(row.counterpartWalletName, 'Tabungan');
+    expect(row.categoryId, isNull);
+    final [mutation] = await queue();
+    expect(mutation.operation, 'post_transfer');
+    expect(params(mutation), {
+      'payload': {
+        'clientReferenceId': reference,
+        'sourceWalletId': 'w1',
+        'destinationWalletId': 'w2',
+        'amount': '250000',
+        'description': 'Nabung',
+        'transactionDate': '2026-12-01',
+      },
+    });
+  });
+
+  test('correction of PENDING row throws', () async {
+    final reference = await expense();
+    await expectLater(
+      writer.recordCorrection(
+        serverTransactionId: reference,
+        correctedAmount: '1000',
+        description: 'x',
+        reason: 'Salah ketik',
+        correctionDate: now,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'Tunggu sampai transaksi terkirim',
+        ),
+      ),
+    );
+    expect(await queue(), hasLength(1));
+  });
+
+  test('correction marks original pending with new amount', () async {
+    await insertSynced('s1');
+
+    await writer.recordCorrection(
+      serverTransactionId: 's1',
+      correctedAmount: '45.000',
+      description: 'Bensin motor',
+      reason: 'Salah nominal',
+      correctionDate: now,
+    );
+
+    final [marker, original] = await rows();
+    expect(original.localId, 's1');
+    expect(original.syncState, 'SYNCED');
+    expect(original.amount, '50000.00');
+    expect(marker.localId, 'ref-1');
+    expect(marker.serverId, isNull);
+    expect(marker.syncState, 'PENDING');
+    expect(marker.correctionOfId, 's1');
+    expect(marker.amount, '45000');
+    expect(marker.description, 'Bensin motor');
+    expect(marker.walletId, 'w1');
+    expect(marker.categoryName, 'Makanan');
+    expect(marker.transactionDate, DateTime(2026, 11, 20));
+
+    final [mutation] = await queue();
+    expect(mutation.operation, 'correct_transaction');
+    expect(mutation.localTransactionId, 'ref-1');
+    expect(params(mutation), {
+      'payload': {
+        'transactionId': 's1',
+        'correctedAmount': '45000',
+        'reason': 'Salah nominal',
+        'description': 'Bensin motor',
+        'correctionDate': '2026-12-01',
+        'clientReferenceId': 'ref-1',
+        'walletId': '',
+        'categoryId': '',
+      },
+    });
+  });
+
+  test('correction to zero is a pending cancellation', () async {
+    await insertSynced('s1');
+
+    await writer.recordCorrection(
+      serverTransactionId: 's1',
+      correctedAmount: '0',
+      description: '',
+      reason: 'Tidak jadi',
+      correctionDate: now,
+    );
+
+    final [marker, _] = await rows();
+    expect(marker.kind, 'REVERSAL');
+    expect(marker.reversalOfId, 's1');
+    expect(marker.correctionOfId, isNull);
+    expect(marker.direction, 'CREDIT');
+    expect(marker.description, 'Tidak jadi');
+    expect((await queue()).single.operation, 'correct_transaction');
+  });
+
+  test('second correction waits for the first', () async {
+    await insertSynced('s1');
+    Future<void> correct() => writer.recordCorrection(
+      serverTransactionId: 's1',
+      correctedAmount: '1000',
+      description: '',
+      reason: 'Salah nominal',
+      correctionDate: now,
+    );
+    await correct();
+    await expectLater(correct(), throwsStateError);
+    expect(await queue(), hasLength(1));
+  });
+
+  test('correction of a reversed row is refused', () async {
+    await insertSynced('s1', status: 'REVERSED');
+    await expectLater(
+      writer.recordCorrection(
+        serverTransactionId: 's1',
+        correctedAmount: '1000',
+        description: '',
+        reason: 'Salah nominal',
+        correctionDate: now,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('reversal writes a pending REVERSAL row', () async {
+    await insertSynced('s1');
+
+    await writer.recordReversal(
+      serverTransactionId: 's1',
+      reason: 'Batal beli',
+    );
+
+    final [marker, _] = await rows();
+    expect(marker.kind, 'REVERSAL');
+    expect(marker.reversalOfId, 's1');
+    expect(marker.clientReferenceId, 'ref-1');
+    expect(marker.amount, '50000.00');
+    final [mutation] = await queue();
+    expect(mutation.operation, 'reverse_transaction');
+    expect(params(mutation), {
+      'transaction_id': 's1',
+      'transaction_date': '2026-12-01',
+      'reason': 'Batal beli',
+      'client_reference_id': 'ref-1',
+    });
+  });
+
+  test('discard removes both', () async {
+    final keep = await expense();
+    final reference = await expense();
+
+    await writer.discard(reference);
+
+    expect((await rows()).map((row) => row.localId), [keep]);
+    expect((await queue()).map((row) => row.clientReferenceId), [keep]);
+  });
+
+  test('resubmit uses a new reference', () async {
+    final old = await expense();
+    await (db.update(
+      db.localTransactions,
+    )..where((row) => row.localId.equals(old))).write(
+      const LocalTransactionsCompanion(
+        syncState: Value('FAILED'),
+        errorMessage: Value('Data tidak valid, periksa lagi'),
+      ),
+    );
+
+    final reference = await writer.resubmit(
+      old,
+      walletId: 'w1',
+      categoryId: 'c1',
+      kind: 'EXPENSE',
+      amount: '20000',
+      description: 'Belanja',
+      scope: 'HOUSEHOLD',
+      privacyMode: 'HOUSEHOLD_VISIBLE',
+      transactionDate: now,
+    );
+
+    expect(reference, isNot(old));
+    final [row] = await rows();
+    expect(row.localId, reference);
+    expect(row.syncState, 'PENDING');
+    expect(row.errorMessage, isNull);
+    expect(row.amount, '20000');
+    final [mutation] = await queue();
+    expect(mutation.clientReferenceId, reference);
+  });
+
+  test('queue owner is current user', () async {
+    await expense();
+    userId = 'u2';
+    await expense();
+
+    expect((await queue()).map((row) => row.ownerUserId), [me, 'u2']);
+    expect((await rows()).map((row) => row.ownerUserId), [me, 'u2']);
+  });
+}

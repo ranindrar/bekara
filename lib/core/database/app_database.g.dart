@@ -18,128 +18,30 @@ class $LocalWalletsTable extends LocalWallets
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
-    'ownerId',
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
   );
   @override
-  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
-    'owner_id',
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
     aliasedName,
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _householdIdMeta = const VerificationMeta(
-    'householdId',
+  static const VerificationMeta _sortIndexMeta = const VerificationMeta(
+    'sortIndex',
   );
   @override
-  late final GeneratedColumn<String> householdId = GeneratedColumn<String>(
-    'household_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _nameMeta = const VerificationMeta('name');
-  @override
-  late final GeneratedColumn<String> name = GeneratedColumn<String>(
-    'name',
-    aliasedName,
-    false,
-    additionalChecks: GeneratedColumn.checkTextLength(
-      minTextLength: 1,
-      maxTextLength: 80,
-    ),
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _walletTypeMeta = const VerificationMeta(
-    'walletType',
-  );
-  @override
-  late final GeneratedColumn<String> walletType = GeneratedColumn<String>(
-    'wallet_type',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _balanceMinorMeta = const VerificationMeta(
-    'balanceMinor',
-  );
-  @override
-  late final GeneratedColumn<BigInt> balanceMinor = GeneratedColumn<BigInt>(
-    'balance_minor',
-    aliasedName,
-    false,
-    type: DriftSqlType.bigInt,
-    requiredDuringInsert: false,
-    defaultValue: const CustomExpression<BigInt>('0'),
-  );
-  static const VerificationMeta _isSharedMeta = const VerificationMeta(
-    'isShared',
-  );
-  @override
-  late final GeneratedColumn<bool> isShared = GeneratedColumn<bool>(
-    'is_shared',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("is_shared" IN (0, 1))',
-    ),
-    defaultValue: const Constant(false),
-  );
-  static const VerificationMeta _activeMeta = const VerificationMeta('active');
-  @override
-  late final GeneratedColumn<bool> active = GeneratedColumn<bool>(
-    'active',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("active" IN (0, 1))',
-    ),
-    defaultValue: const Constant(true),
-  );
-  static const VerificationMeta _serverVersionMeta = const VerificationMeta(
-    'serverVersion',
-  );
-  @override
-  late final GeneratedColumn<int> serverVersion = GeneratedColumn<int>(
-    'server_version',
+  late final GeneratedColumn<int> sortIndex = GeneratedColumn<int>(
+    'sort_index',
     aliasedName,
     false,
     type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultValue: const Constant(1),
-  );
-  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
-    'updatedAt',
-  );
-  @override
-  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
-    'updated_at',
-    aliasedName,
-    false,
-    type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [
-    id,
-    ownerId,
-    householdId,
-    name,
-    walletType,
-    balanceMinor,
-    isShared,
-    active,
-    serverVersion,
-    updatedAt,
-  ];
+  List<GeneratedColumn> get $columns => [id, payloadJson, sortIndex];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -157,60 +59,1233 @@ class $LocalWalletsTable extends LocalWallets
     } else if (isInserting) {
       context.missing(_idMeta);
     }
-    if (data.containsKey('owner_id')) {
+    if (data.containsKey('payload_json')) {
       context.handle(
-        _ownerIdMeta,
-        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_ownerIdMeta);
-    }
-    if (data.containsKey('household_id')) {
-      context.handle(
-        _householdIdMeta,
-        householdId.isAcceptableOrUnknown(
-          data['household_id']!,
-          _householdIdMeta,
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
         ),
       );
     } else if (isInserting) {
-      context.missing(_householdIdMeta);
+      context.missing(_payloadJsonMeta);
     }
-    if (data.containsKey('name')) {
+    if (data.containsKey('sort_index')) {
       context.handle(
-        _nameMeta,
-        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+        _sortIndexMeta,
+        sortIndex.isAcceptableOrUnknown(data['sort_index']!, _sortIndexMeta),
       );
     } else if (isInserting) {
-      context.missing(_nameMeta);
+      context.missing(_sortIndexMeta);
     }
-    if (data.containsKey('wallet_type')) {
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalWallet map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalWallet(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      sortIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_index'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalWalletsTable createAlias(String alias) {
+    return $LocalWalletsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalWallet extends DataClass implements Insertable<LocalWallet> {
+  final String id;
+  final String payloadJson;
+  final int sortIndex;
+  const LocalWallet({
+    required this.id,
+    required this.payloadJson,
+    required this.sortIndex,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['sort_index'] = Variable<int>(sortIndex);
+    return map;
+  }
+
+  LocalWalletsCompanion toCompanion(bool nullToAbsent) {
+    return LocalWalletsCompanion(
+      id: Value(id),
+      payloadJson: Value(payloadJson),
+      sortIndex: Value(sortIndex),
+    );
+  }
+
+  factory LocalWallet.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalWallet(
+      id: serializer.fromJson<String>(json['id']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      sortIndex: serializer.fromJson<int>(json['sortIndex']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'sortIndex': serializer.toJson<int>(sortIndex),
+    };
+  }
+
+  LocalWallet copyWith({String? id, String? payloadJson, int? sortIndex}) =>
+      LocalWallet(
+        id: id ?? this.id,
+        payloadJson: payloadJson ?? this.payloadJson,
+        sortIndex: sortIndex ?? this.sortIndex,
+      );
+  LocalWallet copyWithCompanion(LocalWalletsCompanion data) {
+    return LocalWallet(
+      id: data.id.present ? data.id.value : this.id,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      sortIndex: data.sortIndex.present ? data.sortIndex.value : this.sortIndex,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalWallet(')
+          ..write('id: $id, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('sortIndex: $sortIndex')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, payloadJson, sortIndex);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalWallet &&
+          other.id == this.id &&
+          other.payloadJson == this.payloadJson &&
+          other.sortIndex == this.sortIndex);
+}
+
+class LocalWalletsCompanion extends UpdateCompanion<LocalWallet> {
+  final Value<String> id;
+  final Value<String> payloadJson;
+  final Value<int> sortIndex;
+  final Value<int> rowid;
+  const LocalWalletsCompanion({
+    this.id = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.sortIndex = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalWalletsCompanion.insert({
+    required String id,
+    required String payloadJson,
+    required int sortIndex,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       payloadJson = Value(payloadJson),
+       sortIndex = Value(sortIndex);
+  static Insertable<LocalWallet> custom({
+    Expression<String>? id,
+    Expression<String>? payloadJson,
+    Expression<int>? sortIndex,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (sortIndex != null) 'sort_index': sortIndex,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalWalletsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? payloadJson,
+    Value<int>? sortIndex,
+    Value<int>? rowid,
+  }) {
+    return LocalWalletsCompanion(
+      id: id ?? this.id,
+      payloadJson: payloadJson ?? this.payloadJson,
+      sortIndex: sortIndex ?? this.sortIndex,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (sortIndex.present) {
+      map['sort_index'] = Variable<int>(sortIndex.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalWalletsCompanion(')
+          ..write('id: $id, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('sortIndex: $sortIndex, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalCategoriesTable extends LocalCategories
+    with TableInfo<$LocalCategoriesTable, LocalCategory> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalCategoriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, payloadJson];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_categories';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalCategory> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('payload_json')) {
       context.handle(
-        _walletTypeMeta,
-        walletType.isAcceptableOrUnknown(data['wallet_type']!, _walletTypeMeta),
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
       );
     } else if (isInserting) {
-      context.missing(_walletTypeMeta);
+      context.missing(_payloadJsonMeta);
     }
-    if (data.containsKey('balance_minor')) {
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalCategory map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalCategory(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalCategoriesTable createAlias(String alias) {
+    return $LocalCategoriesTable(attachedDatabase, alias);
+  }
+}
+
+class LocalCategory extends DataClass implements Insertable<LocalCategory> {
+  final String id;
+  final String payloadJson;
+  const LocalCategory({required this.id, required this.payloadJson});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['payload_json'] = Variable<String>(payloadJson);
+    return map;
+  }
+
+  LocalCategoriesCompanion toCompanion(bool nullToAbsent) {
+    return LocalCategoriesCompanion(
+      id: Value(id),
+      payloadJson: Value(payloadJson),
+    );
+  }
+
+  factory LocalCategory.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalCategory(
+      id: serializer.fromJson<String>(json['id']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+    };
+  }
+
+  LocalCategory copyWith({String? id, String? payloadJson}) => LocalCategory(
+    id: id ?? this.id,
+    payloadJson: payloadJson ?? this.payloadJson,
+  );
+  LocalCategory copyWithCompanion(LocalCategoriesCompanion data) {
+    return LocalCategory(
+      id: data.id.present ? data.id.value : this.id,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalCategory(')
+          ..write('id: $id, ')
+          ..write('payloadJson: $payloadJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, payloadJson);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalCategory &&
+          other.id == this.id &&
+          other.payloadJson == this.payloadJson);
+}
+
+class LocalCategoriesCompanion extends UpdateCompanion<LocalCategory> {
+  final Value<String> id;
+  final Value<String> payloadJson;
+  final Value<int> rowid;
+  const LocalCategoriesCompanion({
+    this.id = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalCategoriesCompanion.insert({
+    required String id,
+    required String payloadJson,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       payloadJson = Value(payloadJson);
+  static Insertable<LocalCategory> custom({
+    Expression<String>? id,
+    Expression<String>? payloadJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalCategoriesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? payloadJson,
+    Value<int>? rowid,
+  }) {
+    return LocalCategoriesCompanion(
+      id: id ?? this.id,
+      payloadJson: payloadJson ?? this.payloadJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalCategoriesCompanion(')
+          ..write('id: $id, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalDashboardTable extends LocalDashboard
+    with TableInfo<$LocalDashboardTable, LocalDashboardData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalDashboardTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _syncedAtMeta = const VerificationMeta(
+    'syncedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> syncedAt = GeneratedColumn<DateTime>(
+    'synced_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, payloadJson, syncedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_dashboard';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalDashboardData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
       context.handle(
-        _balanceMinorMeta,
-        balanceMinor.isAcceptableOrUnknown(
-          data['balance_minor']!,
-          _balanceMinorMeta,
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('synced_at')) {
+      context.handle(
+        _syncedAtMeta,
+        syncedAt.isAcceptableOrUnknown(data['synced_at']!, _syncedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_syncedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  LocalDashboardData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalDashboardData(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      syncedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}synced_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalDashboardTable createAlias(String alias) {
+    return $LocalDashboardTable(attachedDatabase, alias);
+  }
+}
+
+class LocalDashboardData extends DataClass
+    implements Insertable<LocalDashboardData> {
+  final String key;
+  final String payloadJson;
+  final DateTime syncedAt;
+  const LocalDashboardData({
+    required this.key,
+    required this.payloadJson,
+    required this.syncedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['synced_at'] = Variable<DateTime>(syncedAt);
+    return map;
+  }
+
+  LocalDashboardCompanion toCompanion(bool nullToAbsent) {
+    return LocalDashboardCompanion(
+      key: Value(key),
+      payloadJson: Value(payloadJson),
+      syncedAt: Value(syncedAt),
+    );
+  }
+
+  factory LocalDashboardData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalDashboardData(
+      key: serializer.fromJson<String>(json['key']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      syncedAt: serializer.fromJson<DateTime>(json['syncedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'syncedAt': serializer.toJson<DateTime>(syncedAt),
+    };
+  }
+
+  LocalDashboardData copyWith({
+    String? key,
+    String? payloadJson,
+    DateTime? syncedAt,
+  }) => LocalDashboardData(
+    key: key ?? this.key,
+    payloadJson: payloadJson ?? this.payloadJson,
+    syncedAt: syncedAt ?? this.syncedAt,
+  );
+  LocalDashboardData copyWithCompanion(LocalDashboardCompanion data) {
+    return LocalDashboardData(
+      key: data.key.present ? data.key.value : this.key,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalDashboardData(')
+          ..write('key: $key, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('syncedAt: $syncedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, payloadJson, syncedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalDashboardData &&
+          other.key == this.key &&
+          other.payloadJson == this.payloadJson &&
+          other.syncedAt == this.syncedAt);
+}
+
+class LocalDashboardCompanion extends UpdateCompanion<LocalDashboardData> {
+  final Value<String> key;
+  final Value<String> payloadJson;
+  final Value<DateTime> syncedAt;
+  final Value<int> rowid;
+  const LocalDashboardCompanion({
+    this.key = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.syncedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalDashboardCompanion.insert({
+    required String key,
+    required String payloadJson,
+    required DateTime syncedAt,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       payloadJson = Value(payloadJson),
+       syncedAt = Value(syncedAt);
+  static Insertable<LocalDashboardData> custom({
+    Expression<String>? key,
+    Expression<String>? payloadJson,
+    Expression<DateTime>? syncedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (syncedAt != null) 'synced_at': syncedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalDashboardCompanion copyWith({
+    Value<String>? key,
+    Value<String>? payloadJson,
+    Value<DateTime>? syncedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalDashboardCompanion(
+      key: key ?? this.key,
+      payloadJson: payloadJson ?? this.payloadJson,
+      syncedAt: syncedAt ?? this.syncedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (syncedAt.present) {
+      map['synced_at'] = Variable<DateTime>(syncedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalDashboardCompanion(')
+          ..write('key: $key, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('syncedAt: $syncedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LocalTransactionsTable extends LocalTransactions
+    with TableInfo<$LocalTransactionsTable, LocalTransaction> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalTransactionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _localIdMeta = const VerificationMeta(
+    'localId',
+  );
+  @override
+  late final GeneratedColumn<String> localId = GeneratedColumn<String>(
+    'local_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<String> serverId = GeneratedColumn<String>(
+    'server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _clientReferenceIdMeta = const VerificationMeta(
+    'clientReferenceId',
+  );
+  @override
+  late final GeneratedColumn<String> clientReferenceId =
+      GeneratedColumn<String>(
+        'client_reference_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _ownerUserIdMeta = const VerificationMeta(
+    'ownerUserId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUserId = GeneratedColumn<String>(
+    'owner_user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scopeMeta = const VerificationMeta('scope');
+  @override
+  late final GeneratedColumn<String> scope = GeneratedColumn<String>(
+    'scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _privacyMeta = const VerificationMeta(
+    'privacy',
+  );
+  @override
+  late final GeneratedColumn<String> privacy = GeneratedColumn<String>(
+    'privacy',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isOwnerMeta = const VerificationMeta(
+    'isOwner',
+  );
+  @override
+  late final GeneratedColumn<bool> isOwner = GeneratedColumn<bool>(
+    'is_owner',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_owner" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _transactionDateMeta = const VerificationMeta(
+    'transactionDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> transactionDate =
+      GeneratedColumn<DateTime>(
+        'transaction_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<String> amount = GeneratedColumn<String>(
+    'amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _directionMeta = const VerificationMeta(
+    'direction',
+  );
+  @override
+  late final GeneratedColumn<String> direction = GeneratedColumn<String>(
+    'direction',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _walletIdMeta = const VerificationMeta(
+    'walletId',
+  );
+  @override
+  late final GeneratedColumn<String> walletId = GeneratedColumn<String>(
+    'wallet_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _walletNameMeta = const VerificationMeta(
+    'walletName',
+  );
+  @override
+  late final GeneratedColumn<String> walletName = GeneratedColumn<String>(
+    'wallet_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _counterpartWalletIdMeta =
+      const VerificationMeta('counterpartWalletId');
+  @override
+  late final GeneratedColumn<String> counterpartWalletId =
+      GeneratedColumn<String>(
+        'counterpart_wallet_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _counterpartWalletNameMeta =
+      const VerificationMeta('counterpartWalletName');
+  @override
+  late final GeneratedColumn<String> counterpartWalletName =
+      GeneratedColumn<String>(
+        'counterpart_wallet_name',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _counterpartNameMeta = const VerificationMeta(
+    'counterpartName',
+  );
+  @override
+  late final GeneratedColumn<String> counterpartName = GeneratedColumn<String>(
+    'counterpart_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+    'category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _categoryNameMeta = const VerificationMeta(
+    'categoryName',
+  );
+  @override
+  late final GeneratedColumn<String> categoryName = GeneratedColumn<String>(
+    'category_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reversalOfIdMeta = const VerificationMeta(
+    'reversalOfId',
+  );
+  @override
+  late final GeneratedColumn<String> reversalOfId = GeneratedColumn<String>(
+    'reversal_of_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _correctionOfIdMeta = const VerificationMeta(
+    'correctionOfId',
+  );
+  @override
+  late final GeneratedColumn<String> correctionOfId = GeneratedColumn<String>(
+    'correction_of_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _syncStateMeta = const VerificationMeta(
+    'syncState',
+  );
+  @override
+  late final GeneratedColumn<String> syncState = GeneratedColumn<String>(
+    'sync_state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _errorMessageMeta = const VerificationMeta(
+    'errorMessage',
+  );
+  @override
+  late final GeneratedColumn<String> errorMessage = GeneratedColumn<String>(
+    'error_message',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverVersionMeta = const VerificationMeta(
+    'serverVersion',
+  );
+  @override
+  late final GeneratedColumn<int> serverVersion = GeneratedColumn<int>(
+    'server_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    localId,
+    serverId,
+    clientReferenceId,
+    ownerUserId,
+    kind,
+    status,
+    scope,
+    privacy,
+    isOwner,
+    transactionDate,
+    amount,
+    direction,
+    description,
+    walletId,
+    walletName,
+    counterpartWalletId,
+    counterpartWalletName,
+    counterpartName,
+    categoryId,
+    categoryName,
+    reversalOfId,
+    correctionOfId,
+    syncState,
+    errorMessage,
+    serverVersion,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_transactions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalTransaction> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('local_id')) {
+      context.handle(
+        _localIdMeta,
+        localId.isAcceptableOrUnknown(data['local_id']!, _localIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_localIdMeta);
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('client_reference_id')) {
+      context.handle(
+        _clientReferenceIdMeta,
+        clientReferenceId.isAcceptableOrUnknown(
+          data['client_reference_id']!,
+          _clientReferenceIdMeta,
         ),
       );
     }
-    if (data.containsKey('is_shared')) {
+    if (data.containsKey('owner_user_id')) {
       context.handle(
-        _isSharedMeta,
-        isShared.isAcceptableOrUnknown(data['is_shared']!, _isSharedMeta),
+        _ownerUserIdMeta,
+        ownerUserId.isAcceptableOrUnknown(
+          data['owner_user_id']!,
+          _ownerUserIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerUserIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('scope')) {
+      context.handle(
+        _scopeMeta,
+        scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeMeta);
+    }
+    if (data.containsKey('privacy')) {
+      context.handle(
+        _privacyMeta,
+        privacy.isAcceptableOrUnknown(data['privacy']!, _privacyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_privacyMeta);
+    }
+    if (data.containsKey('is_owner')) {
+      context.handle(
+        _isOwnerMeta,
+        isOwner.isAcceptableOrUnknown(data['is_owner']!, _isOwnerMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_isOwnerMeta);
+    }
+    if (data.containsKey('transaction_date')) {
+      context.handle(
+        _transactionDateMeta,
+        transactionDate.isAcceptableOrUnknown(
+          data['transaction_date']!,
+          _transactionDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionDateMeta);
+    }
+    if (data.containsKey('amount')) {
+      context.handle(
+        _amountMeta,
+        amount.isAcceptableOrUnknown(data['amount']!, _amountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMeta);
+    }
+    if (data.containsKey('direction')) {
+      context.handle(
+        _directionMeta,
+        direction.isAcceptableOrUnknown(data['direction']!, _directionMeta),
       );
     }
-    if (data.containsKey('active')) {
+    if (data.containsKey('description')) {
       context.handle(
-        _activeMeta,
-        active.isAcceptableOrUnknown(data['active']!, _activeMeta),
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('wallet_id')) {
+      context.handle(
+        _walletIdMeta,
+        walletId.isAcceptableOrUnknown(data['wallet_id']!, _walletIdMeta),
+      );
+    }
+    if (data.containsKey('wallet_name')) {
+      context.handle(
+        _walletNameMeta,
+        walletName.isAcceptableOrUnknown(data['wallet_name']!, _walletNameMeta),
+      );
+    }
+    if (data.containsKey('counterpart_wallet_id')) {
+      context.handle(
+        _counterpartWalletIdMeta,
+        counterpartWalletId.isAcceptableOrUnknown(
+          data['counterpart_wallet_id']!,
+          _counterpartWalletIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('counterpart_wallet_name')) {
+      context.handle(
+        _counterpartWalletNameMeta,
+        counterpartWalletName.isAcceptableOrUnknown(
+          data['counterpart_wallet_name']!,
+          _counterpartWalletNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('counterpart_name')) {
+      context.handle(
+        _counterpartNameMeta,
+        counterpartName.isAcceptableOrUnknown(
+          data['counterpart_name']!,
+          _counterpartNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    }
+    if (data.containsKey('category_name')) {
+      context.handle(
+        _categoryNameMeta,
+        categoryName.isAcceptableOrUnknown(
+          data['category_name']!,
+          _categoryNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reversal_of_id')) {
+      context.handle(
+        _reversalOfIdMeta,
+        reversalOfId.isAcceptableOrUnknown(
+          data['reversal_of_id']!,
+          _reversalOfIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('correction_of_id')) {
+      context.handle(
+        _correctionOfIdMeta,
+        correctionOfId.isAcceptableOrUnknown(
+          data['correction_of_id']!,
+          _correctionOfIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sync_state')) {
+      context.handle(
+        _syncStateMeta,
+        syncState.isAcceptableOrUnknown(data['sync_state']!, _syncStateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_syncStateMeta);
+    }
+    if (data.containsKey('error_message')) {
+      context.handle(
+        _errorMessageMeta,
+        errorMessage.isAcceptableOrUnknown(
+          data['error_message']!,
+          _errorMessageMeta,
+        ),
       );
     }
     if (data.containsKey('server_version')) {
@@ -234,43 +1309,107 @@ class $LocalWalletsTable extends LocalWallets
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {id};
+  Set<GeneratedColumn> get $primaryKey => {localId};
   @override
-  LocalWallet map(Map<String, dynamic> data, {String? tablePrefix}) {
+  LocalTransaction map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return LocalWallet(
-      id: attachedDatabase.typeMapping.read(
+    return LocalTransaction(
+      localId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}id'],
+        data['${effectivePrefix}local_id'],
       )!,
-      ownerId: attachedDatabase.typeMapping.read(
+      serverId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}owner_id'],
-      )!,
-      householdId: attachedDatabase.typeMapping.read(
+        data['${effectivePrefix}server_id'],
+      ),
+      clientReferenceId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}household_id'],
-      )!,
-      name: attachedDatabase.typeMapping.read(
+        data['${effectivePrefix}client_reference_id'],
+      ),
+      ownerUserId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}name'],
+        data['${effectivePrefix}owner_user_id'],
       )!,
-      walletType: attachedDatabase.typeMapping.read(
+      kind: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}wallet_type'],
+        data['${effectivePrefix}kind'],
       )!,
-      balanceMinor: attachedDatabase.typeMapping.read(
-        DriftSqlType.bigInt,
-        data['${effectivePrefix}balance_minor'],
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
       )!,
-      isShared: attachedDatabase.typeMapping.read(
+      scope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope'],
+      )!,
+      privacy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}privacy'],
+      )!,
+      isOwner: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
-        data['${effectivePrefix}is_shared'],
+        data['${effectivePrefix}is_owner'],
       )!,
-      active: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}active'],
+      transactionDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}transaction_date'],
       )!,
+      amount: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}amount'],
+      )!,
+      direction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}direction'],
+      ),
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      walletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}wallet_id'],
+      ),
+      walletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}wallet_name'],
+      ),
+      counterpartWalletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}counterpart_wallet_id'],
+      ),
+      counterpartWalletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}counterpart_wallet_name'],
+      ),
+      counterpartName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}counterpart_name'],
+      ),
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_id'],
+      ),
+      categoryName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_name'],
+      ),
+      reversalOfId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reversal_of_id'],
+      ),
+      correctionOfId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}correction_of_id'],
+      ),
+      syncState: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_state'],
+      )!,
+      errorMessage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_message'],
+      ),
       serverVersion: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}server_version'],
@@ -283,79 +1422,222 @@ class $LocalWalletsTable extends LocalWallets
   }
 
   @override
-  $LocalWalletsTable createAlias(String alias) {
-    return $LocalWalletsTable(attachedDatabase, alias);
+  $LocalTransactionsTable createAlias(String alias) {
+    return $LocalTransactionsTable(attachedDatabase, alias);
   }
 }
 
-class LocalWallet extends DataClass implements Insertable<LocalWallet> {
-  final String id;
-  final String ownerId;
-  final String householdId;
-  final String name;
-  final String walletType;
-  final BigInt balanceMinor;
-  final bool isShared;
-  final bool active;
+class LocalTransaction extends DataClass
+    implements Insertable<LocalTransaction> {
+  final String localId;
+  final String? serverId;
+  final String? clientReferenceId;
+  final String ownerUserId;
+  final String kind;
+  final String status;
+  final String scope;
+  final String privacy;
+  final bool isOwner;
+  final DateTime transactionDate;
+  final String amount;
+  final String? direction;
+  final String? description;
+  final String? walletId;
+  final String? walletName;
+  final String? counterpartWalletId;
+  final String? counterpartWalletName;
+  final String? counterpartName;
+  final String? categoryId;
+  final String? categoryName;
+  final String? reversalOfId;
+  final String? correctionOfId;
+  final String syncState;
+  final String? errorMessage;
   final int serverVersion;
   final DateTime updatedAt;
-  const LocalWallet({
-    required this.id,
-    required this.ownerId,
-    required this.householdId,
-    required this.name,
-    required this.walletType,
-    required this.balanceMinor,
-    required this.isShared,
-    required this.active,
+  const LocalTransaction({
+    required this.localId,
+    this.serverId,
+    this.clientReferenceId,
+    required this.ownerUserId,
+    required this.kind,
+    required this.status,
+    required this.scope,
+    required this.privacy,
+    required this.isOwner,
+    required this.transactionDate,
+    required this.amount,
+    this.direction,
+    this.description,
+    this.walletId,
+    this.walletName,
+    this.counterpartWalletId,
+    this.counterpartWalletName,
+    this.counterpartName,
+    this.categoryId,
+    this.categoryName,
+    this.reversalOfId,
+    this.correctionOfId,
+    required this.syncState,
+    this.errorMessage,
     required this.serverVersion,
     required this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    map['id'] = Variable<String>(id);
-    map['owner_id'] = Variable<String>(ownerId);
-    map['household_id'] = Variable<String>(householdId);
-    map['name'] = Variable<String>(name);
-    map['wallet_type'] = Variable<String>(walletType);
-    map['balance_minor'] = Variable<BigInt>(balanceMinor);
-    map['is_shared'] = Variable<bool>(isShared);
-    map['active'] = Variable<bool>(active);
+    map['local_id'] = Variable<String>(localId);
+    if (!nullToAbsent || serverId != null) {
+      map['server_id'] = Variable<String>(serverId);
+    }
+    if (!nullToAbsent || clientReferenceId != null) {
+      map['client_reference_id'] = Variable<String>(clientReferenceId);
+    }
+    map['owner_user_id'] = Variable<String>(ownerUserId);
+    map['kind'] = Variable<String>(kind);
+    map['status'] = Variable<String>(status);
+    map['scope'] = Variable<String>(scope);
+    map['privacy'] = Variable<String>(privacy);
+    map['is_owner'] = Variable<bool>(isOwner);
+    map['transaction_date'] = Variable<DateTime>(transactionDate);
+    map['amount'] = Variable<String>(amount);
+    if (!nullToAbsent || direction != null) {
+      map['direction'] = Variable<String>(direction);
+    }
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || walletId != null) {
+      map['wallet_id'] = Variable<String>(walletId);
+    }
+    if (!nullToAbsent || walletName != null) {
+      map['wallet_name'] = Variable<String>(walletName);
+    }
+    if (!nullToAbsent || counterpartWalletId != null) {
+      map['counterpart_wallet_id'] = Variable<String>(counterpartWalletId);
+    }
+    if (!nullToAbsent || counterpartWalletName != null) {
+      map['counterpart_wallet_name'] = Variable<String>(counterpartWalletName);
+    }
+    if (!nullToAbsent || counterpartName != null) {
+      map['counterpart_name'] = Variable<String>(counterpartName);
+    }
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<String>(categoryId);
+    }
+    if (!nullToAbsent || categoryName != null) {
+      map['category_name'] = Variable<String>(categoryName);
+    }
+    if (!nullToAbsent || reversalOfId != null) {
+      map['reversal_of_id'] = Variable<String>(reversalOfId);
+    }
+    if (!nullToAbsent || correctionOfId != null) {
+      map['correction_of_id'] = Variable<String>(correctionOfId);
+    }
+    map['sync_state'] = Variable<String>(syncState);
+    if (!nullToAbsent || errorMessage != null) {
+      map['error_message'] = Variable<String>(errorMessage);
+    }
     map['server_version'] = Variable<int>(serverVersion);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
 
-  LocalWalletsCompanion toCompanion(bool nullToAbsent) {
-    return LocalWalletsCompanion(
-      id: Value(id),
-      ownerId: Value(ownerId),
-      householdId: Value(householdId),
-      name: Value(name),
-      walletType: Value(walletType),
-      balanceMinor: Value(balanceMinor),
-      isShared: Value(isShared),
-      active: Value(active),
+  LocalTransactionsCompanion toCompanion(bool nullToAbsent) {
+    return LocalTransactionsCompanion(
+      localId: Value(localId),
+      serverId: serverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverId),
+      clientReferenceId: clientReferenceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(clientReferenceId),
+      ownerUserId: Value(ownerUserId),
+      kind: Value(kind),
+      status: Value(status),
+      scope: Value(scope),
+      privacy: Value(privacy),
+      isOwner: Value(isOwner),
+      transactionDate: Value(transactionDate),
+      amount: Value(amount),
+      direction: direction == null && nullToAbsent
+          ? const Value.absent()
+          : Value(direction),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      walletId: walletId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(walletId),
+      walletName: walletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(walletName),
+      counterpartWalletId: counterpartWalletId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(counterpartWalletId),
+      counterpartWalletName: counterpartWalletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(counterpartWalletName),
+      counterpartName: counterpartName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(counterpartName),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
+      categoryName: categoryName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryName),
+      reversalOfId: reversalOfId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reversalOfId),
+      correctionOfId: correctionOfId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(correctionOfId),
+      syncState: Value(syncState),
+      errorMessage: errorMessage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorMessage),
       serverVersion: Value(serverVersion),
       updatedAt: Value(updatedAt),
     );
   }
 
-  factory LocalWallet.fromJson(
+  factory LocalTransaction.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return LocalWallet(
-      id: serializer.fromJson<String>(json['id']),
-      ownerId: serializer.fromJson<String>(json['ownerId']),
-      householdId: serializer.fromJson<String>(json['householdId']),
-      name: serializer.fromJson<String>(json['name']),
-      walletType: serializer.fromJson<String>(json['walletType']),
-      balanceMinor: serializer.fromJson<BigInt>(json['balanceMinor']),
-      isShared: serializer.fromJson<bool>(json['isShared']),
-      active: serializer.fromJson<bool>(json['active']),
+    return LocalTransaction(
+      localId: serializer.fromJson<String>(json['localId']),
+      serverId: serializer.fromJson<String?>(json['serverId']),
+      clientReferenceId: serializer.fromJson<String?>(
+        json['clientReferenceId'],
+      ),
+      ownerUserId: serializer.fromJson<String>(json['ownerUserId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      status: serializer.fromJson<String>(json['status']),
+      scope: serializer.fromJson<String>(json['scope']),
+      privacy: serializer.fromJson<String>(json['privacy']),
+      isOwner: serializer.fromJson<bool>(json['isOwner']),
+      transactionDate: serializer.fromJson<DateTime>(json['transactionDate']),
+      amount: serializer.fromJson<String>(json['amount']),
+      direction: serializer.fromJson<String?>(json['direction']),
+      description: serializer.fromJson<String?>(json['description']),
+      walletId: serializer.fromJson<String?>(json['walletId']),
+      walletName: serializer.fromJson<String?>(json['walletName']),
+      counterpartWalletId: serializer.fromJson<String?>(
+        json['counterpartWalletId'],
+      ),
+      counterpartWalletName: serializer.fromJson<String?>(
+        json['counterpartWalletName'],
+      ),
+      counterpartName: serializer.fromJson<String?>(json['counterpartName']),
+      categoryId: serializer.fromJson<String?>(json['categoryId']),
+      categoryName: serializer.fromJson<String?>(json['categoryName']),
+      reversalOfId: serializer.fromJson<String?>(json['reversalOfId']),
+      correctionOfId: serializer.fromJson<String?>(json['correctionOfId']),
+      syncState: serializer.fromJson<String>(json['syncState']),
+      errorMessage: serializer.fromJson<String?>(json['errorMessage']),
       serverVersion: serializer.fromJson<int>(json['serverVersion']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -364,58 +1646,154 @@ class LocalWallet extends DataClass implements Insertable<LocalWallet> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
-      'id': serializer.toJson<String>(id),
-      'ownerId': serializer.toJson<String>(ownerId),
-      'householdId': serializer.toJson<String>(householdId),
-      'name': serializer.toJson<String>(name),
-      'walletType': serializer.toJson<String>(walletType),
-      'balanceMinor': serializer.toJson<BigInt>(balanceMinor),
-      'isShared': serializer.toJson<bool>(isShared),
-      'active': serializer.toJson<bool>(active),
+      'localId': serializer.toJson<String>(localId),
+      'serverId': serializer.toJson<String?>(serverId),
+      'clientReferenceId': serializer.toJson<String?>(clientReferenceId),
+      'ownerUserId': serializer.toJson<String>(ownerUserId),
+      'kind': serializer.toJson<String>(kind),
+      'status': serializer.toJson<String>(status),
+      'scope': serializer.toJson<String>(scope),
+      'privacy': serializer.toJson<String>(privacy),
+      'isOwner': serializer.toJson<bool>(isOwner),
+      'transactionDate': serializer.toJson<DateTime>(transactionDate),
+      'amount': serializer.toJson<String>(amount),
+      'direction': serializer.toJson<String?>(direction),
+      'description': serializer.toJson<String?>(description),
+      'walletId': serializer.toJson<String?>(walletId),
+      'walletName': serializer.toJson<String?>(walletName),
+      'counterpartWalletId': serializer.toJson<String?>(counterpartWalletId),
+      'counterpartWalletName': serializer.toJson<String?>(
+        counterpartWalletName,
+      ),
+      'counterpartName': serializer.toJson<String?>(counterpartName),
+      'categoryId': serializer.toJson<String?>(categoryId),
+      'categoryName': serializer.toJson<String?>(categoryName),
+      'reversalOfId': serializer.toJson<String?>(reversalOfId),
+      'correctionOfId': serializer.toJson<String?>(correctionOfId),
+      'syncState': serializer.toJson<String>(syncState),
+      'errorMessage': serializer.toJson<String?>(errorMessage),
       'serverVersion': serializer.toJson<int>(serverVersion),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
 
-  LocalWallet copyWith({
-    String? id,
-    String? ownerId,
-    String? householdId,
-    String? name,
-    String? walletType,
-    BigInt? balanceMinor,
-    bool? isShared,
-    bool? active,
+  LocalTransaction copyWith({
+    String? localId,
+    Value<String?> serverId = const Value.absent(),
+    Value<String?> clientReferenceId = const Value.absent(),
+    String? ownerUserId,
+    String? kind,
+    String? status,
+    String? scope,
+    String? privacy,
+    bool? isOwner,
+    DateTime? transactionDate,
+    String? amount,
+    Value<String?> direction = const Value.absent(),
+    Value<String?> description = const Value.absent(),
+    Value<String?> walletId = const Value.absent(),
+    Value<String?> walletName = const Value.absent(),
+    Value<String?> counterpartWalletId = const Value.absent(),
+    Value<String?> counterpartWalletName = const Value.absent(),
+    Value<String?> counterpartName = const Value.absent(),
+    Value<String?> categoryId = const Value.absent(),
+    Value<String?> categoryName = const Value.absent(),
+    Value<String?> reversalOfId = const Value.absent(),
+    Value<String?> correctionOfId = const Value.absent(),
+    String? syncState,
+    Value<String?> errorMessage = const Value.absent(),
     int? serverVersion,
     DateTime? updatedAt,
-  }) => LocalWallet(
-    id: id ?? this.id,
-    ownerId: ownerId ?? this.ownerId,
-    householdId: householdId ?? this.householdId,
-    name: name ?? this.name,
-    walletType: walletType ?? this.walletType,
-    balanceMinor: balanceMinor ?? this.balanceMinor,
-    isShared: isShared ?? this.isShared,
-    active: active ?? this.active,
+  }) => LocalTransaction(
+    localId: localId ?? this.localId,
+    serverId: serverId.present ? serverId.value : this.serverId,
+    clientReferenceId: clientReferenceId.present
+        ? clientReferenceId.value
+        : this.clientReferenceId,
+    ownerUserId: ownerUserId ?? this.ownerUserId,
+    kind: kind ?? this.kind,
+    status: status ?? this.status,
+    scope: scope ?? this.scope,
+    privacy: privacy ?? this.privacy,
+    isOwner: isOwner ?? this.isOwner,
+    transactionDate: transactionDate ?? this.transactionDate,
+    amount: amount ?? this.amount,
+    direction: direction.present ? direction.value : this.direction,
+    description: description.present ? description.value : this.description,
+    walletId: walletId.present ? walletId.value : this.walletId,
+    walletName: walletName.present ? walletName.value : this.walletName,
+    counterpartWalletId: counterpartWalletId.present
+        ? counterpartWalletId.value
+        : this.counterpartWalletId,
+    counterpartWalletName: counterpartWalletName.present
+        ? counterpartWalletName.value
+        : this.counterpartWalletName,
+    counterpartName: counterpartName.present
+        ? counterpartName.value
+        : this.counterpartName,
+    categoryId: categoryId.present ? categoryId.value : this.categoryId,
+    categoryName: categoryName.present ? categoryName.value : this.categoryName,
+    reversalOfId: reversalOfId.present ? reversalOfId.value : this.reversalOfId,
+    correctionOfId: correctionOfId.present
+        ? correctionOfId.value
+        : this.correctionOfId,
+    syncState: syncState ?? this.syncState,
+    errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
     serverVersion: serverVersion ?? this.serverVersion,
     updatedAt: updatedAt ?? this.updatedAt,
   );
-  LocalWallet copyWithCompanion(LocalWalletsCompanion data) {
-    return LocalWallet(
-      id: data.id.present ? data.id.value : this.id,
-      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
-      householdId: data.householdId.present
-          ? data.householdId.value
-          : this.householdId,
-      name: data.name.present ? data.name.value : this.name,
-      walletType: data.walletType.present
-          ? data.walletType.value
-          : this.walletType,
-      balanceMinor: data.balanceMinor.present
-          ? data.balanceMinor.value
-          : this.balanceMinor,
-      isShared: data.isShared.present ? data.isShared.value : this.isShared,
-      active: data.active.present ? data.active.value : this.active,
+  LocalTransaction copyWithCompanion(LocalTransactionsCompanion data) {
+    return LocalTransaction(
+      localId: data.localId.present ? data.localId.value : this.localId,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      clientReferenceId: data.clientReferenceId.present
+          ? data.clientReferenceId.value
+          : this.clientReferenceId,
+      ownerUserId: data.ownerUserId.present
+          ? data.ownerUserId.value
+          : this.ownerUserId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      status: data.status.present ? data.status.value : this.status,
+      scope: data.scope.present ? data.scope.value : this.scope,
+      privacy: data.privacy.present ? data.privacy.value : this.privacy,
+      isOwner: data.isOwner.present ? data.isOwner.value : this.isOwner,
+      transactionDate: data.transactionDate.present
+          ? data.transactionDate.value
+          : this.transactionDate,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      direction: data.direction.present ? data.direction.value : this.direction,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      walletId: data.walletId.present ? data.walletId.value : this.walletId,
+      walletName: data.walletName.present
+          ? data.walletName.value
+          : this.walletName,
+      counterpartWalletId: data.counterpartWalletId.present
+          ? data.counterpartWalletId.value
+          : this.counterpartWalletId,
+      counterpartWalletName: data.counterpartWalletName.present
+          ? data.counterpartWalletName.value
+          : this.counterpartWalletName,
+      counterpartName: data.counterpartName.present
+          ? data.counterpartName.value
+          : this.counterpartName,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      categoryName: data.categoryName.present
+          ? data.categoryName.value
+          : this.categoryName,
+      reversalOfId: data.reversalOfId.present
+          ? data.reversalOfId.value
+          : this.reversalOfId,
+      correctionOfId: data.correctionOfId.present
+          ? data.correctionOfId.value
+          : this.correctionOfId,
+      syncState: data.syncState.present ? data.syncState.value : this.syncState,
+      errorMessage: data.errorMessage.present
+          ? data.errorMessage.value
+          : this.errorMessage,
       serverVersion: data.serverVersion.present
           ? data.serverVersion.value
           : this.serverVersion,
@@ -425,15 +1803,31 @@ class LocalWallet extends DataClass implements Insertable<LocalWallet> {
 
   @override
   String toString() {
-    return (StringBuffer('LocalWallet(')
-          ..write('id: $id, ')
-          ..write('ownerId: $ownerId, ')
-          ..write('householdId: $householdId, ')
-          ..write('name: $name, ')
-          ..write('walletType: $walletType, ')
-          ..write('balanceMinor: $balanceMinor, ')
-          ..write('isShared: $isShared, ')
-          ..write('active: $active, ')
+    return (StringBuffer('LocalTransaction(')
+          ..write('localId: $localId, ')
+          ..write('serverId: $serverId, ')
+          ..write('clientReferenceId: $clientReferenceId, ')
+          ..write('ownerUserId: $ownerUserId, ')
+          ..write('kind: $kind, ')
+          ..write('status: $status, ')
+          ..write('scope: $scope, ')
+          ..write('privacy: $privacy, ')
+          ..write('isOwner: $isOwner, ')
+          ..write('transactionDate: $transactionDate, ')
+          ..write('amount: $amount, ')
+          ..write('direction: $direction, ')
+          ..write('description: $description, ')
+          ..write('walletId: $walletId, ')
+          ..write('walletName: $walletName, ')
+          ..write('counterpartWalletId: $counterpartWalletId, ')
+          ..write('counterpartWalletName: $counterpartWalletName, ')
+          ..write('counterpartName: $counterpartName, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('categoryName: $categoryName, ')
+          ..write('reversalOfId: $reversalOfId, ')
+          ..write('correctionOfId: $correctionOfId, ')
+          ..write('syncState: $syncState, ')
+          ..write('errorMessage: $errorMessage, ')
           ..write('serverVersion: $serverVersion, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -441,127 +1835,279 @@ class LocalWallet extends DataClass implements Insertable<LocalWallet> {
   }
 
   @override
-  int get hashCode => Object.hash(
-    id,
-    ownerId,
-    householdId,
-    name,
-    walletType,
-    balanceMinor,
-    isShared,
-    active,
+  int get hashCode => Object.hashAll([
+    localId,
+    serverId,
+    clientReferenceId,
+    ownerUserId,
+    kind,
+    status,
+    scope,
+    privacy,
+    isOwner,
+    transactionDate,
+    amount,
+    direction,
+    description,
+    walletId,
+    walletName,
+    counterpartWalletId,
+    counterpartWalletName,
+    counterpartName,
+    categoryId,
+    categoryName,
+    reversalOfId,
+    correctionOfId,
+    syncState,
+    errorMessage,
     serverVersion,
     updatedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is LocalWallet &&
-          other.id == this.id &&
-          other.ownerId == this.ownerId &&
-          other.householdId == this.householdId &&
-          other.name == this.name &&
-          other.walletType == this.walletType &&
-          other.balanceMinor == this.balanceMinor &&
-          other.isShared == this.isShared &&
-          other.active == this.active &&
+      (other is LocalTransaction &&
+          other.localId == this.localId &&
+          other.serverId == this.serverId &&
+          other.clientReferenceId == this.clientReferenceId &&
+          other.ownerUserId == this.ownerUserId &&
+          other.kind == this.kind &&
+          other.status == this.status &&
+          other.scope == this.scope &&
+          other.privacy == this.privacy &&
+          other.isOwner == this.isOwner &&
+          other.transactionDate == this.transactionDate &&
+          other.amount == this.amount &&
+          other.direction == this.direction &&
+          other.description == this.description &&
+          other.walletId == this.walletId &&
+          other.walletName == this.walletName &&
+          other.counterpartWalletId == this.counterpartWalletId &&
+          other.counterpartWalletName == this.counterpartWalletName &&
+          other.counterpartName == this.counterpartName &&
+          other.categoryId == this.categoryId &&
+          other.categoryName == this.categoryName &&
+          other.reversalOfId == this.reversalOfId &&
+          other.correctionOfId == this.correctionOfId &&
+          other.syncState == this.syncState &&
+          other.errorMessage == this.errorMessage &&
           other.serverVersion == this.serverVersion &&
           other.updatedAt == this.updatedAt);
 }
 
-class LocalWalletsCompanion extends UpdateCompanion<LocalWallet> {
-  final Value<String> id;
-  final Value<String> ownerId;
-  final Value<String> householdId;
-  final Value<String> name;
-  final Value<String> walletType;
-  final Value<BigInt> balanceMinor;
-  final Value<bool> isShared;
-  final Value<bool> active;
+class LocalTransactionsCompanion extends UpdateCompanion<LocalTransaction> {
+  final Value<String> localId;
+  final Value<String?> serverId;
+  final Value<String?> clientReferenceId;
+  final Value<String> ownerUserId;
+  final Value<String> kind;
+  final Value<String> status;
+  final Value<String> scope;
+  final Value<String> privacy;
+  final Value<bool> isOwner;
+  final Value<DateTime> transactionDate;
+  final Value<String> amount;
+  final Value<String?> direction;
+  final Value<String?> description;
+  final Value<String?> walletId;
+  final Value<String?> walletName;
+  final Value<String?> counterpartWalletId;
+  final Value<String?> counterpartWalletName;
+  final Value<String?> counterpartName;
+  final Value<String?> categoryId;
+  final Value<String?> categoryName;
+  final Value<String?> reversalOfId;
+  final Value<String?> correctionOfId;
+  final Value<String> syncState;
+  final Value<String?> errorMessage;
   final Value<int> serverVersion;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
-  const LocalWalletsCompanion({
-    this.id = const Value.absent(),
-    this.ownerId = const Value.absent(),
-    this.householdId = const Value.absent(),
-    this.name = const Value.absent(),
-    this.walletType = const Value.absent(),
-    this.balanceMinor = const Value.absent(),
-    this.isShared = const Value.absent(),
-    this.active = const Value.absent(),
+  const LocalTransactionsCompanion({
+    this.localId = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.clientReferenceId = const Value.absent(),
+    this.ownerUserId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.status = const Value.absent(),
+    this.scope = const Value.absent(),
+    this.privacy = const Value.absent(),
+    this.isOwner = const Value.absent(),
+    this.transactionDate = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.direction = const Value.absent(),
+    this.description = const Value.absent(),
+    this.walletId = const Value.absent(),
+    this.walletName = const Value.absent(),
+    this.counterpartWalletId = const Value.absent(),
+    this.counterpartWalletName = const Value.absent(),
+    this.counterpartName = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.categoryName = const Value.absent(),
+    this.reversalOfId = const Value.absent(),
+    this.correctionOfId = const Value.absent(),
+    this.syncState = const Value.absent(),
+    this.errorMessage = const Value.absent(),
     this.serverVersion = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
-  LocalWalletsCompanion.insert({
-    required String id,
-    required String ownerId,
-    required String householdId,
-    required String name,
-    required String walletType,
-    this.balanceMinor = const Value.absent(),
-    this.isShared = const Value.absent(),
-    this.active = const Value.absent(),
+  LocalTransactionsCompanion.insert({
+    required String localId,
+    this.serverId = const Value.absent(),
+    this.clientReferenceId = const Value.absent(),
+    required String ownerUserId,
+    required String kind,
+    required String status,
+    required String scope,
+    required String privacy,
+    required bool isOwner,
+    required DateTime transactionDate,
+    required String amount,
+    this.direction = const Value.absent(),
+    this.description = const Value.absent(),
+    this.walletId = const Value.absent(),
+    this.walletName = const Value.absent(),
+    this.counterpartWalletId = const Value.absent(),
+    this.counterpartWalletName = const Value.absent(),
+    this.counterpartName = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.categoryName = const Value.absent(),
+    this.reversalOfId = const Value.absent(),
+    this.correctionOfId = const Value.absent(),
+    required String syncState,
+    this.errorMessage = const Value.absent(),
     this.serverVersion = const Value.absent(),
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
-  }) : id = Value(id),
-       ownerId = Value(ownerId),
-       householdId = Value(householdId),
-       name = Value(name),
-       walletType = Value(walletType),
+  }) : localId = Value(localId),
+       ownerUserId = Value(ownerUserId),
+       kind = Value(kind),
+       status = Value(status),
+       scope = Value(scope),
+       privacy = Value(privacy),
+       isOwner = Value(isOwner),
+       transactionDate = Value(transactionDate),
+       amount = Value(amount),
+       syncState = Value(syncState),
        updatedAt = Value(updatedAt);
-  static Insertable<LocalWallet> custom({
-    Expression<String>? id,
-    Expression<String>? ownerId,
-    Expression<String>? householdId,
-    Expression<String>? name,
-    Expression<String>? walletType,
-    Expression<BigInt>? balanceMinor,
-    Expression<bool>? isShared,
-    Expression<bool>? active,
+  static Insertable<LocalTransaction> custom({
+    Expression<String>? localId,
+    Expression<String>? serverId,
+    Expression<String>? clientReferenceId,
+    Expression<String>? ownerUserId,
+    Expression<String>? kind,
+    Expression<String>? status,
+    Expression<String>? scope,
+    Expression<String>? privacy,
+    Expression<bool>? isOwner,
+    Expression<DateTime>? transactionDate,
+    Expression<String>? amount,
+    Expression<String>? direction,
+    Expression<String>? description,
+    Expression<String>? walletId,
+    Expression<String>? walletName,
+    Expression<String>? counterpartWalletId,
+    Expression<String>? counterpartWalletName,
+    Expression<String>? counterpartName,
+    Expression<String>? categoryId,
+    Expression<String>? categoryName,
+    Expression<String>? reversalOfId,
+    Expression<String>? correctionOfId,
+    Expression<String>? syncState,
+    Expression<String>? errorMessage,
     Expression<int>? serverVersion,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (ownerId != null) 'owner_id': ownerId,
-      if (householdId != null) 'household_id': householdId,
-      if (name != null) 'name': name,
-      if (walletType != null) 'wallet_type': walletType,
-      if (balanceMinor != null) 'balance_minor': balanceMinor,
-      if (isShared != null) 'is_shared': isShared,
-      if (active != null) 'active': active,
+      if (localId != null) 'local_id': localId,
+      if (serverId != null) 'server_id': serverId,
+      if (clientReferenceId != null) 'client_reference_id': clientReferenceId,
+      if (ownerUserId != null) 'owner_user_id': ownerUserId,
+      if (kind != null) 'kind': kind,
+      if (status != null) 'status': status,
+      if (scope != null) 'scope': scope,
+      if (privacy != null) 'privacy': privacy,
+      if (isOwner != null) 'is_owner': isOwner,
+      if (transactionDate != null) 'transaction_date': transactionDate,
+      if (amount != null) 'amount': amount,
+      if (direction != null) 'direction': direction,
+      if (description != null) 'description': description,
+      if (walletId != null) 'wallet_id': walletId,
+      if (walletName != null) 'wallet_name': walletName,
+      if (counterpartWalletId != null)
+        'counterpart_wallet_id': counterpartWalletId,
+      if (counterpartWalletName != null)
+        'counterpart_wallet_name': counterpartWalletName,
+      if (counterpartName != null) 'counterpart_name': counterpartName,
+      if (categoryId != null) 'category_id': categoryId,
+      if (categoryName != null) 'category_name': categoryName,
+      if (reversalOfId != null) 'reversal_of_id': reversalOfId,
+      if (correctionOfId != null) 'correction_of_id': correctionOfId,
+      if (syncState != null) 'sync_state': syncState,
+      if (errorMessage != null) 'error_message': errorMessage,
       if (serverVersion != null) 'server_version': serverVersion,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
 
-  LocalWalletsCompanion copyWith({
-    Value<String>? id,
-    Value<String>? ownerId,
-    Value<String>? householdId,
-    Value<String>? name,
-    Value<String>? walletType,
-    Value<BigInt>? balanceMinor,
-    Value<bool>? isShared,
-    Value<bool>? active,
+  LocalTransactionsCompanion copyWith({
+    Value<String>? localId,
+    Value<String?>? serverId,
+    Value<String?>? clientReferenceId,
+    Value<String>? ownerUserId,
+    Value<String>? kind,
+    Value<String>? status,
+    Value<String>? scope,
+    Value<String>? privacy,
+    Value<bool>? isOwner,
+    Value<DateTime>? transactionDate,
+    Value<String>? amount,
+    Value<String?>? direction,
+    Value<String?>? description,
+    Value<String?>? walletId,
+    Value<String?>? walletName,
+    Value<String?>? counterpartWalletId,
+    Value<String?>? counterpartWalletName,
+    Value<String?>? counterpartName,
+    Value<String?>? categoryId,
+    Value<String?>? categoryName,
+    Value<String?>? reversalOfId,
+    Value<String?>? correctionOfId,
+    Value<String>? syncState,
+    Value<String?>? errorMessage,
     Value<int>? serverVersion,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
-    return LocalWalletsCompanion(
-      id: id ?? this.id,
-      ownerId: ownerId ?? this.ownerId,
-      householdId: householdId ?? this.householdId,
-      name: name ?? this.name,
-      walletType: walletType ?? this.walletType,
-      balanceMinor: balanceMinor ?? this.balanceMinor,
-      isShared: isShared ?? this.isShared,
-      active: active ?? this.active,
+    return LocalTransactionsCompanion(
+      localId: localId ?? this.localId,
+      serverId: serverId ?? this.serverId,
+      clientReferenceId: clientReferenceId ?? this.clientReferenceId,
+      ownerUserId: ownerUserId ?? this.ownerUserId,
+      kind: kind ?? this.kind,
+      status: status ?? this.status,
+      scope: scope ?? this.scope,
+      privacy: privacy ?? this.privacy,
+      isOwner: isOwner ?? this.isOwner,
+      transactionDate: transactionDate ?? this.transactionDate,
+      amount: amount ?? this.amount,
+      direction: direction ?? this.direction,
+      description: description ?? this.description,
+      walletId: walletId ?? this.walletId,
+      walletName: walletName ?? this.walletName,
+      counterpartWalletId: counterpartWalletId ?? this.counterpartWalletId,
+      counterpartWalletName:
+          counterpartWalletName ?? this.counterpartWalletName,
+      counterpartName: counterpartName ?? this.counterpartName,
+      categoryId: categoryId ?? this.categoryId,
+      categoryName: categoryName ?? this.categoryName,
+      reversalOfId: reversalOfId ?? this.reversalOfId,
+      correctionOfId: correctionOfId ?? this.correctionOfId,
+      syncState: syncState ?? this.syncState,
+      errorMessage: errorMessage ?? this.errorMessage,
       serverVersion: serverVersion ?? this.serverVersion,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -571,29 +2117,81 @@ class LocalWalletsCompanion extends UpdateCompanion<LocalWallet> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<String>(id.value);
+    if (localId.present) {
+      map['local_id'] = Variable<String>(localId.value);
     }
-    if (ownerId.present) {
-      map['owner_id'] = Variable<String>(ownerId.value);
+    if (serverId.present) {
+      map['server_id'] = Variable<String>(serverId.value);
     }
-    if (householdId.present) {
-      map['household_id'] = Variable<String>(householdId.value);
+    if (clientReferenceId.present) {
+      map['client_reference_id'] = Variable<String>(clientReferenceId.value);
     }
-    if (name.present) {
-      map['name'] = Variable<String>(name.value);
+    if (ownerUserId.present) {
+      map['owner_user_id'] = Variable<String>(ownerUserId.value);
     }
-    if (walletType.present) {
-      map['wallet_type'] = Variable<String>(walletType.value);
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
     }
-    if (balanceMinor.present) {
-      map['balance_minor'] = Variable<BigInt>(balanceMinor.value);
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
     }
-    if (isShared.present) {
-      map['is_shared'] = Variable<bool>(isShared.value);
+    if (scope.present) {
+      map['scope'] = Variable<String>(scope.value);
     }
-    if (active.present) {
-      map['active'] = Variable<bool>(active.value);
+    if (privacy.present) {
+      map['privacy'] = Variable<String>(privacy.value);
+    }
+    if (isOwner.present) {
+      map['is_owner'] = Variable<bool>(isOwner.value);
+    }
+    if (transactionDate.present) {
+      map['transaction_date'] = Variable<DateTime>(transactionDate.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<String>(amount.value);
+    }
+    if (direction.present) {
+      map['direction'] = Variable<String>(direction.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (walletId.present) {
+      map['wallet_id'] = Variable<String>(walletId.value);
+    }
+    if (walletName.present) {
+      map['wallet_name'] = Variable<String>(walletName.value);
+    }
+    if (counterpartWalletId.present) {
+      map['counterpart_wallet_id'] = Variable<String>(
+        counterpartWalletId.value,
+      );
+    }
+    if (counterpartWalletName.present) {
+      map['counterpart_wallet_name'] = Variable<String>(
+        counterpartWalletName.value,
+      );
+    }
+    if (counterpartName.present) {
+      map['counterpart_name'] = Variable<String>(counterpartName.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (categoryName.present) {
+      map['category_name'] = Variable<String>(categoryName.value);
+    }
+    if (reversalOfId.present) {
+      map['reversal_of_id'] = Variable<String>(reversalOfId.value);
+    }
+    if (correctionOfId.present) {
+      map['correction_of_id'] = Variable<String>(correctionOfId.value);
+    }
+    if (syncState.present) {
+      map['sync_state'] = Variable<String>(syncState.value);
+    }
+    if (errorMessage.present) {
+      map['error_message'] = Variable<String>(errorMessage.value);
     }
     if (serverVersion.present) {
       map['server_version'] = Variable<int>(serverVersion.value);
@@ -609,15 +2207,31 @@ class LocalWalletsCompanion extends UpdateCompanion<LocalWallet> {
 
   @override
   String toString() {
-    return (StringBuffer('LocalWalletsCompanion(')
-          ..write('id: $id, ')
-          ..write('ownerId: $ownerId, ')
-          ..write('householdId: $householdId, ')
-          ..write('name: $name, ')
-          ..write('walletType: $walletType, ')
-          ..write('balanceMinor: $balanceMinor, ')
-          ..write('isShared: $isShared, ')
-          ..write('active: $active, ')
+    return (StringBuffer('LocalTransactionsCompanion(')
+          ..write('localId: $localId, ')
+          ..write('serverId: $serverId, ')
+          ..write('clientReferenceId: $clientReferenceId, ')
+          ..write('ownerUserId: $ownerUserId, ')
+          ..write('kind: $kind, ')
+          ..write('status: $status, ')
+          ..write('scope: $scope, ')
+          ..write('privacy: $privacy, ')
+          ..write('isOwner: $isOwner, ')
+          ..write('transactionDate: $transactionDate, ')
+          ..write('amount: $amount, ')
+          ..write('direction: $direction, ')
+          ..write('description: $description, ')
+          ..write('walletId: $walletId, ')
+          ..write('walletName: $walletName, ')
+          ..write('counterpartWalletId: $counterpartWalletId, ')
+          ..write('counterpartWalletName: $counterpartWalletName, ')
+          ..write('counterpartName: $counterpartName, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('categoryName: $categoryName, ')
+          ..write('reversalOfId: $reversalOfId, ')
+          ..write('correctionOfId: $correctionOfId, ')
+          ..write('syncState: $syncState, ')
+          ..write('errorMessage: $errorMessage, ')
           ..write('serverVersion: $serverVersion, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -736,6 +2350,29 @@ class $PendingMutationsTable extends PendingMutations
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _ownerUserIdMeta = const VerificationMeta(
+    'ownerUserId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUserId = GeneratedColumn<String>(
+    'owner_user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _localTransactionIdMeta =
+      const VerificationMeta('localTransactionId');
+  @override
+  late final GeneratedColumn<String> localTransactionId =
+      GeneratedColumn<String>(
+        'local_transaction_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     clientReferenceId,
@@ -747,6 +2384,8 @@ class $PendingMutationsTable extends PendingMutations
     lastError,
     createdAt,
     updatedAt,
+    ownerUserId,
+    localTransactionId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -832,6 +2471,24 @@ class $PendingMutationsTable extends PendingMutations
         updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
       );
     }
+    if (data.containsKey('owner_user_id')) {
+      context.handle(
+        _ownerUserIdMeta,
+        ownerUserId.isAcceptableOrUnknown(
+          data['owner_user_id']!,
+          _ownerUserIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('local_transaction_id')) {
+      context.handle(
+        _localTransactionIdMeta,
+        localTransactionId.isAcceptableOrUnknown(
+          data['local_transaction_id']!,
+          _localTransactionIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -877,6 +2534,14 @@ class $PendingMutationsTable extends PendingMutations
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
       )!,
+      ownerUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_user_id'],
+      )!,
+      localTransactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_transaction_id'],
+      ),
     );
   }
 
@@ -896,6 +2561,14 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
   final String? lastError;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// Account that queued the mutation; it is only ever pushed for that
+  /// account. Empty for items queued by app 0.1.0 (adopted on next sign-in).
+  final String ownerUserId;
+
+  /// The `LocalTransactions.localId` this mutation creates or changes; null
+  /// for items queued by app 0.1.0.
+  final String? localTransactionId;
   const PendingMutation({
     required this.clientReferenceId,
     required this.operation,
@@ -906,6 +2579,8 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
     this.lastError,
     required this.createdAt,
     required this.updatedAt,
+    required this.ownerUserId,
+    this.localTransactionId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -923,6 +2598,10 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['owner_user_id'] = Variable<String>(ownerUserId);
+    if (!nullToAbsent || localTransactionId != null) {
+      map['local_transaction_id'] = Variable<String>(localTransactionId);
+    }
     return map;
   }
 
@@ -941,6 +2620,10 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
           : Value(lastError),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
+      ownerUserId: Value(ownerUserId),
+      localTransactionId: localTransactionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(localTransactionId),
     );
   }
 
@@ -959,6 +2642,10 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
       lastError: serializer.fromJson<String?>(json['lastError']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      ownerUserId: serializer.fromJson<String>(json['ownerUserId']),
+      localTransactionId: serializer.fromJson<String?>(
+        json['localTransactionId'],
+      ),
     );
   }
   @override
@@ -974,6 +2661,8 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
       'lastError': serializer.toJson<String?>(lastError),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'ownerUserId': serializer.toJson<String>(ownerUserId),
+      'localTransactionId': serializer.toJson<String?>(localTransactionId),
     };
   }
 
@@ -987,6 +2676,8 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
     Value<String?> lastError = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? ownerUserId,
+    Value<String?> localTransactionId = const Value.absent(),
   }) => PendingMutation(
     clientReferenceId: clientReferenceId ?? this.clientReferenceId,
     operation: operation ?? this.operation,
@@ -997,6 +2688,10 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
     lastError: lastError.present ? lastError.value : this.lastError,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    ownerUserId: ownerUserId ?? this.ownerUserId,
+    localTransactionId: localTransactionId.present
+        ? localTransactionId.value
+        : this.localTransactionId,
   );
   PendingMutation copyWithCompanion(PendingMutationsCompanion data) {
     return PendingMutation(
@@ -1019,6 +2714,12 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
       lastError: data.lastError.present ? data.lastError.value : this.lastError,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      ownerUserId: data.ownerUserId.present
+          ? data.ownerUserId.value
+          : this.ownerUserId,
+      localTransactionId: data.localTransactionId.present
+          ? data.localTransactionId.value
+          : this.localTransactionId,
     );
   }
 
@@ -1033,7 +2734,9 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
           ..write('attemptCount: $attemptCount, ')
           ..write('lastError: $lastError, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('ownerUserId: $ownerUserId, ')
+          ..write('localTransactionId: $localTransactionId')
           ..write(')'))
         .toString();
   }
@@ -1049,6 +2752,8 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
     lastError,
     createdAt,
     updatedAt,
+    ownerUserId,
+    localTransactionId,
   );
   @override
   bool operator ==(Object other) =>
@@ -1062,7 +2767,9 @@ class PendingMutation extends DataClass implements Insertable<PendingMutation> {
           other.attemptCount == this.attemptCount &&
           other.lastError == this.lastError &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.ownerUserId == this.ownerUserId &&
+          other.localTransactionId == this.localTransactionId);
 }
 
 class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
@@ -1075,6 +2782,8 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
   final Value<String?> lastError;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
+  final Value<String> ownerUserId;
+  final Value<String?> localTransactionId;
   final Value<int> rowid;
   const PendingMutationsCompanion({
     this.clientReferenceId = const Value.absent(),
@@ -1086,6 +2795,8 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
     this.lastError = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.ownerUserId = const Value.absent(),
+    this.localTransactionId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PendingMutationsCompanion.insert({
@@ -1098,6 +2809,8 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
     this.lastError = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.ownerUserId = const Value.absent(),
+    this.localTransactionId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : clientReferenceId = Value(clientReferenceId),
        operation = Value(operation),
@@ -1112,6 +2825,8 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
     Expression<String>? lastError,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
+    Expression<String>? ownerUserId,
+    Expression<String>? localTransactionId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1124,6 +2839,9 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
       if (lastError != null) 'last_error': lastError,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (ownerUserId != null) 'owner_user_id': ownerUserId,
+      if (localTransactionId != null)
+        'local_transaction_id': localTransactionId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1138,6 +2856,8 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
     Value<String?>? lastError,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
+    Value<String>? ownerUserId,
+    Value<String?>? localTransactionId,
     Value<int>? rowid,
   }) {
     return PendingMutationsCompanion(
@@ -1150,6 +2870,8 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
       lastError: lastError ?? this.lastError,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      ownerUserId: ownerUserId ?? this.ownerUserId,
+      localTransactionId: localTransactionId ?? this.localTransactionId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1184,6 +2906,12 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (ownerUserId.present) {
+      map['owner_user_id'] = Variable<String>(ownerUserId.value);
+    }
+    if (localTransactionId.present) {
+      map['local_transaction_id'] = Variable<String>(localTransactionId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1202,6 +2930,8 @@ class PendingMutationsCompanion extends UpdateCompanion<PendingMutation> {
           ..write('lastError: $lastError, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('ownerUserId: $ownerUserId, ')
+          ..write('localTransactionId: $localTransactionId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4842,6 +6572,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $LocalWalletsTable localWallets = $LocalWalletsTable(this);
+  late final $LocalCategoriesTable localCategories = $LocalCategoriesTable(
+    this,
+  );
+  late final $LocalDashboardTable localDashboard = $LocalDashboardTable(this);
+  late final $LocalTransactionsTable localTransactions =
+      $LocalTransactionsTable(this);
   late final $PendingMutationsTable pendingMutations = $PendingMutationsTable(
     this,
   );
@@ -4860,12 +6596,27 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $LocalCreditInstallmentsTable(this);
   late final $LocalDescriptionHintsTable localDescriptionHints =
       $LocalDescriptionHintsTable(this);
+  late final Index localTransactionsDateIdx = Index(
+    'local_transactions_date_idx',
+    'CREATE INDEX local_transactions_date_idx ON local_transactions (transaction_date)',
+  );
+  late final Index localTransactionsCategoryIdx = Index(
+    'local_transactions_category_idx',
+    'CREATE INDEX local_transactions_category_idx ON local_transactions (category_id)',
+  );
+  late final Index localTransactionsWalletIdx = Index(
+    'local_transactions_wallet_idx',
+    'CREATE INDEX local_transactions_wallet_idx ON local_transactions (wallet_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     localWallets,
+    localCategories,
+    localDashboard,
+    localTransactions,
     pendingMutations,
     cachedSyncChanges,
     syncCursors,
@@ -4875,35 +6626,24 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localCreditNotifications,
     localCreditInstallments,
     localDescriptionHints,
+    localTransactionsDateIdx,
+    localTransactionsCategoryIdx,
+    localTransactionsWalletIdx,
   ];
 }
 
 typedef $$LocalWalletsTableCreateCompanionBuilder =
     LocalWalletsCompanion Function({
       required String id,
-      required String ownerId,
-      required String householdId,
-      required String name,
-      required String walletType,
-      Value<BigInt> balanceMinor,
-      Value<bool> isShared,
-      Value<bool> active,
-      Value<int> serverVersion,
-      required DateTime updatedAt,
+      required String payloadJson,
+      required int sortIndex,
       Value<int> rowid,
     });
 typedef $$LocalWalletsTableUpdateCompanionBuilder =
     LocalWalletsCompanion Function({
       Value<String> id,
-      Value<String> ownerId,
-      Value<String> householdId,
-      Value<String> name,
-      Value<String> walletType,
-      Value<BigInt> balanceMinor,
-      Value<bool> isShared,
-      Value<bool> active,
-      Value<int> serverVersion,
-      Value<DateTime> updatedAt,
+      Value<String> payloadJson,
+      Value<int> sortIndex,
       Value<int> rowid,
     });
 
@@ -4921,48 +6661,13 @@ class $$LocalWalletsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get ownerId => $composableBuilder(
-    column: $table.ownerId,
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get householdId => $composableBuilder(
-    column: $table.householdId,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get name => $composableBuilder(
-    column: $table.name,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get walletType => $composableBuilder(
-    column: $table.walletType,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<BigInt> get balanceMinor => $composableBuilder(
-    column: $table.balanceMinor,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get isShared => $composableBuilder(
-    column: $table.isShared,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get active => $composableBuilder(
-    column: $table.active,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get serverVersion => $composableBuilder(
-    column: $table.serverVersion,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
-    column: $table.updatedAt,
+  ColumnFilters<int> get sortIndex => $composableBuilder(
+    column: $table.sortIndex,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4981,48 +6686,13 @@ class $$LocalWalletsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get ownerId => $composableBuilder(
-    column: $table.ownerId,
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get householdId => $composableBuilder(
-    column: $table.householdId,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get name => $composableBuilder(
-    column: $table.name,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get walletType => $composableBuilder(
-    column: $table.walletType,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<BigInt> get balanceMinor => $composableBuilder(
-    column: $table.balanceMinor,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<bool> get isShared => $composableBuilder(
-    column: $table.isShared,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<bool> get active => $composableBuilder(
-    column: $table.active,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get serverVersion => $composableBuilder(
-    column: $table.serverVersion,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
-    column: $table.updatedAt,
+  ColumnOrderings<int> get sortIndex => $composableBuilder(
+    column: $table.sortIndex,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -5039,40 +6709,13 @@ class $$LocalWalletsTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<String> get ownerId =>
-      $composableBuilder(column: $table.ownerId, builder: (column) => column);
-
-  GeneratedColumn<String> get householdId => $composableBuilder(
-    column: $table.householdId,
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get name =>
-      $composableBuilder(column: $table.name, builder: (column) => column);
-
-  GeneratedColumn<String> get walletType => $composableBuilder(
-    column: $table.walletType,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<BigInt> get balanceMinor => $composableBuilder(
-    column: $table.balanceMinor,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<bool> get isShared =>
-      $composableBuilder(column: $table.isShared, builder: (column) => column);
-
-  GeneratedColumn<bool> get active =>
-      $composableBuilder(column: $table.active, builder: (column) => column);
-
-  GeneratedColumn<int> get serverVersion => $composableBuilder(
-    column: $table.serverVersion,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<DateTime> get updatedAt =>
-      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+  GeneratedColumn<int> get sortIndex =>
+      $composableBuilder(column: $table.sortIndex, builder: (column) => column);
 }
 
 class $$LocalWalletsTableTableManager
@@ -5107,53 +6750,25 @@ class $$LocalWalletsTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
-                Value<String> ownerId = const Value.absent(),
-                Value<String> householdId = const Value.absent(),
-                Value<String> name = const Value.absent(),
-                Value<String> walletType = const Value.absent(),
-                Value<BigInt> balanceMinor = const Value.absent(),
-                Value<bool> isShared = const Value.absent(),
-                Value<bool> active = const Value.absent(),
-                Value<int> serverVersion = const Value.absent(),
-                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<int> sortIndex = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalWalletsCompanion(
                 id: id,
-                ownerId: ownerId,
-                householdId: householdId,
-                name: name,
-                walletType: walletType,
-                balanceMinor: balanceMinor,
-                isShared: isShared,
-                active: active,
-                serverVersion: serverVersion,
-                updatedAt: updatedAt,
+                payloadJson: payloadJson,
+                sortIndex: sortIndex,
                 rowid: rowid,
               ),
           createCompanionCallback:
               ({
                 required String id,
-                required String ownerId,
-                required String householdId,
-                required String name,
-                required String walletType,
-                Value<BigInt> balanceMinor = const Value.absent(),
-                Value<bool> isShared = const Value.absent(),
-                Value<bool> active = const Value.absent(),
-                Value<int> serverVersion = const Value.absent(),
-                required DateTime updatedAt,
+                required String payloadJson,
+                required int sortIndex,
                 Value<int> rowid = const Value.absent(),
               }) => LocalWalletsCompanion.insert(
                 id: id,
-                ownerId: ownerId,
-                householdId: householdId,
-                name: name,
-                walletType: walletType,
-                balanceMinor: balanceMinor,
-                isShared: isShared,
-                active: active,
-                serverVersion: serverVersion,
-                updatedAt: updatedAt,
+                payloadJson: payloadJson,
+                sortIndex: sortIndex,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -5181,6 +6796,963 @@ typedef $$LocalWalletsTableProcessedTableManager =
       LocalWallet,
       PrefetchHooks Function()
     >;
+typedef $$LocalCategoriesTableCreateCompanionBuilder =
+    LocalCategoriesCompanion Function({
+      required String id,
+      required String payloadJson,
+      Value<int> rowid,
+    });
+typedef $$LocalCategoriesTableUpdateCompanionBuilder =
+    LocalCategoriesCompanion Function({
+      Value<String> id,
+      Value<String> payloadJson,
+      Value<int> rowid,
+    });
+
+class $$LocalCategoriesTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalCategoriesTable> {
+  $$LocalCategoriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalCategoriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalCategoriesTable> {
+  $$LocalCategoriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalCategoriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalCategoriesTable> {
+  $$LocalCategoriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+}
+
+class $$LocalCategoriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalCategoriesTable,
+          LocalCategory,
+          $$LocalCategoriesTableFilterComposer,
+          $$LocalCategoriesTableOrderingComposer,
+          $$LocalCategoriesTableAnnotationComposer,
+          $$LocalCategoriesTableCreateCompanionBuilder,
+          $$LocalCategoriesTableUpdateCompanionBuilder,
+          (
+            LocalCategory,
+            BaseReferences<_$AppDatabase, $LocalCategoriesTable, LocalCategory>,
+          ),
+          LocalCategory,
+          PrefetchHooks Function()
+        > {
+  $$LocalCategoriesTableTableManager(
+    _$AppDatabase db,
+    $LocalCategoriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalCategoriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalCategoriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalCategoriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalCategoriesCompanion(
+                id: id,
+                payloadJson: payloadJson,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String payloadJson,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalCategoriesCompanion.insert(
+                id: id,
+                payloadJson: payloadJson,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalCategoriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalCategoriesTable,
+      LocalCategory,
+      $$LocalCategoriesTableFilterComposer,
+      $$LocalCategoriesTableOrderingComposer,
+      $$LocalCategoriesTableAnnotationComposer,
+      $$LocalCategoriesTableCreateCompanionBuilder,
+      $$LocalCategoriesTableUpdateCompanionBuilder,
+      (
+        LocalCategory,
+        BaseReferences<_$AppDatabase, $LocalCategoriesTable, LocalCategory>,
+      ),
+      LocalCategory,
+      PrefetchHooks Function()
+    >;
+typedef $$LocalDashboardTableCreateCompanionBuilder =
+    LocalDashboardCompanion Function({
+      required String key,
+      required String payloadJson,
+      required DateTime syncedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalDashboardTableUpdateCompanionBuilder =
+    LocalDashboardCompanion Function({
+      Value<String> key,
+      Value<String> payloadJson,
+      Value<DateTime> syncedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalDashboardTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalDashboardTable> {
+  $$LocalDashboardTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get syncedAt => $composableBuilder(
+    column: $table.syncedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalDashboardTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalDashboardTable> {
+  $$LocalDashboardTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get syncedAt => $composableBuilder(
+    column: $table.syncedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalDashboardTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalDashboardTable> {
+  $$LocalDashboardTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get syncedAt =>
+      $composableBuilder(column: $table.syncedAt, builder: (column) => column);
+}
+
+class $$LocalDashboardTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalDashboardTable,
+          LocalDashboardData,
+          $$LocalDashboardTableFilterComposer,
+          $$LocalDashboardTableOrderingComposer,
+          $$LocalDashboardTableAnnotationComposer,
+          $$LocalDashboardTableCreateCompanionBuilder,
+          $$LocalDashboardTableUpdateCompanionBuilder,
+          (
+            LocalDashboardData,
+            BaseReferences<
+              _$AppDatabase,
+              $LocalDashboardTable,
+              LocalDashboardData
+            >,
+          ),
+          LocalDashboardData,
+          PrefetchHooks Function()
+        > {
+  $$LocalDashboardTableTableManager(
+    _$AppDatabase db,
+    $LocalDashboardTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalDashboardTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalDashboardTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalDashboardTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<DateTime> syncedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalDashboardCompanion(
+                key: key,
+                payloadJson: payloadJson,
+                syncedAt: syncedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String payloadJson,
+                required DateTime syncedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalDashboardCompanion.insert(
+                key: key,
+                payloadJson: payloadJson,
+                syncedAt: syncedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalDashboardTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalDashboardTable,
+      LocalDashboardData,
+      $$LocalDashboardTableFilterComposer,
+      $$LocalDashboardTableOrderingComposer,
+      $$LocalDashboardTableAnnotationComposer,
+      $$LocalDashboardTableCreateCompanionBuilder,
+      $$LocalDashboardTableUpdateCompanionBuilder,
+      (
+        LocalDashboardData,
+        BaseReferences<_$AppDatabase, $LocalDashboardTable, LocalDashboardData>,
+      ),
+      LocalDashboardData,
+      PrefetchHooks Function()
+    >;
+typedef $$LocalTransactionsTableCreateCompanionBuilder =
+    LocalTransactionsCompanion Function({
+      required String localId,
+      Value<String?> serverId,
+      Value<String?> clientReferenceId,
+      required String ownerUserId,
+      required String kind,
+      required String status,
+      required String scope,
+      required String privacy,
+      required bool isOwner,
+      required DateTime transactionDate,
+      required String amount,
+      Value<String?> direction,
+      Value<String?> description,
+      Value<String?> walletId,
+      Value<String?> walletName,
+      Value<String?> counterpartWalletId,
+      Value<String?> counterpartWalletName,
+      Value<String?> counterpartName,
+      Value<String?> categoryId,
+      Value<String?> categoryName,
+      Value<String?> reversalOfId,
+      Value<String?> correctionOfId,
+      required String syncState,
+      Value<String?> errorMessage,
+      Value<int> serverVersion,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalTransactionsTableUpdateCompanionBuilder =
+    LocalTransactionsCompanion Function({
+      Value<String> localId,
+      Value<String?> serverId,
+      Value<String?> clientReferenceId,
+      Value<String> ownerUserId,
+      Value<String> kind,
+      Value<String> status,
+      Value<String> scope,
+      Value<String> privacy,
+      Value<bool> isOwner,
+      Value<DateTime> transactionDate,
+      Value<String> amount,
+      Value<String?> direction,
+      Value<String?> description,
+      Value<String?> walletId,
+      Value<String?> walletName,
+      Value<String?> counterpartWalletId,
+      Value<String?> counterpartWalletName,
+      Value<String?> counterpartName,
+      Value<String?> categoryId,
+      Value<String?> categoryName,
+      Value<String?> reversalOfId,
+      Value<String?> correctionOfId,
+      Value<String> syncState,
+      Value<String?> errorMessage,
+      Value<int> serverVersion,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalTransactionsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalTransactionsTable> {
+  $$LocalTransactionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get localId => $composableBuilder(
+    column: $table.localId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get clientReferenceId => $composableBuilder(
+    column: $table.clientReferenceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUserId => $composableBuilder(
+    column: $table.ownerUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get privacy => $composableBuilder(
+    column: $table.privacy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isOwner => $composableBuilder(
+    column: $table.isOwner,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get transactionDate => $composableBuilder(
+    column: $table.transactionDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get direction => $composableBuilder(
+    column: $table.direction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get walletId => $composableBuilder(
+    column: $table.walletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get walletName => $composableBuilder(
+    column: $table.walletName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get counterpartWalletId => $composableBuilder(
+    column: $table.counterpartWalletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get counterpartWalletName => $composableBuilder(
+    column: $table.counterpartWalletName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get counterpartName => $composableBuilder(
+    column: $table.counterpartName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoryName => $composableBuilder(
+    column: $table.categoryName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reversalOfId => $composableBuilder(
+    column: $table.reversalOfId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get correctionOfId => $composableBuilder(
+    column: $table.correctionOfId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncState => $composableBuilder(
+    column: $table.syncState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverVersion => $composableBuilder(
+    column: $table.serverVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalTransactionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalTransactionsTable> {
+  $$LocalTransactionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get localId => $composableBuilder(
+    column: $table.localId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get clientReferenceId => $composableBuilder(
+    column: $table.clientReferenceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUserId => $composableBuilder(
+    column: $table.ownerUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get privacy => $composableBuilder(
+    column: $table.privacy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isOwner => $composableBuilder(
+    column: $table.isOwner,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get transactionDate => $composableBuilder(
+    column: $table.transactionDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get direction => $composableBuilder(
+    column: $table.direction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get walletId => $composableBuilder(
+    column: $table.walletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get walletName => $composableBuilder(
+    column: $table.walletName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get counterpartWalletId => $composableBuilder(
+    column: $table.counterpartWalletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get counterpartWalletName => $composableBuilder(
+    column: $table.counterpartWalletName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get counterpartName => $composableBuilder(
+    column: $table.counterpartName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoryName => $composableBuilder(
+    column: $table.categoryName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reversalOfId => $composableBuilder(
+    column: $table.reversalOfId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get correctionOfId => $composableBuilder(
+    column: $table.correctionOfId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncState => $composableBuilder(
+    column: $table.syncState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverVersion => $composableBuilder(
+    column: $table.serverVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalTransactionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalTransactionsTable> {
+  $$LocalTransactionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get localId =>
+      $composableBuilder(column: $table.localId, builder: (column) => column);
+
+  GeneratedColumn<String> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get clientReferenceId => $composableBuilder(
+    column: $table.clientReferenceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerUserId => $composableBuilder(
+    column: $table.ownerUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get scope =>
+      $composableBuilder(column: $table.scope, builder: (column) => column);
+
+  GeneratedColumn<String> get privacy =>
+      $composableBuilder(column: $table.privacy, builder: (column) => column);
+
+  GeneratedColumn<bool> get isOwner =>
+      $composableBuilder(column: $table.isOwner, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get transactionDate => $composableBuilder(
+    column: $table.transactionDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<String> get direction =>
+      $composableBuilder(column: $table.direction, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get walletId =>
+      $composableBuilder(column: $table.walletId, builder: (column) => column);
+
+  GeneratedColumn<String> get walletName => $composableBuilder(
+    column: $table.walletName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get counterpartWalletId => $composableBuilder(
+    column: $table.counterpartWalletId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get counterpartWalletName => $composableBuilder(
+    column: $table.counterpartWalletName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get counterpartName => $composableBuilder(
+    column: $table.counterpartName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get categoryName => $composableBuilder(
+    column: $table.categoryName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reversalOfId => $composableBuilder(
+    column: $table.reversalOfId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get correctionOfId => $composableBuilder(
+    column: $table.correctionOfId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get syncState =>
+      $composableBuilder(column: $table.syncState, builder: (column) => column);
+
+  GeneratedColumn<String> get errorMessage => $composableBuilder(
+    column: $table.errorMessage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get serverVersion => $composableBuilder(
+    column: $table.serverVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LocalTransactionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalTransactionsTable,
+          LocalTransaction,
+          $$LocalTransactionsTableFilterComposer,
+          $$LocalTransactionsTableOrderingComposer,
+          $$LocalTransactionsTableAnnotationComposer,
+          $$LocalTransactionsTableCreateCompanionBuilder,
+          $$LocalTransactionsTableUpdateCompanionBuilder,
+          (
+            LocalTransaction,
+            BaseReferences<
+              _$AppDatabase,
+              $LocalTransactionsTable,
+              LocalTransaction
+            >,
+          ),
+          LocalTransaction,
+          PrefetchHooks Function()
+        > {
+  $$LocalTransactionsTableTableManager(
+    _$AppDatabase db,
+    $LocalTransactionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalTransactionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalTransactionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalTransactionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> localId = const Value.absent(),
+                Value<String?> serverId = const Value.absent(),
+                Value<String?> clientReferenceId = const Value.absent(),
+                Value<String> ownerUserId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String> scope = const Value.absent(),
+                Value<String> privacy = const Value.absent(),
+                Value<bool> isOwner = const Value.absent(),
+                Value<DateTime> transactionDate = const Value.absent(),
+                Value<String> amount = const Value.absent(),
+                Value<String?> direction = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<String?> walletId = const Value.absent(),
+                Value<String?> walletName = const Value.absent(),
+                Value<String?> counterpartWalletId = const Value.absent(),
+                Value<String?> counterpartWalletName = const Value.absent(),
+                Value<String?> counterpartName = const Value.absent(),
+                Value<String?> categoryId = const Value.absent(),
+                Value<String?> categoryName = const Value.absent(),
+                Value<String?> reversalOfId = const Value.absent(),
+                Value<String?> correctionOfId = const Value.absent(),
+                Value<String> syncState = const Value.absent(),
+                Value<String?> errorMessage = const Value.absent(),
+                Value<int> serverVersion = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalTransactionsCompanion(
+                localId: localId,
+                serverId: serverId,
+                clientReferenceId: clientReferenceId,
+                ownerUserId: ownerUserId,
+                kind: kind,
+                status: status,
+                scope: scope,
+                privacy: privacy,
+                isOwner: isOwner,
+                transactionDate: transactionDate,
+                amount: amount,
+                direction: direction,
+                description: description,
+                walletId: walletId,
+                walletName: walletName,
+                counterpartWalletId: counterpartWalletId,
+                counterpartWalletName: counterpartWalletName,
+                counterpartName: counterpartName,
+                categoryId: categoryId,
+                categoryName: categoryName,
+                reversalOfId: reversalOfId,
+                correctionOfId: correctionOfId,
+                syncState: syncState,
+                errorMessage: errorMessage,
+                serverVersion: serverVersion,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String localId,
+                Value<String?> serverId = const Value.absent(),
+                Value<String?> clientReferenceId = const Value.absent(),
+                required String ownerUserId,
+                required String kind,
+                required String status,
+                required String scope,
+                required String privacy,
+                required bool isOwner,
+                required DateTime transactionDate,
+                required String amount,
+                Value<String?> direction = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<String?> walletId = const Value.absent(),
+                Value<String?> walletName = const Value.absent(),
+                Value<String?> counterpartWalletId = const Value.absent(),
+                Value<String?> counterpartWalletName = const Value.absent(),
+                Value<String?> counterpartName = const Value.absent(),
+                Value<String?> categoryId = const Value.absent(),
+                Value<String?> categoryName = const Value.absent(),
+                Value<String?> reversalOfId = const Value.absent(),
+                Value<String?> correctionOfId = const Value.absent(),
+                required String syncState,
+                Value<String?> errorMessage = const Value.absent(),
+                Value<int> serverVersion = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalTransactionsCompanion.insert(
+                localId: localId,
+                serverId: serverId,
+                clientReferenceId: clientReferenceId,
+                ownerUserId: ownerUserId,
+                kind: kind,
+                status: status,
+                scope: scope,
+                privacy: privacy,
+                isOwner: isOwner,
+                transactionDate: transactionDate,
+                amount: amount,
+                direction: direction,
+                description: description,
+                walletId: walletId,
+                walletName: walletName,
+                counterpartWalletId: counterpartWalletId,
+                counterpartWalletName: counterpartWalletName,
+                counterpartName: counterpartName,
+                categoryId: categoryId,
+                categoryName: categoryName,
+                reversalOfId: reversalOfId,
+                correctionOfId: correctionOfId,
+                syncState: syncState,
+                errorMessage: errorMessage,
+                serverVersion: serverVersion,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalTransactionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalTransactionsTable,
+      LocalTransaction,
+      $$LocalTransactionsTableFilterComposer,
+      $$LocalTransactionsTableOrderingComposer,
+      $$LocalTransactionsTableAnnotationComposer,
+      $$LocalTransactionsTableCreateCompanionBuilder,
+      $$LocalTransactionsTableUpdateCompanionBuilder,
+      (
+        LocalTransaction,
+        BaseReferences<
+          _$AppDatabase,
+          $LocalTransactionsTable,
+          LocalTransaction
+        >,
+      ),
+      LocalTransaction,
+      PrefetchHooks Function()
+    >;
 typedef $$PendingMutationsTableCreateCompanionBuilder =
     PendingMutationsCompanion Function({
       required String clientReferenceId,
@@ -5192,6 +7764,8 @@ typedef $$PendingMutationsTableCreateCompanionBuilder =
       Value<String?> lastError,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
+      Value<String> ownerUserId,
+      Value<String?> localTransactionId,
       Value<int> rowid,
     });
 typedef $$PendingMutationsTableUpdateCompanionBuilder =
@@ -5205,6 +7779,8 @@ typedef $$PendingMutationsTableUpdateCompanionBuilder =
       Value<String?> lastError,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
+      Value<String> ownerUserId,
+      Value<String?> localTransactionId,
       Value<int> rowid,
     });
 
@@ -5259,6 +7835,16 @@ class $$PendingMutationsTableFilterComposer
 
   ColumnFilters<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUserId => $composableBuilder(
+    column: $table.ownerUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localTransactionId => $composableBuilder(
+    column: $table.localTransactionId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -5316,6 +7902,16 @@ class $$PendingMutationsTableOrderingComposer
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get ownerUserId => $composableBuilder(
+    column: $table.ownerUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localTransactionId => $composableBuilder(
+    column: $table.localTransactionId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PendingMutationsTableAnnotationComposer
@@ -5363,6 +7959,16 @@ class $$PendingMutationsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerUserId => $composableBuilder(
+    column: $table.ownerUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get localTransactionId => $composableBuilder(
+    column: $table.localTransactionId,
+    builder: (column) => column,
+  );
 }
 
 class $$PendingMutationsTableTableManager
@@ -5411,6 +8017,8 @@ class $$PendingMutationsTableTableManager
                 Value<String?> lastError = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> ownerUserId = const Value.absent(),
+                Value<String?> localTransactionId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PendingMutationsCompanion(
                 clientReferenceId: clientReferenceId,
@@ -5422,6 +8030,8 @@ class $$PendingMutationsTableTableManager
                 lastError: lastError,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                ownerUserId: ownerUserId,
+                localTransactionId: localTransactionId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5435,6 +8045,8 @@ class $$PendingMutationsTableTableManager
                 Value<String?> lastError = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> ownerUserId = const Value.absent(),
+                Value<String?> localTransactionId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PendingMutationsCompanion.insert(
                 clientReferenceId: clientReferenceId,
@@ -5446,6 +8058,8 @@ class $$PendingMutationsTableTableManager
                 lastError: lastError,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                ownerUserId: ownerUserId,
+                localTransactionId: localTransactionId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7436,6 +10050,12 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$LocalWalletsTableTableManager get localWallets =>
       $$LocalWalletsTableTableManager(_db, _db.localWallets);
+  $$LocalCategoriesTableTableManager get localCategories =>
+      $$LocalCategoriesTableTableManager(_db, _db.localCategories);
+  $$LocalDashboardTableTableManager get localDashboard =>
+      $$LocalDashboardTableTableManager(_db, _db.localDashboard);
+  $$LocalTransactionsTableTableManager get localTransactions =>
+      $$LocalTransactionsTableTableManager(_db, _db.localTransactions);
   $$PendingMutationsTableTableManager get pendingMutations =>
       $$PendingMutationsTableTableManager(_db, _db.pendingMutations);
   $$CachedSyncChangesTableTableManager get cachedSyncChanges =>

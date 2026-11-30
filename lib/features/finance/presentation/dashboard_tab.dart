@@ -22,6 +22,7 @@ class DashboardTab extends StatelessWidget {
     required this.onTransfer,
     required this.onBills,
     this.currentUserId,
+    this.header,
   });
 
   final String displayName;
@@ -32,6 +33,9 @@ class DashboardTab extends StatelessWidget {
   final VoidCallback onTransfer;
   final VoidCallback onBills;
   final String? currentUserId;
+
+  /// Shown at the top (sync status).
+  final Widget? header;
 
   String _walletLabel(Map<String, dynamic> w) {
     if (w['isShared'] == true) return 'Bersama';
@@ -46,8 +50,10 @@ class DashboardTab extends StatelessWidget {
     final income = formatRupiah(dashboard['monthlyIncome'], compact: true);
     final expense = formatRupiah(dashboard['monthlyExpense'], compact: true);
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 24),
       children: [
+        ?header,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Column(

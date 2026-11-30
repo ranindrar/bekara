@@ -78,6 +78,8 @@ class BackupService {
                 lastError: Value(row['lastError'] as String?),
                 createdAt: Value(_parseDate(row['createdAt'])!),
                 updatedAt: Value(_parseDate(row['updatedAt'])!),
+                ownerUserId: Value(row['ownerUserId'] as String? ?? ''),
+                localTransactionId: Value(row['localTransactionId'] as String?),
               ),
             );
       }

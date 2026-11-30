@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme.dart';
 import '../../../core/backup/backup_service.dart';
 import '../../../core/providers/core_providers.dart';
-import '../../../core/sync/sync_service.dart';
+import '../../finance/presentation/sync_status_line.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
@@ -21,10 +21,7 @@ final cashFlowDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   ref.watch(cashFlowRefreshProvider);
   ref.watch(currentUserIdProvider);
   final service = ref.watch(cashFlowServiceProvider);
-  final finance = FinanceService(
-    ref.watch(supabaseClientProvider)!,
-    ref.watch(appDatabaseProvider),
-  );
+  final finance = FinanceService(ref.watch(supabaseClientProvider)!);
   final values = await Future.wait([
     service.periods(),
     service.forecast(),
@@ -91,7 +88,6 @@ enum CashFlowSection { top, recurring }
 class CashFlowPage extends ConsumerStatefulWidget {
   const CashFlowPage({
     required this.contextData,
-    this.onSynchronized,
     this.onReport,
     this.initialSection = CashFlowSection.top,
     this.sectionRequest = 0,
@@ -99,7 +95,6 @@ class CashFlowPage extends ConsumerStatefulWidget {
   });
 
   final HouseholdContext contextData;
-  final VoidCallback? onSynchronized;
 
   /// Shows the "Laporan" action when non-null.
   final VoidCallback? onReport;
@@ -214,14 +209,10 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                             icon: const Icon(Icons.pie_chart_outline),
                             label: const Text('Laporan'),
                           ),
-                        OutlinedButton.icon(
-                          onPressed: _synchronize,
-                          icon: const Icon(Icons.sync),
-                          label: const Text('Sinkronkan'),
-                        ),
                       ],
                     ),
                   ),
+                  const SyncStatusLine(prefix: 'Sinkron otomatis'),
                   const SizedBox(height: 8),
                   SectionHeader(
                     'Periode',
@@ -236,34 +227,19 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                         (period) => Card(
                           margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                           child: ListTile(
-                            leading: IconTile(
-                              period['status'] == 'LOCKED'
-                                  ? Icons.lock
-                                  : period['status'] == 'REVIEWED'
-                                  ? Icons.fact_check
-                                  : Icons.calendar_month,
-                            ),
+                            leading: const IconTile(Icons.calendar_month),
                             title: Text(
-                              '${period['type'] == 'HOUSEHOLD' ? 'Keluarga' : 'Pribadi'} · ${period['status']}',
+                              period['type'] == 'HOUSEHOLD'
+                                  ? 'Keluarga'
+                                  : 'Pribadi',
                             ),
                             subtitle: Text(
-                              '${period['startDate']} – ${period['endDate']}\nAuto-lock ${period['autoLockOn']}',
+                              '${period['startDate']} – ${period['endDate']}',
                             ),
-                            isThreeLine: true,
                             trailing: PopupMenuButton<String>(
                               onSelected: (action) =>
                                   _periodAction(period, action),
                               itemBuilder: (_) => [
-                                if (period['status'] == 'OPEN')
-                                  const PopupMenuItem(
-                                    value: 'review',
-                                    child: Text('Tandai sudah direview'),
-                                  ),
-                                if (period['status'] == 'REVIEWED')
-                                  const PopupMenuItem(
-                                    value: 'lock',
-                                    child: Text('Tutup dan kunci'),
-                                  ),
                                 const PopupMenuItem(
                                   value: 'report',
                                   child: Text('Lihat laporan koreksi'),
@@ -449,13 +425,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
         ),
       );
       if (restore == true && mounted) await _showRestoreDialog();
-      return;
     }
-    await _run(
-      () => action == 'review'
-          ? service.reviewPeriod(period['id'] as String)
-          : service.lockPeriod(period['id'] as String),
-    );
   }
 
   Future<void> _showStartDayDialog() async {
@@ -884,26 +854,6 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
         );
       }
     }
-  }
-
-  Future<void> _synchronize() async {
-    final householdId = widget.contextData.householdId;
-    if (householdId == null) return;
-    await _run(() async {
-      final result = await SyncService(
-        ref.read(supabaseClientProvider)!,
-        ref.read(appDatabaseProvider),
-      ).synchronize(householdId);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Sinkron: ${result.pushed} dikirim, ${result.pulled} diterima, ${result.conflicts} konflik.',
-          ),
-        ),
-      );
-      widget.onSynchronized?.call();
-    });
   }
 
   Future<void> _showRestoreDialog() async {

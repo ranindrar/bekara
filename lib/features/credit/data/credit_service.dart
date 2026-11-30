@@ -10,10 +10,13 @@ import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
 
 class CreditService {
-  CreditService(this.client, this.database);
+  CreditService(this.client, this.database, {this.currentUserId});
 
   final SupabaseClient client;
   final AppDatabase database;
+
+  /// Owner of queued offline changes (only pushed for that account).
+  final String? Function()? currentUserId;
   static const _uuid = Uuid();
 
   Future<Map<String, dynamic>> dashboard(String householdId) async {
@@ -307,6 +310,7 @@ class CreditService {
               operation: 'post_credit_purchase',
               payloadJson: jsonEncode({'params': params}),
               syncStatus: const Value('PENDING_SYNC'),
+              ownerUserId: Value(currentUserId?.call() ?? ''),
               updatedAt: Value(DateTime.now().toUtc()),
             ),
           );

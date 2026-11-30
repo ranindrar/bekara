@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../app/security/app_lock_controller.dart';
 import '../../../app/theme.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../../ui/ui.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../finance/data/description_hint_store.dart';
@@ -26,6 +27,7 @@ final creditServiceProvider = Provider<CreditService>(
   (ref) => CreditService(
     ref.read(supabaseClientProvider)!,
     ref.read(appDatabaseProvider),
+    currentUserId: () => ref.read(currentUserIdProvider),
   ),
 );
 

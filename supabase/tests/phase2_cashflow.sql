@@ -29,8 +29,8 @@ select ok(has_function_privilege('authenticated', 'public.sync_changes(bigint,in
   'authenticated user can access sync feed');
 select ok(not has_function_privilege('anon', 'public.export_my_data()', 'EXECUTE'),
   'anonymous cannot export financial data');
-select ok(exists(select 1 from pg_trigger where tgname = 'transaction_period_guard' and not tgisinternal),
-  'transaction period guard is installed');
+select ok(not exists(select 1 from pg_trigger where tgname = 'transaction_period_guard' and not tgisinternal),
+  'transaction period guard is removed');
 select ok(exists(select 1 from pg_indexes where schemaname = 'public'
   and indexname = 'sync_changes_household_sequence_idx'), 'sync cursor index exists');
 select ok(exists(select 1 from pg_trigger where tgname = 'budget_target_guard' and not tgisinternal),

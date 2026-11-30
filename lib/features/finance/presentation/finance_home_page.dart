@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,7 +11,11 @@ import '../../../app/theme.dart';
 import '../../../ui/ui.dart';
 import 'dashboard_tab.dart';
 
+import '../../../core/database/app_database.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../core/sync/sync_engine.dart';
+import '../../../core/sync/sync_providers.dart';
+import '../../../core/sync/sync_triggers.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../cash_flow/presentation/cash_flow_page.dart';
 import '../../profile/presentation/profile_page.dart';
@@ -26,18 +32,20 @@ import '../../../core/database/local_data_owner.dart';
 import '../../../core/logging/app_logger.dart';
 import '../data/description_hint_store.dart';
 import '../data/finance_service.dart';
+import '../data/local_finance_writer.dart';
 import '../domain/description_hints.dart';
+import '../domain/transaction_folding.dart';
+import 'failed_transaction_sheet.dart';
 import 'hint_suggestion_chip.dart';
+import 'local_finance_providers.dart';
+import 'sync_status_line.dart';
+import 'transactions_tab.dart';
 import '../domain/finance_validation.dart';
 import '../domain/privacy_rules.dart';
-import '../domain/transaction_grouping.dart';
 import '../domain/transaction_selection.dart';
 
 final financeServiceProvider = Provider<FinanceService>(
-  (ref) => FinanceService(
-    ref.watch(supabaseClientProvider)!,
-    ref.watch(appDatabaseProvider),
-  ),
+  (ref) => FinanceService(ref.watch(supabaseClientProvider)!),
 );
 final financeRefreshProvider = StateProvider<int>((ref) => 0);
 
@@ -62,25 +70,22 @@ final descriptionHintSeedProvider = FutureProvider<void>((ref) async {
   }
 });
 
-final financeDataProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+/// Laporan kategori; still read from the server.
+final categoryReportProvider = FutureProvider<List<Map<String, dynamic>>>((
+  ref,
+) async {
   ref.watch(financeRefreshProvider);
   ref.watch(currentUserIdProvider);
-  final service = ref.watch(financeServiceProvider);
-  final values = await Future.wait([
-    service.dashboard(),
-    service.wallets(),
-    service.transactions(),
-    service.categoryReport(),
-    service.pendingMutationCount(),
-  ]);
-  return {
-    'dashboard': values[0],
-    'wallets': values[1],
-    'transactions': values[2],
-    'report': values[3],
-    'pendingCount': values[4],
-  };
+  return ref.watch(financeServiceProvider).categoryReport();
 });
+
+/// Amount text for an edit field ("185000.00" → "185000", "12.5" → "12,5").
+String editableAmount(String amount) {
+  final value = num.tryParse(amount);
+  if (value == null) return amount;
+  if (value == value.truncate()) return value.truncate().toString();
+  return value.toString().replaceAll('.', ',');
+}
 
 class FinanceHomePage extends ConsumerStatefulWidget {
   const FinanceHomePage({required this.contextData, super.key});
@@ -91,6 +96,7 @@ class FinanceHomePage extends ConsumerStatefulWidget {
 }
 
 class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
+  static const _transactionsTab = 1;
   static const _cashFlowTab = 2;
   static const _titles = [
     'Ringkasan',
@@ -125,148 +131,159 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final data = ref.watch(financeDataProvider);
     ref.watch(descriptionHintSeedProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_titles[_index]),
-        actions: [
-          IconButton(
-            tooltip: 'Muat ulang',
-            onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: data.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => Center(
-          child: FilledButton(
-            onPressed: _refresh,
-            child: const Text('Coba lagi'),
-          ),
-        ),
-        data: (value) {
-          final dashboard = value['dashboard'] as Map<String, dynamic>;
-          final wallets = value['wallets'] as List<Map<String, dynamic>>;
-          final transactions =
-              value['transactions'] as List<Map<String, dynamic>>;
-          final pendingCount = value['pendingCount'] as int;
-          return Column(
-            children: [
-              if (pendingCount > 0)
-                Material(
-                  color: Theme.of(context).colorScheme.tertiaryContainer,
-                  child: ListTile(
-                    leading: const Icon(Icons.cloud_upload_outlined),
-                    title: Text(
-                      '$pendingCount perubahan menunggu sinkronisasi',
-                    ),
-                    subtitle: const Text(
-                      'Buka Cash Flow untuk mengirim data ke server.',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _openCashFlowTab,
-                  ),
-                ),
-              Expanded(
-                child: IndexedStack(
-                  index: _index,
-                  children: _lazy([
-                    DashboardTab(
-                      displayName: _displayName(),
-                      householdName: widget.contextData.householdName ?? '',
-                      currentUserId: ref
-                          .read(supabaseClientProvider)
-                          ?.auth
-                          .currentUser
-                          ?.id,
-                      dashboard: dashboard,
-                      wallets: wallets,
-                      onRecord: () => _showTransactionDialog(wallets),
-                      onTransfer: () =>
-                          _showTransactionDialog(wallets, transfer: true),
-                      onBills: () =>
-                          _openCashFlowTab(section: CashFlowSection.recurring),
-                    ),
-                    _TransactionsTab(
-                      transactions: transactions,
-                      onReverse: _correctTransaction,
-                      onAttachments: _showAttachments,
-                    ),
-                    CashFlowPage(
-                      contextData: widget.contextData,
-                      onSynchronized: _refresh,
-                      onReport: openReport,
-                      initialSection: _cashFlowSection,
-                      sectionRequest: _cashFlowRequest,
-                    ),
-                    CreditPage(
-                      householdId: widget.contextData.householdId!,
-                      onChanged: _refresh,
-                    ),
-                    SettingsTab(
-                      profile: ProfileSummary(
-                        name: _displayName(),
-                        email:
-                            ref.read(authServiceProvider)?.currentEmail ?? '',
-                        householdLabel:
-                            '${widget.contextData.householdName ?? 'Keluarga'} · ${widget.contextData.roleLabel}',
-                      ),
-                      onProfile: _openProfile,
-                      onWallets: _openWallets,
-                      onCategory: _showCategoryDialog,
-                      onTheme: _openTheme,
-                      onSecurity: _openSecurity,
-                      onBackup: () => showBackupSheet(context, ref),
-                      onAbout: _openAbout,
-                      onLogout: () => ref.read(authServiceProvider)?.signOut(),
-                      onInvitePartner: widget.contextData.isOwner
-                          ? () => showInvitePartnerSheet(context, ref)
-                          : null,
-                    ),
-                  ]),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-      // "Catat" only on Beranda and Transaksi.
-      floatingActionButton: data.valueOrNull == null || _index > 1
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => _showTransactionDialog(
-                data.value!['wallets'] as List<Map<String, dynamic>>,
-              ),
-              icon: const Icon(Icons.add),
-              label: const Text('Catat'),
+    final dashboard = ref.watch(localDashboardProvider);
+    final delta = ref.watch(pendingBalanceDeltaProvider);
+    final serverWallets =
+        ref.watch(localWalletsProvider).valueOrNull ?? const [];
+    final wallets = walletsWithPending(serverWallets, delta);
+    final transactions = ref.watch(localTransactionsProvider);
+    final summary = dashboard.valueOrNull;
+    final foreignUnsent =
+        ref.watch(foreignUnsentCountProvider).valueOrNull ?? 0;
+    final orphanFailed = ref.watch(orphanFailedCountProvider).valueOrNull ?? 0;
+    final firstSync = summary == null
+        ? _FirstSync(loading: dashboard.isLoading, onRetry: _sync)
+        : null;
+    return SyncTriggers(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_titles[_index]),
+          actions: [
+            IconButton(
+              tooltip: 'Muat ulang',
+              onPressed: _refresh,
+              icon: const Icon(Icons.refresh),
             ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: _selectTab,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            label: 'Beranda',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Transaksi',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            label: 'Cash Flow',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.credit_card_outlined),
-            label: 'Kredit',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            label: 'Pengaturan',
-          ),
-        ],
+          ],
+        ),
+        body: Column(
+          children: [
+            if (foreignUnsent > 0)
+              _QueueBanner(
+                text:
+                    'Ada $foreignUnsent transaksi dari akun lain yang belum '
+                    'terkirim di HP ini.',
+                onDiscard: _discardForeign,
+              ),
+            Expanded(
+              child: IndexedStack(
+                index: _index,
+                children: _lazy([
+                  firstSync ??
+                      RefreshIndicator(
+                        onRefresh: _sync,
+                        child: DashboardTab(
+                          header: const SyncStatusLine(),
+                          displayName: _displayName(),
+                          householdName: widget.contextData.householdName ?? '',
+                          currentUserId: ref.watch(currentUserIdProvider),
+                          dashboard: {
+                            ...summary!,
+                            'totalBalance': balanceWithPending(
+                              summary,
+                              serverWallets,
+                              delta,
+                            ).toString(),
+                          },
+                          wallets: wallets,
+                          onRecord: () => _showTransactionDialog(wallets),
+                          onTransfer: () =>
+                              _showTransactionDialog(wallets, transfer: true),
+                          onBills: () => _openCashFlowTab(
+                            section: CashFlowSection.recurring,
+                          ),
+                        ),
+                      ),
+                  firstSync != null && (transactions.valueOrNull ?? []).isEmpty
+                      ? firstSync
+                      : TransactionsTab(
+                          header: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SyncStatusLine(),
+                              if (orphanFailed > 0)
+                                _QueueBanner(
+                                  text:
+                                      '$orphanFailed perubahan lama ditolak server '
+                                      'dan tidak bisa dikirim.',
+                                  onDiscard: _discardOrphanFailed,
+                                ),
+                            ],
+                          ),
+                          items: transactions.valueOrNull ?? const [],
+                          onTap: _onTransactionTap,
+                          onLongPress: _correctTransaction,
+                          onRefresh: _sync,
+                        ),
+                  CashFlowPage(
+                    contextData: widget.contextData,
+                    onReport: openReport,
+                    initialSection: _cashFlowSection,
+                    sectionRequest: _cashFlowRequest,
+                  ),
+                  CreditPage(
+                    householdId: widget.contextData.householdId!,
+                    onChanged: _refresh,
+                  ),
+                  SettingsTab(
+                    profile: ProfileSummary(
+                      name: _displayName(),
+                      email: ref.read(authServiceProvider)?.currentEmail ?? '',
+                      householdLabel:
+                          '${widget.contextData.householdName ?? 'Keluarga'} · ${widget.contextData.roleLabel}',
+                    ),
+                    onProfile: _openProfile,
+                    onWallets: _openWallets,
+                    onCategory: _showCategoryDialog,
+                    onTheme: _openTheme,
+                    onSecurity: _openSecurity,
+                    onBackup: () => showBackupSheet(context, ref),
+                    onAbout: _openAbout,
+                    onLogout: _logout,
+                    onInvitePartner: widget.contextData.isOwner
+                        ? () => showInvitePartnerSheet(context, ref)
+                        : null,
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+        // "Catat" only on Beranda and Transaksi.
+        floatingActionButton: _index > _transactionsTab
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _showTransactionDialog(wallets),
+                icon: const Icon(Icons.add),
+                label: const Text('Catat'),
+              ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: _selectTab,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              label: 'Beranda',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined),
+              label: 'Transaksi',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.insights_outlined),
+              label: 'Cash Flow',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.credit_card_outlined),
+              label: 'Kredit',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              label: 'Pengaturan',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -274,8 +291,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   String _displayName() {
     final name = widget.contextData.displayName.trim();
     if (name.isNotEmpty) return name;
-    final email =
-        ref.read(supabaseClientProvider)?.auth.currentUser?.email ?? '';
+    final email = ref.read(authServiceProvider)?.currentEmail ?? '';
     return email.split('@').first;
   }
 
@@ -284,12 +300,83 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       _visited.contains(i) ? tabs[i] : const SizedBox.shrink(),
   ];
 
-  /// Finance changes (transactions, wallets) also move the Cash Flow numbers,
-  /// and the Cash Flow tab stays mounted, so refresh both.
+  /// Keluar is refused while this account has changes the server does not
+  /// have yet: they would be set aside on this phone.
+  Future<void> _logout() async {
+    final userId = ref.read(currentUserIdProvider);
+    final unsent = userId == null
+        ? 0
+        : await unsentCountFor(ref.read(appDatabaseProvider), userId);
+    if (!mounted) return;
+    if (unsent == 0) {
+      await ref.read(authServiceProvider)?.signOut();
+      return;
+    }
+    final show = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Belum bisa keluar'),
+        content: Text(
+          'Ada $unsent transaksi belum terkirim. Sambungkan internet dulu '
+          'agar tidak hilang.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Tutup'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Lihat'),
+          ),
+        ],
+      ),
+    );
+    if (show == true && mounted) _selectTab(_transactionsTab);
+  }
+
+  Future<void> _discardForeign() async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    final confirmed = await confirmDiscard(
+      context,
+      title: 'Buang transaksi akun lain?',
+      message:
+          'Transaksi ini belum tersimpan di server dan akan hilang dari HP ini.',
+    );
+    if (!confirmed) return;
+    await discardForeignUnsent(ref.read(appDatabaseProvider), userId);
+    _snack('Transaksi akun lain dibuang.');
+  }
+
+  Future<void> _discardOrphanFailed() async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    final confirmed = await confirmDiscard(
+      context,
+      title: 'Buang perubahan ini?',
+      message: 'Perubahan ini ditolak server dan tidak tersimpan.',
+    );
+    if (!confirmed) return;
+    await discardOrphanFailed(ref.read(appDatabaseProvider), userId);
+    _snack('Perubahan dibuang.');
+  }
+
+  /// Sends queued changes and pulls the latest data.
+  Future<void> _sync() async => ref.read(syncEngineProvider)?.requestSync();
+
+  /// "Muat ulang": sync the local copy and reload the screens that still read
+  /// the server directly (Cash Flow, Laporan).
   void _refresh() {
+    unawaited(_sync());
     ref.read(financeRefreshProvider.notifier).state++;
     ref.read(cashFlowRefreshProvider.notifier).state++;
   }
+
+  List<Map<String, dynamic>> _currentWallets() => walletsWithPending(
+    ref.read(localWalletsProvider).valueOrNull ?? const [],
+    ref.read(pendingBalanceDeltaProvider),
+  );
 
   /// Pengaturan → Dompet: wallet list with add and reconcile (long-press).
   /// Every wallet is always visible to the partner.
@@ -298,10 +385,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       MaterialPageRoute<void>(
         builder: (_) => Consumer(
           builder: (context, ref, _) {
-            final wallets =
-                ref.watch(financeDataProvider).valueOrNull?['wallets']
-                    as List<Map<String, dynamic>>? ??
-                const [];
+            final wallets = walletsWithPending(
+              ref.watch(localWalletsProvider).valueOrNull ?? const [],
+              ref.watch(pendingBalanceDeltaProvider),
+            );
             return Scaffold(
               appBar: AppBar(
                 title: const Text('Dompet'),
@@ -315,11 +402,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
               ),
               body: _WalletList(
                 wallets: wallets,
-                currentUserId: ref
-                    .read(supabaseClientProvider)
-                    ?.auth
-                    .currentUser
-                    ?.id,
+                currentUserId: ref.watch(currentUserIdProvider),
                 onReconcile: _reconcileWallet,
               ),
             );
@@ -333,16 +416,22 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Consumer(
-          builder: (context, ref, _) {
-            final report =
-                ref.watch(financeDataProvider).valueOrNull?['report']
-                    as List<Map<String, dynamic>>? ??
-                const [];
-            return Scaffold(
-              appBar: AppBar(title: const Text('Laporan')),
-              body: _ReportTab(report: report),
-            );
-          },
+          builder: (context, ref, _) => Scaffold(
+            appBar: AppBar(title: const Text('Laporan')),
+            body: ref
+                .watch(categoryReportProvider)
+                .when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (_, _) => Center(
+                    child: FilledButton(
+                      onPressed: () => ref.invalidate(categoryReportProvider),
+                      child: const Text('Coba lagi'),
+                    ),
+                  ),
+                  data: (report) => _ReportTab(report: report),
+                ),
+          ),
         ),
       ),
     );
@@ -587,8 +676,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   Future<void> _showTransactionDialog(
     List<Map<String, dynamic>> wallets, {
     bool transfer = false,
+
+    /// A transaction the server refused: the form opens with its values and
+    /// saving replaces it (Ubah).
+    LocalTransaction? resubmit,
   }) async {
-    final userId = ref.read(supabaseClientProvider)?.auth.currentUser?.id;
+    final userId = ref.read(currentUserIdProvider);
     if (userId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -604,7 +697,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       userId,
     );
     if (transactionWallets.isEmpty) {
-      setState(() => _index = 2);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -614,15 +706,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       );
       return;
     }
-    late final List<Map<String, dynamic>> allCategories;
+    // From the last sync, so Catat works offline.
+    var allCategories = const <Map<String, dynamic>>[];
     try {
-      allCategories = await ref.read(financeServiceProvider).categories();
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(FinanceValidation.friendlyError(error))),
-      );
-      return;
+      allCategories = await ref.read(localCategoriesProvider.future);
+    } catch (_) {
+      AppLogger.info('Local categories unavailable', name: 'bekara.finance');
     }
     var hints = const <DescriptionHint>[];
     try {
@@ -631,22 +720,32 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       AppLogger.info('Description hints unavailable', name: 'bekara.hints');
     }
     if (!mounted) return;
-    final amount = TextEditingController();
-    final description = TextEditingController();
-    var transactionDate = DateTime.now();
-    var kind = 'EXPENSE';
-    var scope = 'HOUSEHOLD';
-    String? walletId = TransactionSelection.firstId(
-      transfer
-          ? TransactionSelection.transferSources(wallets, userId)
-          : transactionWallets,
+    final amount = TextEditingController(
+      text: resubmit == null ? '' : editableAmount(resubmit.amount),
     );
-    String? destinationId;
+    final description = TextEditingController(
+      text: resubmit?.description ?? '',
+    );
+    var transactionDate = resubmit?.transactionDate ?? DateTime.now();
+    var kind = resubmit != null && resubmit.kind != 'TRANSFER'
+        ? resubmit.kind
+        : 'EXPENSE';
+    var scope = resubmit?.scope ?? 'HOUSEHOLD';
+    String? walletId =
+        resubmit?.walletId ??
+        TransactionSelection.firstId(
+          transfer
+              ? TransactionSelection.transferSources(wallets, userId)
+              : transactionWallets,
+        );
+    String? destinationId = resubmit?.counterpartWalletId;
     // Pesan validasi inline; juga dipakai untuk galat service.
     final validation = SheetError();
-    String? categoryId = TransactionSelection.firstId(
-      TransactionSelection.categories(allCategories, kind, scope),
-    );
+    String? categoryId =
+        resubmit?.categoryId ??
+        TransactionSelection.firstId(
+          TransactionSelection.categories(allCategories, kind, scope),
+        );
 
     // Logika yang dulu ada di switch "Transfer internal".
     void setTransfer(bool value) {
@@ -705,51 +804,68 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
           _sheetError(validation, error);
           return null;
         }
-        final String? failure;
-        if (transfer) {
-          failure = await _attemptFinancial(
-            () => ref
-                .read(financeServiceProvider)
-                .postTransfer(
-                  sourceWalletId: walletId!,
-                  destinationWalletId: destinationId!,
-                  amount: amount.text,
-                  description: description.text,
-                  transactionDate: transactionDate,
-                ),
-          );
-        } else {
-          failure = await _attemptFinancial(
-            () => ref
-                .read(financeServiceProvider)
-                .postTransaction(
-                  walletId: walletId!,
-                  categoryId: categoryId!,
-                  kind: kind,
-                  amount: amount.text,
-                  description: description.text,
-                  scope: scope,
-                  privacyMode: privacyForScope(scope),
-                  transactionDate: transactionDate,
-                ),
-          );
-        }
-        if (failure == null) {
-          if (!transfer) {
-            await _recordHint(
-              ownerId: userId,
-              kind: kind,
-              description: description.text,
-              categoryId: categoryId!,
+        final writer = ref.read(localFinanceWriterProvider);
+        try {
+          if (transfer) {
+            if (resubmit != null) {
+              await writer.resubmitTransfer(
+                resubmit.localId,
+                sourceWalletId: walletId!,
+                destinationWalletId: destinationId!,
+                amount: amount.text,
+                description: description.text,
+                transactionDate: transactionDate,
+              );
+            } else {
+              await writer.recordTransfer(
+                sourceWalletId: walletId!,
+                destinationWalletId: destinationId!,
+                amount: amount.text,
+                description: description.text,
+                transactionDate: transactionDate,
+              );
+            }
+          } else if (resubmit != null) {
+            await writer.resubmit(
+              resubmit.localId,
               walletId: walletId!,
+              categoryId: categoryId!,
+              kind: kind,
+              amount: amount.text,
+              description: description.text,
               scope: scope,
               privacyMode: privacyForScope(scope),
+              transactionDate: transactionDate,
+            );
+          } else {
+            await writer.recordTransaction(
+              walletId: walletId!,
+              categoryId: categoryId!,
+              kind: kind,
+              amount: amount.text,
+              description: description.text,
+              scope: scope,
+              privacyMode: privacyForScope(scope),
+              transactionDate: transactionDate,
             );
           }
-          return true;
+        } catch (error) {
+          _sheetError(validation, _writeError(error));
+          return null;
         }
-        _sheetError(validation, failure);
-        return null;
+        if (!transfer) {
+          await _recordHint(
+            ownerId: userId,
+            kind: kind,
+            description: description.text,
+            categoryId: categoryId!,
+            walletId: walletId!,
+            scope: scope,
+            privacyMode: privacyForScope(scope),
+          );
+        }
+        _afterLocalWrite('Transaksi disimpan.');
+        return true;
       },
       builder: (_) => DisposeWith(
         controllers: [amount, description],
@@ -1112,44 +1228,84 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     }
   }
 
-  /// Mutasi keuangan: SnackBar sukses/antre seperti sebelumnya; galat
-  /// dikembalikan sebagai pesan (null = sukses).
-  Future<String?> _attemptFinancial(
-    Future<FinancialMutationResult> Function() action,
-  ) async {
-    try {
-      final result = await action();
-      _refresh();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result == FinancialMutationResult.queued
-                  ? 'Koneksi belum tersedia. Transaksi disimpan dan menunggu sinkronisasi.'
-                  : 'Transaksi berhasil disimpan.',
-            ),
-          ),
-        );
-      }
-      return null;
-    } catch (error) {
-      return FinanceValidation.friendlyError(error);
-    }
+  /// Galat dari tulis lokal sebagai pesan untuk pengguna.
+  static String _writeError(Object error) => error is StateError
+      ? error.message
+      : FinanceValidation.friendlyError(error);
+
+  /// After a change is stored on this phone: send it in the background.
+  void _afterLocalWrite(String message) {
+    unawaited(_sync());
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _correctTransaction(Map<String, dynamic> transaction) async {
-    final canCorrect =
-        transaction['is_owner'] == true || transaction['scope'] == 'HOUSEHOLD';
-    if (!canCorrect || transaction['status'] != 'POSTED') {
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Tap on a transaction: failed → Ubah/Buang, corrected or cancelled →
+  /// riwayat, otherwise attachments.
+  Future<void> _onTransactionTap(DisplayTransaction item) async {
+    final row = item.row;
+    if (row.syncState == 'FAILED') {
+      final action = await showFailedTransactionSheet(context, row);
+      if (!mounted) return;
+      switch (action) {
+        case FailedTransactionAction.edit:
+          await _showTransactionDialog(
+            _currentWallets(),
+            transfer: row.kind == 'TRANSFER',
+            resubmit: row,
+          );
+        case FailedTransactionAction.discard:
+          await ref.read(localFinanceWriterProvider).discard(row.localId);
+          _snack('Transaksi dibuang.');
+        case null:
+          break;
+      }
+      return;
+    }
+    final serverId = row.serverId;
+    if (item.state != DisplayState.normal) {
+      await showTransactionHistorySheet(
+        context,
+        item,
+        onAttachments: serverId == null
+            ? null
+            : () => _showAttachments(serverId),
+      );
+      return;
+    }
+    if (serverId == null) {
+      _snack('Lampiran bisa ditambahkan setelah transaksi terkirim.');
+      return;
+    }
+    await _showAttachments(serverId);
+  }
+
+  Future<void> _correctTransaction(DisplayTransaction item) async {
+    final row = item.row;
+    final canCorrect = row.isOwner || row.scope == 'HOUSEHOLD';
+    if (!canCorrect ||
+        item.state == DisplayState.cancelled ||
+        row.status != 'POSTED' ||
+        !const {'INCOME', 'EXPENSE', 'BILL_PAYMENT'}.contains(row.kind)) {
+      return;
+    }
+    final serverId = row.serverId;
+    if (serverId == null || row.syncState != 'SYNCED') {
+      _snack(LocalFinanceWriter.waitForSync);
       return;
     }
     final reason = TextEditingController();
-    final amount = TextEditingController(
-      text: transaction['amount'].toString(),
-    );
-    final description = TextEditingController(
-      text: transaction['description'] as String? ?? '',
-    );
+    final amount = TextEditingController(text: editableAmount(row.amount));
+    final description = TextEditingController(text: row.description ?? '');
     final error = SheetError();
     await BekaraSheet.show<bool>(
       context,
@@ -1158,27 +1314,22 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       onPrimary: () async {
         // Sama seperti dialog lama: alasan kosong menutup tanpa menyimpan.
         if (reason.text.trim().isEmpty) return true;
-        final failure = await _attempt(
-          () => ref
-              .read(cashFlowServiceProvider)
-              .correctTransaction(
-                transactionId: transaction['id'] as String,
-                correctedAmount: FinanceValidation.normalizeAmount(
-                  amount.text,
-                  allowZero: true,
-                ),
-                reason: FinanceValidation.requiredText(
-                  reason.text,
-                  'Alasan',
-                  minLength: 3,
-                ),
+        try {
+          await ref
+              .read(localFinanceWriterProvider)
+              .recordCorrection(
+                serverTransactionId: serverId,
+                correctedAmount: amount.text,
+                reason: reason.text,
                 description: description.text,
                 correctionDate: DateTime.now(),
-              ),
-        );
-        if (failure == null) return true;
-        _sheetError(error, failure);
-        return null;
+              );
+        } catch (failure) {
+          _sheetError(error, _writeError(failure));
+          return null;
+        }
+        _afterLocalWrite('Koreksi disimpan.');
+        return true;
       },
       builder: (_) => DisposeWith(
         controllers: [reason, amount, description],
@@ -1222,7 +1373,15 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   }
 
   Future<void> _reconcileWallet(Map<String, dynamic> wallet) async {
-    final balance = TextEditingController(text: wallet['balance'].toString());
+    // The server compares against its own balance; pending changes would be
+    // counted twice.
+    if (ref.read(pendingBalanceDeltaProvider).containsKey(wallet['id'])) {
+      _snack(LocalFinanceWriter.waitForSync);
+      return;
+    }
+    final balance = TextEditingController(
+      text: editableAmount('${wallet['balance']}'),
+    );
     final reason = TextEditingController();
     final error = SheetError();
     await BekaraSheet.show<bool>(
@@ -1272,14 +1431,14 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     );
   }
 
-  Future<void> _showAttachments(Map<String, dynamic> transaction) async {
+  Future<void> _showAttachments(String transactionId) async {
     final client = ref.read(supabaseClientProvider);
     final householdId = widget.contextData.householdId;
     if (client == null || householdId == null) return;
     final service = AttachmentService(client);
     var attachments = <Map<String, dynamic>>[];
     try {
-      attachments = await service.list(transaction['id'] as String);
+      attachments = await service.list(transactionId);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1327,9 +1486,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     tooltip: 'Hapus',
                     onPressed: () async {
                       await service.delete(item['id'] as String);
-                      attachments = await service.list(
-                        transaction['id'] as String,
-                      );
+                      attachments = await service.list(transactionId);
                       setSheetState(() {});
                     },
                     icon: const Icon(Icons.delete_outline),
@@ -1374,12 +1531,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                   };
                   await service.upload(
                     householdId: householdId,
-                    transactionId: transaction['id'] as String,
+                    transactionId: transactionId,
                     originalName: file.name,
                     contentType: contentType,
                     bytes: file.bytes!,
                   );
-                  attachments = await service.list(transaction['id'] as String);
+                  attachments = await service.list(transactionId);
                   if (context.mounted) setSheetState(() {});
                 },
                 icon: const Icon(Icons.attach_file),
@@ -1387,112 +1544,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-IconData _kindIcon(String? kind) => switch (kind) {
-  'INCOME' => Icons.south_west,
-  'TRANSFER' => Icons.swap_horiz,
-  'REVERSAL' => Icons.undo,
-  'BILL_PAYMENT' => Icons.credit_score,
-  _ => Icons.north_east,
-};
-
-class _TransactionsTab extends StatelessWidget {
-  const _TransactionsTab({
-    required this.transactions,
-    required this.onReverse,
-    required this.onAttachments,
-  });
-  final List<Map<String, dynamic>> transactions;
-  final ValueChanged<Map<String, dynamic>> onReverse;
-  final ValueChanged<Map<String, dynamic>> onAttachments;
-  @override
-  Widget build(BuildContext context) {
-    if (transactions.isEmpty) {
-      return const EmptyState(
-        icon: Icons.receipt_long,
-        message: 'Belum ada transaksi.',
-      );
-    }
-    final p = context.palette;
-    final days = groupTransactionsByDate(transactions);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        for (final day in days) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-            child: Text(
-              day.label,
-              style: TextStyle(
-                color: p.muted,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          for (final t in day.items) _transactionRow(context, t),
-        ],
-      ],
-    );
-  }
-
-  Widget _transactionRow(BuildContext context, Map<String, dynamic> t) {
-    final p = context.palette;
-    final kind = t['kind'] as String?;
-    final tone = switch (transactionTone(t)) {
-      TransactionTone.income => MoneyTone.income,
-      TransactionTone.expense => MoneyTone.expense,
-      TransactionTone.neutral => MoneyTone.neutral,
-    };
-    final wallet = transactionSubtitle(t);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: p.card,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => onAttachments(t),
-          onLongPress: () => onReverse(t),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                IconTile(_kindIcon(kind)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        transactionTitle(t),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: p.ink,
-                        ),
-                      ),
-                      if (wallet != null)
-                        Text(
-                          wallet,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: p.muted, fontSize: 12),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                MoneyText(t['amount'], tone: tone),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -1636,4 +1687,71 @@ class _ReportTab extends StatelessWidget {
       },
     );
   }
+}
+
+/// Beranda/Transaksi before the first sync on this phone: a spinner while
+/// the first download runs, otherwise what to do.
+class _FirstSync extends ConsumerWidget {
+  const _FirstSync({required this.loading, required this.onRetry});
+
+  /// The local copy is still being opened.
+  final bool loading;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    final syncing =
+        ref.watch(syncStatusProvider).valueOrNull?.phase == SyncPhase.syncing;
+    if (loading || syncing) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 12),
+            Text('Mengunduh data…', style: TextStyle(color: p.muted)),
+          ],
+        ),
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const IconTile(Icons.cloud_download_outlined, size: 64),
+            const SizedBox(height: 12),
+            Text(
+              'Belum ada data. Sambungkan internet untuk sinkron pertama.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.muted, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: onRetry, child: const Text('Coba lagi')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Warning strip with a **Buang** action (queued changes that cannot be
+/// sent from this account).
+class _QueueBanner extends StatelessWidget {
+  const _QueueBanner({required this.text, required this.onDiscard});
+
+  final String text;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.tertiaryContainer,
+    child: ListTile(
+      leading: const Icon(Icons.cloud_off_outlined),
+      title: Text(text, style: const TextStyle(fontSize: 13)),
+      trailing: TextButton(onPressed: onDiscard, child: const Text('Buang')),
+    ),
+  );
 }

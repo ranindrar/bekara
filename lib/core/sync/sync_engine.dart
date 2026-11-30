@@ -1,0 +1,383 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import '../database/app_database.dart';
+import '../logging/app_logger.dart';
+import 'sync_pull_applier.dart';
+import 'sync_transport.dart';
+
+enum SyncPhase { idle, syncing, offline, error }
+
+class SyncStatus {
+  const SyncStatus({
+    this.phase = SyncPhase.idle,
+    this.lastSuccessAt,
+    this.pendingCount = 0,
+    this.failedCount = 0,
+  });
+
+  final SyncPhase phase;
+
+  /// End of the last complete pull (null: never synced on this phone).
+  final DateTime? lastSuccessAt;
+
+  /// Changes of the signed-in user still waiting to be sent.
+  final int pendingCount;
+
+  /// Changes of the signed-in user the server refused (Ubah or Buang).
+  final int failedCount;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SyncStatus &&
+      other.phase == phase &&
+      other.lastSuccessAt == lastSuccessAt &&
+      other.pendingCount == pendingCount &&
+      other.failedCount == failedCount;
+
+  @override
+  int get hashCode =>
+      Object.hash(phase, lastSuccessAt, pendingCount, failedCount);
+}
+
+/// Who is syncing: the signed-in user and their active household.
+class SyncScope {
+  const SyncScope({required this.userId, required this.householdId});
+
+  final String userId;
+  final String householdId;
+}
+
+/// Queue statuses that are sent on the next push. `SYNC_FAILED` items of app
+/// 0.1.0 were network failures (`NETWORK_OR_SERVER_ERROR`) and are retried;
+/// refusals recorded by this engine are not.
+const _pushable = ['PENDING_SYNC', 'SYNCING'];
+const _legacyNetworkError = 'NETWORK_OR_SERVER_ERROR';
+const _failed = ['SYNC_FAILED', 'CONFLICT'];
+
+/// Background sync: push the signed-in user's queue (oldest first), then pull
+/// `sync_pull` pages until `hasMore` is false.
+///
+/// Only one sync runs at a time. Requests made while it runs are coalesced
+/// into exactly one follow-up round.
+class SyncEngine {
+  SyncEngine({
+    required this.db,
+    required this.transport,
+    required this.scope,
+    this.pageLimit = 200,
+  }) : _applier = SyncPullApplier(db);
+
+  final AppDatabase db;
+  final SyncTransport transport;
+  final Future<SyncScope?> Function() scope;
+  final SyncPullApplier _applier;
+  final int pageLimit;
+
+  final _phaseChanges = StreamController<SyncPhase>.broadcast();
+  SyncPhase _phase = SyncPhase.idle;
+  String? _userId;
+  String? _householdId;
+  Future<void>? _running;
+  bool _again = false;
+  bool _disposed = false;
+
+  SyncPhase get phase => _phase;
+
+  /// Runs a sync now, or once more after the one that is running. Completes
+  /// when no sync is running any more. Never throws.
+  Future<void> requestSync() {
+    if (_disposed) return Future.value();
+    final running = _running;
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+    final next = _loop();
+    _running = next;
+    return next;
+  }
+
+  /// Marks the engine offline without trying (the phone has no network).
+  void markOffline() {
+    if (_running == null) _setPhase(SyncPhase.offline);
+  }
+
+  Future<void> _loop() async {
+    try {
+      do {
+        _again = false;
+        await _runOnce();
+      } while (_again && !_disposed);
+    } finally {
+      _running = null;
+    }
+  }
+
+  Future<void> _runOnce() async {
+    final SyncScope? scope;
+    try {
+      scope = await this.scope();
+    } catch (error) {
+      AppLogger.info('Sync scope unavailable: $error', name: 'bekara.sync');
+      return;
+    }
+    if (scope == null || _disposed) return;
+    _userId = scope.userId;
+    _householdId = scope.householdId;
+    _setPhase(SyncPhase.syncing);
+    try {
+      final reachable = await _push(scope.userId);
+      if (!reachable) {
+        _setPhase(SyncPhase.offline);
+        return;
+      }
+      await _pull(scope);
+      _setPhase(SyncPhase.idle);
+    } catch (error) {
+      AppLogger.info('Sync failed: $error', name: 'bekara.sync');
+      _setPhase(isNetworkError(error) ? SyncPhase.offline : SyncPhase.error);
+    }
+  }
+
+  /// Sends the queue of [userId]. Returns false when the server could not be
+  /// reached; the rest of the queue then waits for the next sync.
+  Future<bool> _push(String userId) async {
+    final queue =
+        await (db.select(db.pendingMutations)
+              ..where(
+                (row) =>
+                    row.ownerUserId.equals(userId) &
+                    (row.syncStatus.isIn(_pushable) |
+                        (row.syncStatus.equals('SYNC_FAILED') &
+                            row.lastError.equals(_legacyNetworkError))),
+              )
+              ..orderBy([
+                (row) => OrderingTerm.asc(row.createdAt),
+                (_) => OrderingTerm.asc(const CustomExpression<int>('rowid')),
+              ]))
+            .get();
+    for (final mutation in queue) {
+      if (_disposed) return false;
+      final Object? result;
+      try {
+        result = await transport.rpc(mutation.operation, _params(mutation));
+      } catch (error) {
+        if (_isTransient(error)) {
+          if (!isNetworkError(error)) rethrow;
+          return false;
+        }
+        await _refused(mutation, error);
+        continue;
+      }
+      await _accepted(mutation, result);
+    }
+    return true;
+  }
+
+  Future<void> _pull(SyncScope scope) async {
+    final stored =
+        await (db.select(db.syncCursors)
+              ..where((row) => row.householdId.equals(scope.householdId)))
+            .getSingleOrNull();
+    var cursor = stored?.cursor.toInt() ?? 0;
+    while (!_disposed) {
+      final response = Map<String, dynamic>.from(
+        await transport.rpc('sync_pull', {
+              'cursor_value': cursor,
+              'result_limit': pageLimit,
+            })
+            as Map,
+      );
+      if (_disposed) return;
+      cursor = await _applier.apply(
+        response,
+        householdId: scope.householdId,
+        ownerUserId: scope.userId,
+      );
+      if (response['hasMore'] != true) return;
+    }
+  }
+
+  /// The server accepted [mutation]: drop it from the queue and remember the
+  /// server id of its local row, so the next pull updates that row instead of
+  /// adding a second one. The row stays PENDING until the pull confirms it.
+  Future<void> _accepted(PendingMutation mutation, Object? result) =>
+      db.transaction(() async {
+        await (db.delete(db.pendingMutations)..where(
+              (row) => row.clientReferenceId.equals(mutation.clientReferenceId),
+            ))
+            .go();
+        final localId = mutation.localTransactionId;
+        final serverId = _serverIdOf(mutation.operation, result);
+        if (localId == null || serverId == null) return;
+        final taken =
+            await (db.select(db.localTransactions)..where(
+                  (row) =>
+                      row.serverId.equals(serverId) &
+                      row.localId.equals(localId).not(),
+                ))
+                .getSingleOrNull();
+        if (taken != null) {
+          // An earlier pull already brought the server row.
+          await (db.delete(
+            db.localTransactions,
+          )..where((row) => row.localId.equals(localId))).go();
+          return;
+        }
+        await (db.update(db.localTransactions)
+              ..where((row) => row.localId.equals(localId)))
+            .write(LocalTransactionsCompanion(serverId: Value(serverId)));
+      });
+
+  Future<void> _refused(PendingMutation mutation, Object error) async {
+    AppLogger.info(
+      'Server refused ${mutation.operation}: ${errorCodeOf(error)}',
+      name: 'bekara.sync',
+    );
+    await db.transaction(() async {
+      await (db.update(db.pendingMutations)..where(
+            (row) => row.clientReferenceId.equals(mutation.clientReferenceId),
+          ))
+          .write(
+            PendingMutationsCompanion(
+              syncStatus: const Value('SYNC_FAILED'),
+              attemptCount: Value(mutation.attemptCount + 1),
+              lastError: Value(errorCodeOf(error)),
+              updatedAt: Value(DateTime.now().toUtc()),
+            ),
+          );
+      final localId = mutation.localTransactionId;
+      if (localId == null) return;
+      await (db.update(
+        db.localTransactions,
+      )..where((row) => row.localId.equals(localId))).write(
+        LocalTransactionsCompanion(
+          syncState: const Value('FAILED'),
+          errorMessage: Value(userMessageFor(error)),
+        ),
+      );
+    });
+  }
+
+  /// The server row created by a mutation, from the RPC result.
+  static String? _serverIdOf(String operation, Object? result) {
+    if (result is! Map) return null;
+    final value = switch (operation) {
+      'correct_transaction' => result['replacementId'] ?? result['reversalId'],
+      'post_transaction' ||
+      'post_transfer' ||
+      'reverse_transaction' => result['id'],
+      _ => null,
+    };
+    return value is String ? value : null;
+  }
+
+  static Map<String, dynamic> _params(PendingMutation mutation) {
+    final decoded = jsonDecode(mutation.payloadJson) as Map<String, dynamic>;
+    final params = decoded['params'];
+    return params is Map ? Map<String, dynamic>.from(params) : decoded;
+  }
+
+  /// Errors after which the same call must be sent again later: no network,
+  /// or no valid session (the token is refreshed in the background).
+  static bool _isTransient(Object error) {
+    final value = error.toString().toUpperCase();
+    return isNetworkError(error) ||
+        value.contains('UNAUTHENTICATED') ||
+        value.contains('JWT');
+  }
+
+  void _setPhase(SyncPhase phase) {
+    if (_disposed || phase == _phase) return;
+    _phase = phase;
+    _phaseChanges.add(phase);
+  }
+
+  /// Current status; counts are those of the user of the last sync, or
+  /// [userId] when given.
+  Future<SyncStatus> currentStatus({
+    String? userId,
+    String? householdId,
+  }) async {
+    final owner = userId ?? _userId;
+    final household = householdId ?? _householdId;
+    var pending = 0;
+    var failed = 0;
+    if (owner != null) {
+      final rows = await (db.select(
+        db.pendingMutations,
+      )..where((row) => row.ownerUserId.equals(owner))).get();
+      for (final row in rows) {
+        if (_failed.contains(row.syncStatus) &&
+            row.lastError != _legacyNetworkError) {
+          failed++;
+        } else {
+          pending++;
+        }
+      }
+    }
+    DateTime? lastSuccessAt;
+    if (household != null) {
+      lastSuccessAt =
+          (await (db.select(db.syncCursors)
+                    ..where((row) => row.householdId.equals(household)))
+                  .getSingleOrNull())
+              ?.lastSuccessAt;
+    }
+    return SyncStatus(
+      phase: _phase,
+      lastSuccessAt: lastSuccessAt,
+      pendingCount: pending,
+      failedCount: failed,
+    );
+  }
+
+  /// Emits the status now and whenever the phase, the queue or the cursor
+  /// changes.
+  Stream<SyncStatus> status({String? userId, String? householdId}) {
+    late final StreamController<SyncStatus> controller;
+    final subscriptions = <StreamSubscription<Object?>>[];
+    SyncStatus? last;
+    Future<void> emit() async {
+      final next = await currentStatus(
+        userId: userId,
+        householdId: householdId,
+      );
+      if (controller.isClosed || next == last) return;
+      last = next;
+      controller.add(next);
+    }
+
+    controller = StreamController<SyncStatus>(
+      onListen: () {
+        subscriptions
+          ..add(_phaseChanges.stream.listen((_) => emit()))
+          ..add(
+            db
+                .tableUpdates(
+                  TableUpdateQuery.onAllTables([
+                    db.pendingMutations,
+                    db.syncCursors,
+                  ]),
+                )
+                .listen((_) => emit()),
+          );
+        emit();
+      },
+      onCancel: () async {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+      },
+    );
+    return controller.stream;
+  }
+
+  void dispose() {
+    _disposed = true;
+    _phaseChanges.close();
+  }
+}
