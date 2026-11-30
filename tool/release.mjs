@@ -8,7 +8,6 @@
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -111,9 +110,11 @@ async function main() {
     notes: args.notes,
     released_at: new Date().toISOString(),
   };
-  const outDir = join(tmpdir(), `bekara-release-${build}`);
+  // Relative to root: Supabase CLI misreads absolute Windows paths (C:...) as remote.
+  process.chdir(root);
+  const outDir = `build/release-${build}`;
   mkdirSync(outDir, { recursive: true });
-  const manifestPath = join(outDir, 'latest.json');
+  const manifestPath = `${outDir}/latest.json`;
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
   console.log(`\nRilis ${version} (build ${build}), min_build ${minBuild}`);
@@ -129,7 +130,7 @@ async function main() {
   run(flutter, buildArgs);
   const builtApk = join(root, 'build', 'app', 'outputs', 'flutter-apk', 'app-release.apk');
   if (!existsSync(builtApk)) fail(`APK tidak ditemukan: ${builtApk}`);
-  const apkPath = join(outDir, apkName);
+  const apkPath = `${outDir}/${apkName}`;
   copyFileSync(builtApk, apkPath);
 
   // APK first, so latest.json never points at a file that is not there yet.
