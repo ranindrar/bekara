@@ -71,3 +71,27 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     order by a.transaction_date desc, a.id desc limit least(greatest(result_limit, 1), 200)
   ) row_data;
 $$;
+
+-- ---------- 2. Every wallet is visible to household members ----------
+-- All callers (RLS policy, list_wallets, dashboard/forecast, export, sync) already restrict to the
+-- caller's household, so the helper simply says "visible". partner_visible is kept but ignored.
+create or replace function public.wallet_visible_to_me(wallet_owner uuid, wallet_shared boolean, wallet_partner_visible boolean)
+returns boolean language sql stable set search_path = '' as $$
+  select true;
+$$;
+
+create or replace function public.list_wallets()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', w.id, 'name', w.name, 'walletType', w.wallet_type,
+    'balance', w.balance::text, 'lockedAmount', coalesce(f.locked, 0)::text,
+    'availableBalance', (w.balance - coalesce(f.locked, 0))::text,
+    'isShared', w.is_shared, 'acceptsHouseholdTransfer', w.accepts_household_transfer,
+    'partnerVisible', true,
+    'active', w.active, 'ownerId', w.owner_id, 'version', w.version
+  ) order by w.active desc, w.name), '[]'::jsonb)
+  from public.wallet_balances w
+  left join lateral (select sum(amount) locked from public.locked_funds where wallet_id = w.id and active) f on true
+  where w.household_id = public.my_active_household_id()
+    and w.wallet_type not in ('CREDIT_CARD', 'PAYLATER');
+$$;
