@@ -32,37 +32,49 @@ void main() {
     addTearDown(db.close);
     expect(db.schemaVersion, 5);
 
-    await db.into(db.localTransactions).insert(
-      _tx('t1').copyWith(
-        walletId: const Value('w1'),
-        walletName: const Value('BCA'),
-        counterpartWalletId: const Value('w2'),
-        counterpartWalletName: const Value('Mandiri'),
-        counterpartName: const Value('Sari'),
-      ),
-    );
-    await db.into(db.localWallets).insert(
-      LocalWalletsCompanion.insert(id: 'w1', payloadJson: '{}', sortIndex: 0),
-    );
-    await db.into(db.localCategories).insert(
-      LocalCategoriesCompanion.insert(id: 'c1', payloadJson: '{}'),
-    );
-    await db.into(db.localDashboard).insert(
-      LocalDashboardCompanion.insert(
-        key: 'current',
-        payloadJson: '{}',
-        syncedAt: DateTime.utc(2026, 12, 1),
-      ),
-    );
-    await db.into(db.pendingMutations).insert(
-      PendingMutationsCompanion.insert(
-        clientReferenceId: 'r1',
-        operation: 'post_transaction',
-        payloadJson: '{"params":{}}',
-        ownerUserId: const Value('u1'),
-        localTransactionId: const Value('t1'),
-      ),
-    );
+    await db
+        .into(db.localTransactions)
+        .insert(
+          _tx('t1').copyWith(
+            walletId: const Value('w1'),
+            walletName: const Value('BCA'),
+            counterpartWalletId: const Value('w2'),
+            counterpartWalletName: const Value('Mandiri'),
+            counterpartName: const Value('Sari'),
+          ),
+        );
+    await db
+        .into(db.localWallets)
+        .insert(
+          LocalWalletsCompanion.insert(
+            id: 'w1',
+            payloadJson: '{}',
+            sortIndex: 0,
+          ),
+        );
+    await db
+        .into(db.localCategories)
+        .insert(LocalCategoriesCompanion.insert(id: 'c1', payloadJson: '{}'));
+    await db
+        .into(db.localDashboard)
+        .insert(
+          LocalDashboardCompanion.insert(
+            key: 'current',
+            payloadJson: '{}',
+            syncedAt: DateTime.utc(2026, 12, 1),
+          ),
+        );
+    await db
+        .into(db.pendingMutations)
+        .insert(
+          PendingMutationsCompanion.insert(
+            clientReferenceId: 'r1',
+            operation: 'post_transaction',
+            payloadJson: '{"params":{}}',
+            ownerUserId: const Value('u1'),
+            localTransactionId: const Value('t1'),
+          ),
+        );
 
     final tx = await db.select(db.localTransactions).getSingle();
     expect(tx.counterpartName, 'Sari');
@@ -131,9 +143,15 @@ void main() {
     expect(pending.ownerUserId, '');
     expect(pending.localTransactionId, isNull);
     expect(await db.select(db.localWallets).get(), isEmpty);
-    await db.into(db.localWallets).insert(
-      LocalWalletsCompanion.insert(id: 'w1', payloadJson: '{}', sortIndex: 0),
-    );
+    await db
+        .into(db.localWallets)
+        .insert(
+          LocalWalletsCompanion.insert(
+            id: 'w1',
+            payloadJson: '{}',
+            sortIndex: 0,
+          ),
+        );
     await db.into(db.localTransactions).insert(_tx('t1'));
     expect(await db.select(db.localTransactions).get(), hasLength(1));
     final indexes = await db
@@ -151,9 +169,9 @@ void main() {
     await db.into(db.pendingMutations).insert(_pending('r1', 'u1'));
     await db.into(db.pendingMutations).insert(_pending('r2', 'u2'));
     await db.into(db.localTransactions).insert(_tx('t1'));
-    await db.into(db.localCategories).insert(
-      LocalCategoriesCompanion.insert(id: 'c1', payloadJson: '{}'),
-    );
+    await db
+        .into(db.localCategories)
+        .insert(LocalCategoriesCompanion.insert(id: 'c1', payloadJson: '{}'));
 
     await db.clearUserScopedData(keepPendingOfOtherThan: 'u2');
 

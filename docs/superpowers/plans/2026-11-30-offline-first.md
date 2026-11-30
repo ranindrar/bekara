@@ -163,7 +163,7 @@
   - `List<DisplayTransaction> foldForDisplay(List<LocalTransaction> rows)`: urut tanggal turun, lalu `updatedAt` turun.
   - `Map<String, BigInt> pendingBalanceDelta(List<LocalTransaction> rows)`: per `walletId`, efek baris `PENDING` (INCOME +, EXPENSE −, transfer − asal + tujuan). Nominal dibulatkan ke rupiah utuh.
 
-- [ ] **Step 1: Tulis test:**
+- [x] **Step 1: Tulis test:**
   - `reversal rows never shown`.
   - `corrected original hidden, replacement marked corrected`.
   - `chain of corrections shows only the latest` (A→B→C: hanya C tampil, history = [B, A]).
@@ -171,10 +171,10 @@
   - `pending correction`: asli lokal yang ditandai `PENDING` + `correctionOfId` lokal tampil dengan nilai baru.
   - `pendingBalanceDelta for income, expense, transfer`.
   - `synced rows add no delta`.
-- [ ] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
-- [ ] **Step 3: Implementasi.** Satu lintasan membangun `Map<id, replacement>` dari `correctionOfId` dan set id yang dibalik dari `reversalOfId`, lalu menyaring sesuai aturan di Global Constraints.
-- [ ] **Step 4: Jalankan** test. Hasil yang diharapkan: PASS.
-- [ ] **Step 5: Commit** `feat(finance): fold corrections and cancellations for display`.
+- [x] **Step 2: Jalankan** test. Hasil yang diharapkan: FAIL.
+- [x] **Step 3: Implementasi.** Satu lintasan membangun `Map<id, replacement>` dari `correctionOfId` dan set id yang dibalik dari `reversalOfId`, lalu menyaring sesuai aturan di Global Constraints.
+- [x] **Step 4: Jalankan** test. Hasil yang diharapkan: PASS.
+- [x] **Step 5: Commit** `feat(finance): fold corrections and cancellations for display`.
 
 ### Task 5: Menerapkan hasil `sync_pull` ke Drift
 

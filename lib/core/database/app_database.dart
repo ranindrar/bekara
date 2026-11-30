@@ -273,7 +273,10 @@ class AppDatabase extends _$AppDatabase {
         await migrator.createTable(localDescriptionHints);
       }
       if (from < 5) {
-        await migrator.addColumn(pendingMutations, pendingMutations.ownerUserId);
+        await migrator.addColumn(
+          pendingMutations,
+          pendingMutations.ownerUserId,
+        );
         await migrator.addColumn(
           pendingMutations,
           pendingMutations.localTransactionId,
