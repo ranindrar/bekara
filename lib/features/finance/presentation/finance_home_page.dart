@@ -292,8 +292,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     ref.read(cashFlowRefreshProvider.notifier).state++;
   }
 
-  /// Pengaturan → Dompet: wallet list with add, reconcile (long-press) and
-  /// partner visibility.
+  /// Pengaturan → Dompet: wallet list with add and reconcile (long-press).
+  /// Every wallet is always visible to the partner.
   void _openWallets() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -322,7 +322,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     .currentUser
                     ?.id,
                 onReconcile: _reconcileWallet,
-                onToggleVisibility: _toggleWalletVisibility,
               ),
             );
           },
@@ -374,19 +373,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     ).push(MaterialPageRoute<void>(builder: (_) => const AboutUpdatePage()));
   }
 
-  Future<void> _toggleWalletVisibility(Map<String, dynamic> wallet) async {
-    final visible = wallet['partnerVisible'] != false;
-    await _execute(
-      () => ref
-          .read(financeServiceProvider)
-          .setWalletPartnerVisibility(
-            walletId: wallet['id'] as String,
-            expectedVersion: (wallet['version'] as num).toInt(),
-            visible: !visible,
-          ),
-    );
-  }
-
   /// Galat dari sheet: tampil di dalam sheet bila masih terbuka; bila sheet
   /// sudah ditutup, jatuh ke SnackBar seperti sebelumnya.
   void _sheetError(SheetError error, String message) {
@@ -401,7 +387,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     final balance = TextEditingController(text: '0');
     var type = 'BANK_ACCOUNT';
     var shared = false;
-    var partnerVisible = true;
     final error = SheetError();
     await BekaraSheet.show<bool>(
       context,
@@ -419,7 +404,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 type: type,
                 openingBalance: balance.text,
                 shared: shared,
-                partnerVisible: partnerVisible,
               ),
         );
         if (failure == null) return true;
@@ -487,28 +471,21 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         ),
                         ChoiceOption(
                           value: true,
-                          label: 'Dompet bersama',
+                          label: 'Dipakai berdua (mis. uang tunai di rumah)',
                           icon: Icons.family_restroom,
                         ),
                       ],
                       value: shared,
                       onChanged: (value) => setSheetState(() => shared = value),
                     ),
+                    const HintBox(
+                      'Total keluarga di Beranda sudah menggabungkan semua '
+                      'dompet kalian, jadi pilih "Dipakai berdua" hanya untuk '
+                      'uang yang benar-benar dipegang bersama. Nama dan saldo '
+                      'setiap dompet selalu terlihat oleh pasangan.',
+                    ),
                   ],
                 ),
-                if (!shared)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: partnerVisible,
-                    title: const Text('Terlihat oleh pasangan'),
-                    subtitle: Text(
-                      partnerVisible
-                          ? 'Pasangan melihat nama dan saldo dompet ini'
-                          : 'Dompet dan saldonya disembunyikan dari pasangan',
-                    ),
-                    onChanged: (value) =>
-                        setSheetState(() => partnerVisible = value),
-                  ),
                 SheetErrorText(error.message),
               ],
             );
@@ -1079,8 +1056,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     }
   }
 
-  /// Seperti [_execute], tetapi mengembalikan pesan galat (null = sukses)
-  /// agar sheet tetap terbuka saat gagal.
+  /// Menjalankan aksi lalu memuat ulang; mengembalikan pesan galat
+  /// (null = sukses) agar sheet tetap terbuka saat gagal.
   Future<String?> _attempt(Future<void> Function() action) async {
     try {
       await action();
@@ -1113,19 +1090,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       return null;
     } catch (error) {
       return FinanceValidation.friendlyError(error);
-    }
-  }
-
-  Future<void> _execute(Future<void> Function() action) async {
-    try {
-      await action();
-      _refresh();
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(FinanceValidation.friendlyError(error))),
-        );
-      }
     }
   }
 
@@ -1496,12 +1460,10 @@ class _WalletList extends StatelessWidget {
     required this.wallets,
     required this.currentUserId,
     required this.onReconcile,
-    required this.onToggleVisibility,
   });
   final List<Map<String, dynamic>> wallets;
   final String? currentUserId;
   final ValueChanged<Map<String, dynamic>> onReconcile;
-  final ValueChanged<Map<String, dynamic>> onToggleVisibility;
 
   @override
   Widget build(BuildContext context) {
@@ -1519,15 +1481,11 @@ class _WalletList extends StatelessWidget {
         final w = wallets[i];
         final isMine = w['ownerId'] == currentUserId;
         final shared = w['isShared'] == true;
-        final ownPrivate = isMine && !shared;
-        final visible = w['partnerVisible'] != false;
         final label = shared
             ? 'Bersama'
             : !isMine
             ? 'Milik pasangan'
-            : visible
-            ? 'Pribadi · terlihat'
-            : 'Disembunyikan dari pasangan';
+            : 'Pribadi · selalu terlihat pasangan';
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Material(
@@ -1563,17 +1521,6 @@ class _WalletList extends StatelessWidget {
                       ),
                     ),
                     MoneyText(w['balance'], tone: MoneyTone.number),
-                    if (ownPrivate)
-                      IconButton(
-                        tooltip: visible
-                            ? 'Sembunyikan dari pasangan'
-                            : 'Tampilkan ke pasangan',
-                        icon: Icon(
-                          visible ? Icons.visibility : Icons.visibility_off,
-                          color: p.muted,
-                        ),
-                        onPressed: () => onToggleVisibility(w),
-                      ),
                   ],
                 ),
               ),

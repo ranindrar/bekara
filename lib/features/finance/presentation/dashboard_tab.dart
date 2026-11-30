@@ -37,9 +37,6 @@ class DashboardTab extends StatelessWidget {
     if (w['isShared'] == true) return 'Bersama';
     // Same wording as the Dompet tab.
     if (w['ownerId'] != currentUserId) return 'Milik pasangan';
-    if (w['partnerVisible'] == false) {
-      return 'Pribadi · disembunyikan';
-    }
     return 'Pribadi';
   }
 

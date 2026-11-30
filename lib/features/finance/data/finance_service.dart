@@ -50,7 +50,6 @@ class FinanceService {
     required String type,
     required String openingBalance,
     required bool shared,
-    bool partnerVisible = true,
   }) async {
     await client.rpc(
       'create_wallet',
@@ -67,26 +66,9 @@ class FinanceService {
             allowZero: true,
           ),
           'isShared': shared,
+          // Kept for older servers; every wallet now accepts transfers.
           'acceptsHouseholdTransfer': shared,
-          // Shared wallets are always visible to the household.
-          'partnerVisible': shared || partnerVisible,
         },
-      },
-    );
-  }
-
-  /// Owner-only: show or hide a private wallet (name and balance) from the partner.
-  Future<void> setWalletPartnerVisibility({
-    required String walletId,
-    required int expectedVersion,
-    required bool visible,
-  }) async {
-    await client.rpc(
-      'update_wallet',
-      params: {
-        'wallet_id': walletId,
-        'expected_version': expectedVersion,
-        'patch': {'partnerVisible': visible},
       },
     );
   }

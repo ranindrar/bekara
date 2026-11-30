@@ -71,8 +71,9 @@ void main() {
     expect(find.text('Dompet kita'), findsOneWidget);
     expect(find.text('BCA'), findsOneWidget);
     expect(find.text('Bersama'), findsOneWidget);
-    expect(find.text('Pribadi · disembunyikan'), findsOneWidget);
-    expect(find.text('Pribadi'), findsOneWidget);
+    // Wallets are always visible to the partner: no "disembunyikan" label.
+    expect(find.text('Pribadi · disembunyikan'), findsNothing);
+    expect(find.text('Pribadi'), findsNWidgets(2));
     expect(find.text('Rp 4,53 jt'), findsOneWidget);
     expect(find.byIcon(Icons.account_balance), findsOneWidget);
     expect(find.byIcon(Icons.payments), findsOneWidget);

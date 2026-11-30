@@ -53,7 +53,6 @@ class _FakeFinance implements FinanceService {
     required String type,
     required String openingBalance,
     bool shared = false,
-    bool partnerVisible = true,
   }) async {
     lastName = name;
     lastShared = shared;
@@ -222,7 +221,7 @@ void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
 
   testWidgets(
-    'wallet sheet uses choice cards and hides partner switch when shared',
+    'wallet sheet has no visibility switch and explains shared ownership',
     (t) async {
       final fake = _FakeFinance();
       await t.pumpWidget(_host(fake));
@@ -232,11 +231,14 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(BottomSheet), findsOneWidget);
       expect(find.text('Tambah dompet'), findsOneWidget);
-      expect(find.text('Terlihat oleh pasangan'), findsOneWidget);
-
-      await t.tap(find.text('Dompet bersama'));
-      await t.pumpAndSettle();
       expect(find.text('Terlihat oleh pasangan'), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.text('Dompet pribadi'), findsOneWidget);
+      expect(find.text('Dompet bersama'), findsNothing);
+      expect(find.textContaining('Total keluarga di Beranda'), findsOneWidget);
+
+      await t.tap(find.text('Dipakai berdua (mis. uang tunai di rumah)'));
+      await t.pumpAndSettle();
 
       await t.enterText(find.widgetWithText(TextField, 'Nama'), 'Kas');
       await t.ensureVisible(find.text('Simpan'));
@@ -249,6 +251,28 @@ void main() {
       expect(find.byType(BottomSheet), findsNothing);
     },
   );
+
+  testWidgets('wallet list has no eye toggle and says always visible', (
+    t,
+  ) async {
+    await t.pumpWidget(_host(_FakeFinance()));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Pengaturan'),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Dompet'));
+    await t.pumpAndSettle();
+
+    expect(find.text('BCA'), findsOneWidget);
+    expect(find.text('Pribadi · selalu terlihat pasangan'), findsOneWidget);
+    expect(find.byIcon(Icons.visibility), findsNothing);
+    expect(find.byIcon(Icons.visibility_off), findsNothing);
+    expect(find.byTooltip('Sembunyikan dari pasangan'), findsNothing);
+  });
 
   testWidgets('transaction sheet keeps open on invalid amount', (t) async {
     final fake = _FakeFinance();

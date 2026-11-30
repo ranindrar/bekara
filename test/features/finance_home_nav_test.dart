@@ -229,7 +229,7 @@ void main() {
 
     expect(find.widgetWithText(AppBar, 'Dompet'), findsOneWidget);
     expect(find.text('BCA Rani'), findsOneWidget);
-    expect(find.byTooltip('Sembunyikan dari pasangan'), findsOneWidget);
+    expect(find.byTooltip('Sembunyikan dari pasangan'), findsNothing);
     expect(find.byType(FloatingActionButton), findsNothing);
 
     await t.tap(find.byTooltip('Tambah dompet'));
