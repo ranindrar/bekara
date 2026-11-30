@@ -418,7 +418,14 @@ void main() {
     await t.tap(find.text('Transfer'));
     await t.pumpAndSettle();
     expect(find.text('Tidak ada dompet tujuan yang tersedia.'), findsOneWidget);
-    expect(find.text('Kategori'), findsNothing);
+    // The Transaksi filter bar behind the sheet also has a "Kategori" chip.
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Kategori'),
+      ),
+      findsNothing,
+    );
     expect(find.text('Siapa yang boleh melihat?'.toUpperCase()), findsNothing);
 
     await t.tap(find.text('Pemasukan'));

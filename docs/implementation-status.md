@@ -48,6 +48,15 @@ Status `PENDING OPS` bukan implementasi aplikasi yang belum dibuat, tetapi gate 
 - **HP:** Drift v5 (`local_transactions`, `local_wallets`, `local_categories`, `local_dashboard`); `LocalFinanceWriter` (catat, transfer, koreksi, pembatalan, buang, ubah); `SyncEngine` (push lalu pull, pemicu digabung, `connectivity_plus`); Beranda, Transaksi, dan Dompet membaca data lokal dengan tanda "Belum terkirim", "Gagal: …", "Dikoreksi", "Dibatalkan", dan status sinkron; tombol Sinkronkan dan menu review/kunci di Cash Flow dihapus; keluar diblokir saat ada antrean, antrean akun lain disisihkan.
 - **Belum dilakukan (butuh product owner):** merge ke `main`, backup lalu `db push` production, rilis APK 0.2.0, dan uji manual di HP (mode pesawat → catat 2 transaksi → nyalakan → tersinkron otomatis; koreksi → satu baris "Dikoreksi"; keluar saat ada antrean ditolak; pasangan melihat transaksi Keluarga).
 
+## Filter, laporan, grafik, unduh CSV — kode selesai 1 Desember 2026 (branch `feat/report`)
+
+- **Tanpa migration.** Rencana `docs/superpowers/plans/2026-12-01-filters-report.md`.
+- **Bar filter** (Rentang: Periode ini/Periode lalu/Bulan ini/3 bulan terakhir/Tahun ini/Kustom; Kategori; Dompet; Cakupan; Jenis dompet Tunai = `CASH`, selain itu Non-tunai; Reset) di tab Transaksi dan Laporan, masing-masing dengan filternya sendiri. Filter berjalan di memori atas baris hasil `foldForDisplay` (rantai koreksi butuh semua baris). Tab Transaksi kini bawaannya hanya menampilkan periode ini.
+- **"Periode ini":** Keluarga/Semua memakai `reportingStartDay`; Pribadi memakai tanggal periode pribadi yang disimpan lokal setiap Cash Flow dimuat (`sync_pull` tidak membawa `member_period_settings`), dengan cadangan tanggal keluarga.
+- **Laporan** dihitung lokal: Total pengeluaran (hanya `EXPENSE` yang tidak dibatalkan, nilai koreksi terbaru; transfer, pemasukan, dan bayar tagihan tidak dihitung), grafik batang/donat (`fl_chart`), daftar kategori dengan persentase, ringkasan pribadi pasangan sebagai "Pribadi pasangan". Warna: 6 slot palet tema per urutan id kategori pengeluaran, sisanya "Lainnya". RPC `report_category` tidak dipakai lagi oleh app.
+- **Unduh CSV** (`share_plus`): `laporan-<dari>-<sampai>.csv`, UTF-8 dengan BOM, CRLF, baris dibatalkan tidak ikut, teks diawali `= + - @` diberi awalan `'`.
+- **Belum dilakukan:** uji manual di HP (menu Bagikan, buka CSV di Google Sheets), merge ke `main`.
+
 ## Paket pekerjaan berikutnya (dicatat 1 Desember 2026)
 
 Urutan final diputuskan product owner. Mockup klik untuk semua paket ada di `docs/mockup/index.html` (nyalakan "Tampilkan fitur rencana").

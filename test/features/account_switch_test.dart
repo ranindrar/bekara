@@ -82,9 +82,6 @@ class _FakeHousehold implements HouseholdService {
 
 class _FakeFinance implements FinanceService {
   @override
-  Future<List<Map<String, dynamic>>> categoryReport() async => [];
-
-  @override
   Future<List<Map<String, dynamic>>> categories([String? direction]) async =>
       [];
 
