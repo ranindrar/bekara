@@ -202,8 +202,7 @@ class TransactionRow extends StatelessWidget {
               if (row.syncState == 'FAILED')
                 _SyncNote(
                   icon: Icons.warning_amber,
-                  text:
-                      'Gagal: ${row.errorMessage ?? 'Gagal disimpan server'}',
+                  text: 'Gagal: ${row.errorMessage ?? 'Gagal disimpan server'}',
                   color: p.expense,
                 ),
             ],
@@ -229,11 +228,7 @@ class _Tag extends StatelessWidget {
     ),
     child: Text(
       label,
-      style: TextStyle(
-        fontSize: 10,
-        fontWeight: FontWeight.w700,
-        color: color,
-      ),
+      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
     ),
   );
 }

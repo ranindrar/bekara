@@ -53,15 +53,14 @@ final localWalletsProvider = StreamProvider<List<Map<String, dynamic>>>(
   (ref) => _ownedStream(
     ref,
     (db) =>
-        (db.select(db.localWallets)
-              ..orderBy([(row) => OrderingTerm.asc(row.sortIndex)]))
-            .watch()
-            .map(
-              (rows) => [
-                for (final row in rows)
-                  Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map),
-              ],
-            ),
+        (db.select(
+          db.localWallets,
+        )..orderBy([(row) => OrderingTerm.asc(row.sortIndex)])).watch().map(
+          (rows) => [
+            for (final row in rows)
+              Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map),
+          ],
+        ),
   ),
 );
 
@@ -86,14 +85,13 @@ final localDashboardProvider = StreamProvider<Map<String, dynamic>?>(
   (ref) => _ownedStream(
     ref,
     (db) =>
-        (db.select(db.localDashboard)
-              ..where((row) => row.key.equals('current')))
-            .watchSingleOrNull()
-            .map(
-              (row) => row == null
-                  ? null
-                  : Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map),
-            ),
+        (db.select(
+          db.localDashboard,
+        )..where((row) => row.key.equals('current'))).watchSingleOrNull().map(
+          (row) => row == null
+              ? null
+              : Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map),
+        ),
   ),
 );
 
@@ -130,3 +128,43 @@ BigInt balanceWithPending(
   }
   return total;
 }
+
+/// Queued changes of other accounts on this phone (never sent for this one).
+final foreignUnsentCountProvider = StreamProvider<int>((ref) {
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return Stream.value(0);
+  return _ownedStream(ref, (db) => watchForeignUnsentCount(db, userId));
+});
+
+const _orphanFailedWhere =
+    "owner_user_id = ? AND sync_status IN ('SYNC_FAILED', 'CONFLICT') "
+    "AND COALESCE(last_error, '') <> 'NETWORK_OR_SERVER_ERROR' "
+    'AND NOT EXISTS (SELECT 1 FROM local_transactions t '
+    'WHERE t.local_id = pending_mutations.local_transaction_id)';
+
+/// Refused changes of this user without a row in the list (queued by app
+/// 0.1.0, by Kredit, or from before the cache was cleared): they can only be
+/// discarded here.
+final orphanFailedCountProvider = StreamProvider<int>((ref) {
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return Stream.value(0);
+  return _ownedStream(
+    ref,
+    (db) => db
+        .customSelect(
+          'SELECT COUNT(*) AS c FROM pending_mutations WHERE $_orphanFailedWhere',
+          variables: [Variable.withString(userId)],
+          readsFrom: {db.pendingMutations, db.localTransactions},
+        )
+        .watchSingle()
+        .map((row) => row.read<int>('c')),
+  );
+});
+
+Future<void> discardOrphanFailed(AppDatabase db, String userId) =>
+    db.customUpdate(
+      'DELETE FROM pending_mutations WHERE $_orphanFailedWhere',
+      variables: [Variable.withString(userId)],
+      updates: {db.pendingMutations},
+      updateKind: UpdateKind.delete,
+    );

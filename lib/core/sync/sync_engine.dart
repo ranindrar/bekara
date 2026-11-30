@@ -298,7 +298,10 @@ class SyncEngine {
 
   /// Current status; counts are those of the user of the last sync, or
   /// [userId] when given.
-  Future<SyncStatus> currentStatus({String? userId, String? householdId}) async {
+  Future<SyncStatus> currentStatus({
+    String? userId,
+    String? householdId,
+  }) async {
     final owner = userId ?? _userId;
     final household = householdId ?? _householdId;
     var pending = 0;
@@ -318,10 +321,11 @@ class SyncEngine {
     }
     DateTime? lastSuccessAt;
     if (household != null) {
-      lastSuccessAt = (await (db.select(
-        db.syncCursors,
-      )..where((row) => row.householdId.equals(household))).getSingleOrNull())
-          ?.lastSuccessAt;
+      lastSuccessAt =
+          (await (db.select(db.syncCursors)
+                    ..where((row) => row.householdId.equals(household)))
+                  .getSingleOrNull())
+              ?.lastSuccessAt;
     }
     return SyncStatus(
       phase: _phase,

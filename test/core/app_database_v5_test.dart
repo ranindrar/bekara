@@ -172,7 +172,7 @@ void main() {
     expect(indexes, hasLength(3));
   });
 
-  test('clear keeps other owners pending', () async {
+  test('clear can keep every pending mutation', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     await db.into(db.pendingMutations).insert(_pending('r1', 'u1'));
@@ -182,10 +182,10 @@ void main() {
         .into(db.localCategories)
         .insert(LocalCategoriesCompanion.insert(id: 'c1', payloadJson: '{}'));
 
-    await db.clearUserScopedData(keepPendingOfOtherThan: 'u2');
+    await db.clearUserScopedData(keepPendingMutations: true);
 
     final pending = await db.select(db.pendingMutations).get();
-    expect(pending.map((row) => row.ownerUserId), ['u1']);
+    expect(pending.map((row) => row.ownerUserId), ['u1', 'u2']);
     expect(await db.select(db.localTransactions).get(), isEmpty);
     expect(await db.select(db.localCategories).get(), isEmpty);
   });

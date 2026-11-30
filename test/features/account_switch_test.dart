@@ -28,7 +28,6 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState;
 
-
 const _suamiWallet = 'Dompet Rahasia Suami';
 const _istriWallet = 'Dompet Istri';
 

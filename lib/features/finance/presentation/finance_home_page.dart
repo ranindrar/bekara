@@ -139,6 +139,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     final wallets = walletsWithPending(serverWallets, delta);
     final transactions = ref.watch(localTransactionsProvider);
     final summary = dashboard.valueOrNull;
+    final foreignUnsent =
+        ref.watch(foreignUnsentCountProvider).valueOrNull ?? 0;
+    final orphanFailed = ref.watch(orphanFailedCountProvider).valueOrNull ?? 0;
     final firstSync = summary == null
         ? _FirstSync(loading: dashboard.isLoading, onRetry: _sync)
         : null;
@@ -154,73 +157,98 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             ),
           ],
         ),
-        body: IndexedStack(
-          index: _index,
-          children: _lazy([
-            firstSync ??
-                RefreshIndicator(
-                  onRefresh: _sync,
-                  child: DashboardTab(
-                    header: const SyncStatusLine(),
-                    displayName: _displayName(),
-                    householdName: widget.contextData.householdName ?? '',
-                    currentUserId: ref.watch(currentUserIdProvider),
-                    dashboard: {
-                      ...summary!,
-                      'totalBalance': balanceWithPending(
-                        summary,
-                        serverWallets,
-                        delta,
-                      ).toString(),
-                    },
-                    wallets: wallets,
-                    onRecord: () => _showTransactionDialog(wallets),
-                    onTransfer: () =>
-                        _showTransactionDialog(wallets, transfer: true),
-                    onBills: () =>
-                        _openCashFlowTab(section: CashFlowSection.recurring),
-                  ),
-                ),
-            firstSync != null && (transactions.valueOrNull ?? []).isEmpty
-                ? firstSync
-                : TransactionsTab(
-                    header: const SyncStatusLine(),
-                    items: transactions.valueOrNull ?? const [],
-                    onTap: _onTransactionTap,
-                    onLongPress: _correctTransaction,
-                    onRefresh: _sync,
-                  ),
-            CashFlowPage(
-              contextData: widget.contextData,
-
-              onReport: openReport,
-              initialSection: _cashFlowSection,
-              sectionRequest: _cashFlowRequest,
-            ),
-            CreditPage(
-              householdId: widget.contextData.householdId!,
-              onChanged: _refresh,
-            ),
-            SettingsTab(
-              profile: ProfileSummary(
-                name: _displayName(),
-                email: ref.read(authServiceProvider)?.currentEmail ?? '',
-                householdLabel:
-                    '${widget.contextData.householdName ?? 'Keluarga'} · ${widget.contextData.roleLabel}',
+        body: Column(
+          children: [
+            if (foreignUnsent > 0)
+              _QueueBanner(
+                text:
+                    'Ada $foreignUnsent transaksi dari akun lain yang belum '
+                    'terkirim di HP ini.',
+                onDiscard: _discardForeign,
               ),
-              onProfile: _openProfile,
-              onWallets: _openWallets,
-              onCategory: _showCategoryDialog,
-              onTheme: _openTheme,
-              onSecurity: _openSecurity,
-              onBackup: () => showBackupSheet(context, ref),
-              onAbout: _openAbout,
-              onLogout: () => ref.read(authServiceProvider)?.signOut(),
-              onInvitePartner: widget.contextData.isOwner
-                  ? () => showInvitePartnerSheet(context, ref)
-                  : null,
+            Expanded(
+              child: IndexedStack(
+                index: _index,
+                children: _lazy([
+                  firstSync ??
+                      RefreshIndicator(
+                        onRefresh: _sync,
+                        child: DashboardTab(
+                          header: const SyncStatusLine(),
+                          displayName: _displayName(),
+                          householdName: widget.contextData.householdName ?? '',
+                          currentUserId: ref.watch(currentUserIdProvider),
+                          dashboard: {
+                            ...summary!,
+                            'totalBalance': balanceWithPending(
+                              summary,
+                              serverWallets,
+                              delta,
+                            ).toString(),
+                          },
+                          wallets: wallets,
+                          onRecord: () => _showTransactionDialog(wallets),
+                          onTransfer: () =>
+                              _showTransactionDialog(wallets, transfer: true),
+                          onBills: () => _openCashFlowTab(
+                            section: CashFlowSection.recurring,
+                          ),
+                        ),
+                      ),
+                  firstSync != null && (transactions.valueOrNull ?? []).isEmpty
+                      ? firstSync
+                      : TransactionsTab(
+                          header: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SyncStatusLine(),
+                              if (orphanFailed > 0)
+                                _QueueBanner(
+                                  text:
+                                      '$orphanFailed perubahan lama ditolak server '
+                                      'dan tidak bisa dikirim.',
+                                  onDiscard: _discardOrphanFailed,
+                                ),
+                            ],
+                          ),
+                          items: transactions.valueOrNull ?? const [],
+                          onTap: _onTransactionTap,
+                          onLongPress: _correctTransaction,
+                          onRefresh: _sync,
+                        ),
+                  CashFlowPage(
+                    contextData: widget.contextData,
+                    onReport: openReport,
+                    initialSection: _cashFlowSection,
+                    sectionRequest: _cashFlowRequest,
+                  ),
+                  CreditPage(
+                    householdId: widget.contextData.householdId!,
+                    onChanged: _refresh,
+                  ),
+                  SettingsTab(
+                    profile: ProfileSummary(
+                      name: _displayName(),
+                      email: ref.read(authServiceProvider)?.currentEmail ?? '',
+                      householdLabel:
+                          '${widget.contextData.householdName ?? 'Keluarga'} · ${widget.contextData.roleLabel}',
+                    ),
+                    onProfile: _openProfile,
+                    onWallets: _openWallets,
+                    onCategory: _showCategoryDialog,
+                    onTheme: _openTheme,
+                    onSecurity: _openSecurity,
+                    onBackup: () => showBackupSheet(context, ref),
+                    onAbout: _openAbout,
+                    onLogout: _logout,
+                    onInvitePartner: widget.contextData.isOwner
+                        ? () => showInvitePartnerSheet(context, ref)
+                        : null,
+                  ),
+                ]),
+              ),
             ),
-          ]),
+          ],
         ),
         // "Catat" only on Beranda and Transaksi.
         floatingActionButton: _index > _transactionsTab
@@ -271,6 +299,68 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     for (var i = 0; i < tabs.length; i++)
       _visited.contains(i) ? tabs[i] : const SizedBox.shrink(),
   ];
+
+  /// Keluar is refused while this account has changes the server does not
+  /// have yet: they would be set aside on this phone.
+  Future<void> _logout() async {
+    final userId = ref.read(currentUserIdProvider);
+    final unsent = userId == null
+        ? 0
+        : await unsentCountFor(ref.read(appDatabaseProvider), userId);
+    if (!mounted) return;
+    if (unsent == 0) {
+      await ref.read(authServiceProvider)?.signOut();
+      return;
+    }
+    final show = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Belum bisa keluar'),
+        content: Text(
+          'Ada $unsent transaksi belum terkirim. Sambungkan internet dulu '
+          'agar tidak hilang.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Tutup'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Lihat'),
+          ),
+        ],
+      ),
+    );
+    if (show == true && mounted) _selectTab(_transactionsTab);
+  }
+
+  Future<void> _discardForeign() async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    final confirmed = await confirmDiscard(
+      context,
+      title: 'Buang transaksi akun lain?',
+      message:
+          'Transaksi ini belum tersimpan di server dan akan hilang dari HP ini.',
+    );
+    if (!confirmed) return;
+    await discardForeignUnsent(ref.read(appDatabaseProvider), userId);
+    _snack('Transaksi akun lain dibuang.');
+  }
+
+  Future<void> _discardOrphanFailed() async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    final confirmed = await confirmDiscard(
+      context,
+      title: 'Buang perubahan ini?',
+      message: 'Perubahan ini ditolak server dan tidak tersimpan.',
+    );
+    if (!confirmed) return;
+    await discardOrphanFailed(ref.read(appDatabaseProvider), userId);
+    _snack('Perubahan dibuang.');
+  }
 
   /// Sends queued changes and pulls the latest data.
   Future<void> _sync() async => ref.read(syncEngineProvider)?.requestSync();
@@ -1396,9 +1486,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     tooltip: 'Hapus',
                     onPressed: () async {
                       await service.delete(item['id'] as String);
-                      attachments = await service.list(
-                        transactionId,
-                      );
+                      attachments = await service.list(transactionId);
                       setSheetState(() {});
                     },
                     icon: const Icon(Icons.delete_outline),
@@ -1647,4 +1735,23 @@ class _FirstSync extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Warning strip with a **Buang** action (queued changes that cannot be
+/// sent from this account).
+class _QueueBanner extends StatelessWidget {
+  const _QueueBanner({required this.text, required this.onDiscard});
+
+  final String text;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.tertiaryContainer,
+    child: ListTile(
+      leading: const Icon(Icons.cloud_off_outlined),
+      title: Text(text, style: const TextStyle(fontSize: 13)),
+      trailing: TextButton(onPressed: onDiscard, child: const Text('Buang')),
+    ),
+  );
 }

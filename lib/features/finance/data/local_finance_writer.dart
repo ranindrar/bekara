@@ -159,7 +159,11 @@ class LocalFinanceWriter {
       if (!original.isOwner && original.scope != 'HOUSEHOLD') {
         throw StateError('Transaksi ini tidak bisa dikoreksi');
       }
-      if (!const {'INCOME', 'EXPENSE', 'BILL_PAYMENT'}.contains(original.kind)) {
+      if (!const {
+        'INCOME',
+        'EXPENSE',
+        'BILL_PAYMENT',
+      }.contains(original.kind)) {
         throw StateError('Jenis transaksi ini tidak bisa dikoreksi');
       }
       final reference = _newReference();
@@ -295,9 +299,9 @@ class LocalFinanceWriter {
   /// still counted, and without another change waiting to be sent.
   Future<LocalTransaction> _confirmedOriginal(String id) async {
     final original =
-        await (db.select(db.localTransactions)..where(
-              (row) => row.serverId.equals(id) | row.localId.equals(id),
-            ))
+        await (db.select(
+              db.localTransactions,
+            )..where((row) => row.serverId.equals(id) | row.localId.equals(id)))
             .getSingleOrNull();
     if (original == null) throw StateError('Transaksi tidak ditemukan');
     if (original.serverId == null || original.syncState != 'SYNCED') {
@@ -413,19 +417,15 @@ class LocalFinanceWriter {
       );
 
   Future<String?> _walletName(String id) async => _name(
-    await (db.select(
-      db.localWallets,
-    )..where((row) => row.id.equals(id))).getSingleOrNull().then(
-      (row) => row?.payloadJson,
-    ),
+    await (db.select(db.localWallets)..where((row) => row.id.equals(id)))
+        .getSingleOrNull()
+        .then((row) => row?.payloadJson),
   );
 
   Future<String?> _categoryName(String id) async => _name(
-    await (db.select(
-      db.localCategories,
-    )..where((row) => row.id.equals(id))).getSingleOrNull().then(
-      (row) => row?.payloadJson,
-    ),
+    await (db.select(db.localCategories)..where((row) => row.id.equals(id)))
+        .getSingleOrNull()
+        .then((row) => row?.payloadJson),
   );
 
   static String? _name(String? payloadJson) {

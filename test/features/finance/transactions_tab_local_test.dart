@@ -36,52 +36,56 @@ void main() {
     expect(find.text('Belum terkirim'), findsOneWidget);
   });
 
-  localTestWidgets('failed row shows message and opens sheet with Ubah and Buang', (
-    t,
-  ) async {
-    await seedLocal(
-      db,
-      rows: [
-        testRow(
-          'ref-1',
-          syncState: 'FAILED',
-          description: 'Sayur',
-          errorMessage: 'Data tidak valid, periksa lagi',
-        ),
-      ],
-    );
-    await db
-        .into(db.pendingMutations)
-        .insert(
-          PendingMutationsCompanion.insert(
-            clientReferenceId: 'ref-1',
-            operation: 'post_transaction',
-            payloadJson: '{"params":{}}',
-            syncStatus: const Value('SYNC_FAILED'),
-            ownerUserId: const Value('me'),
-            localTransactionId: const Value('ref-1'),
+  localTestWidgets(
+    'failed row shows message and opens sheet with Ubah and Buang',
+    (t) async {
+      await seedLocal(
+        db,
+        rows: [
+          testRow(
+            'ref-1',
+            syncState: 'FAILED',
+            description: 'Sayur',
+            errorMessage: 'Data tidak valid, periksa lagi',
           ),
-        );
-    await pumpLocalHome(t, db);
-    await openTransactions(t);
+        ],
+      );
+      await db
+          .into(db.pendingMutations)
+          .insert(
+            PendingMutationsCompanion.insert(
+              clientReferenceId: 'ref-1',
+              operation: 'post_transaction',
+              payloadJson: '{"params":{}}',
+              syncStatus: const Value('SYNC_FAILED'),
+              ownerUserId: const Value('me'),
+              localTransactionId: const Value('ref-1'),
+            ),
+          );
+      await pumpLocalHome(t, db);
+      await openTransactions(t);
 
-    expect(find.text('Gagal: Data tidak valid, periksa lagi'), findsOneWidget);
-    await t.tap(find.text('Sayur'));
-    await t.pumpAndSettle();
-    expect(find.text('Transaksi gagal dikirim'), findsOneWidget);
-    expect(find.text('Ubah'), findsOneWidget);
+      expect(
+        find.text('Gagal: Data tidak valid, periksa lagi'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Sayur'));
+      await t.pumpAndSettle();
+      expect(find.text('Transaksi gagal dikirim'), findsOneWidget);
+      expect(find.text('Ubah'), findsOneWidget);
 
-    await t.tap(find.text('Buang'));
-    await t.pumpAndSettle();
-    expect(find.text('Buang transaksi ini?'), findsOneWidget);
-    expect(find.text('Belum tersimpan di server.'), findsOneWidget);
-    await t.tap(find.widgetWithText(FilledButton, 'Buang'));
-    await t.pumpAndSettle();
+      await t.tap(find.text('Buang'));
+      await t.pumpAndSettle();
+      expect(find.text('Buang transaksi ini?'), findsOneWidget);
+      expect(find.text('Belum tersimpan di server.'), findsOneWidget);
+      await t.tap(find.widgetWithText(FilledButton, 'Buang'));
+      await t.pumpAndSettle();
 
-    expect(await db.select(db.localTransactions).get(), isEmpty);
-    expect(await db.select(db.pendingMutations).get(), isEmpty);
-    expect(find.text('Sayur'), findsNothing);
-  });
+      expect(await db.select(db.localTransactions).get(), isEmpty);
+      expect(await db.select(db.pendingMutations).get(), isEmpty);
+      expect(find.text('Sayur'), findsNothing);
+    },
+  );
 
   localTestWidgets('Ubah opens Catat filled in and resubmits', (t) async {
     await seedLocal(
@@ -177,7 +181,9 @@ void main() {
     expect(title.style?.decoration, TextDecoration.lineThrough);
   });
 
-  localTestWidgets('first launch with empty cache explains what to do', (t) async {
+  localTestWidgets('first launch with empty cache explains what to do', (
+    t,
+  ) async {
     await seedLocal(db, dashboard: null);
     await pumpLocalHome(t, db);
 

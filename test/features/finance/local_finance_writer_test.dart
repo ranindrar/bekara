@@ -345,14 +345,14 @@ void main() {
 
   test('resubmit uses a new reference', () async {
     final old = await expense();
-    await (db.update(db.localTransactions)
-          ..where((row) => row.localId.equals(old)))
-        .write(
-          const LocalTransactionsCompanion(
-            syncState: Value('FAILED'),
-            errorMessage: Value('Data tidak valid, periksa lagi'),
-          ),
-        );
+    await (db.update(
+      db.localTransactions,
+    )..where((row) => row.localId.equals(old))).write(
+      const LocalTransactionsCompanion(
+        syncState: Value('FAILED'),
+        errorMessage: Value('Data tidak valid, periksa lagi'),
+      ),
+    );
 
     final reference = await writer.resubmit(
       old,

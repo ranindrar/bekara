@@ -16,7 +16,9 @@ String syncStatusLabel(SyncStatus status, DateTime now) {
     switch (status.phase) {
       SyncPhase.syncing => 'Menyinkronkan…',
       SyncPhase.offline =>
-        updated == null ? 'Offline · belum pernah sinkron' : 'Offline · $updated',
+        updated == null
+            ? 'Offline · belum pernah sinkron'
+            : 'Offline · $updated',
       SyncPhase.error =>
         updated == null ? 'Sinkron gagal' : 'Sinkron gagal · $updated',
       SyncPhase.idle =>
@@ -69,7 +71,8 @@ class _SyncStatusLineState extends ConsumerState<SyncStatusLine> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final status = ref.watch(syncStatusProvider).valueOrNull ?? const SyncStatus();
+    final status =
+        ref.watch(syncStatusProvider).valueOrNull ?? const SyncStatus();
     final warn =
         status.failedCount > 0 ||
         status.phase == SyncPhase.error ||
@@ -83,8 +86,7 @@ class _SyncStatusLineState extends ConsumerState<SyncStatusLine> {
     return InkWell(
       onTap: () => ref.read(syncEngineProvider)?.requestSync(),
       child: Padding(
-        padding:
-            widget.padding ?? const EdgeInsets.fromLTRB(16, 10, 16, 2),
+        padding: widget.padding ?? const EdgeInsets.fromLTRB(16, 10, 16, 2),
         child: Row(
           children: [
             Container(

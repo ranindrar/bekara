@@ -13,7 +13,11 @@ class TransactionDay {
 
 /// Items of one calendar day, with a relative label ("Hari ini", "Kemarin").
 class DayGroup<T> {
-  const DayGroup({required this.date, required this.label, required this.items});
+  const DayGroup({
+    required this.date,
+    required this.label,
+    required this.items,
+  });
   final DateTime date;
   final String label;
   final List<T> items;

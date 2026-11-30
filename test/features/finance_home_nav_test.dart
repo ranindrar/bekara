@@ -75,7 +75,6 @@ Future<void> _pumpHome(
     ),
   );
   await t.pumpAndSettle();
-
 }
 
 Finder _tab(String label) =>
@@ -208,16 +207,17 @@ void main() {
   });
 
   for (final (role, visible) in [('OWNER', true), ('MEMBER', false)]) {
-    localTestWidgets('$role ${visible ? 'sees' : 'does not see'} invite entry', (
-      t,
-    ) async {
-      await _pumpHome(t, role: role);
-      await _openTab(t, 'Pengaturan');
-      expect(
-        find.text('Undang pasangan'),
-        visible ? findsOneWidget : findsNothing,
-      );
-    });
+    localTestWidgets(
+      '$role ${visible ? 'sees' : 'does not see'} invite entry',
+      (t) async {
+        await _pumpHome(t, role: role);
+        await _openTab(t, 'Pengaturan');
+        expect(
+          find.text('Undang pasangan'),
+          visible ? findsOneWidget : findsNothing,
+        );
+      },
+    );
   }
 
   localTestWidgets('Pengaturan → Dompet opens wallets page with add button', (

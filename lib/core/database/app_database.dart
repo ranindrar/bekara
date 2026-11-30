@@ -236,20 +236,14 @@ class AppDatabase extends _$AppDatabase {
   /// Deletes every cached row and queued mutation. All local tables belong to
   /// the account that wrote them, so this runs when a different user signs in.
   ///
-  /// With [keepPendingOfOtherThan] (the account signing in), queued mutations
-  /// owned by any other account are set aside instead of deleted: they are
-  /// never pushed for the new account, and are sent once their owner signs in
-  /// again.
-  Future<void> clearUserScopedData({String? keepPendingOfOtherThan}) =>
+  /// With [keepPendingMutations], the queue is kept: each item carries its
+  /// owner and is only ever pushed for that account, so another account's
+  /// changes are set aside (and sent once their owner signs in again) and a
+  /// returning owner gets their own back.
+  Future<void> clearUserScopedData({bool keepPendingMutations = false}) =>
       transaction(() async {
         for (final table in allTables) {
-          if (keepPendingOfOtherThan != null && table == pendingMutations) {
-            await (delete(pendingMutations)..where(
-                  (row) => row.ownerUserId.equals(keepPendingOfOtherThan),
-                ))
-                .go();
-            continue;
-          }
+          if (keepPendingMutations && table == pendingMutations) continue;
           await delete(table).go();
         }
       });

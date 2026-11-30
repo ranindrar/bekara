@@ -127,8 +127,7 @@ void main() {
     engine = SyncEngine(
       db: db,
       transport: transport,
-      scope: () async =>
-          const SyncScope(userId: me, householdId: household),
+      scope: () async => const SyncScope(userId: me, householdId: household),
     );
     references = 0;
     writer = LocalFinanceWriter(
@@ -197,15 +196,18 @@ void main() {
     expect(status.pendingCount, 0);
   });
 
-  test('accepted push keeps the row pending until the pull confirms it', () async {
-    final reference = await record();
-    // The pull page does not carry the row yet.
-    await engine.requestSync();
-    final local = await row(reference);
-    expect(local.serverId, 's1');
-    expect(local.syncState, 'PENDING');
-    expect(await queue(), isEmpty);
-  });
+  test(
+    'accepted push keeps the row pending until the pull confirms it',
+    () async {
+      final reference = await record();
+      // The pull page does not carry the row yet.
+      await engine.requestSync();
+      final local = await row(reference);
+      expect(local.serverId, 's1');
+      expect(local.syncState, 'PENDING');
+      expect(await queue(), isEmpty);
+    },
+  );
 
   test('network error keeps pending and reports offline', () async {
     final reference = await record();
@@ -238,11 +240,7 @@ void main() {
 
     // Not resent automatically: the user chooses Ubah or Buang.
     await engine.requestSync();
-    expect(transport.functions, [
-      'post_transaction',
-      'sync_pull',
-      'sync_pull',
-    ]);
+    expect(transport.functions, ['post_transaction', 'sync_pull', 'sync_pull']);
   });
 
   test('user messages', () {
@@ -283,10 +281,7 @@ void main() {
     ];
     expect(pushes, [reference, reference]);
     expect(transport.committed, {reference: 's1'});
-    expect(
-      await db.select(db.localTransactions).get(),
-      hasLength(1),
-    );
+    expect(await db.select(db.localTransactions).get(), hasLength(1));
     expect((await row(reference)).syncState, 'SYNCED');
     expect(await queue(), isEmpty);
   });
@@ -322,16 +317,14 @@ void main() {
   });
 
   test('pull loops until hasMore false', () async {
-    transport.pages = [
-      page(nextCursor: 5, hasMore: true),
-      page(nextCursor: 9),
-    ];
+    transport.pages = [page(nextCursor: 5, hasMore: true), page(nextCursor: 9)];
 
     await engine.requestSync();
 
-    expect([
-      for (final call in transport.calls) call.$2['cursor_value'],
-    ], [0, 5]);
+    expect(
+      [for (final call in transport.calls) call.$2['cursor_value']],
+      [0, 5],
+    );
     final cursor = await db.select(db.syncCursors).getSingle();
     expect(cursor.cursor.toInt(), 9);
 

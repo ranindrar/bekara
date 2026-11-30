@@ -36,7 +36,9 @@ String userMessageFor(Object error) {
   if (value.contains('FORBIDDEN')) {
     return 'Tidak punya akses ke dompet atau kategori ini';
   }
-  if (value.contains('NOT_FOUND')) return 'Dompet atau kategori sudah tidak ada';
+  if (value.contains('NOT_FOUND')) {
+    return 'Dompet atau kategori sudah tidak ada';
+  }
   if (value.contains('WALLET_INACTIVE')) return 'Dompet sudah dinonaktifkan';
   return 'Gagal disimpan server';
 }
