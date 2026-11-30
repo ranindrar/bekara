@@ -77,7 +77,6 @@ void main() {
         'Tagihan BCA Everyday jatuh tempo besok · Rp 1.250.000',
       );
       expect(item.target, NotificationTarget.credit);
-      expect(item.repeatsDaily, isFalse);
       expect(item.id, stableNotificationId('credit:b1'));
     });
 
@@ -180,24 +179,33 @@ void main() {
   });
 
   group('pengingat harian', () {
-    test('hari ini pada jam pilihan, berulang setiap hari', () {
+    List<PlannedNotification> daily(List<PlannedNotification> items) => [
+      for (final item in items)
+        if (item.target == NotificationTarget.record) item,
+    ];
+
+    test('setiap hari pada jam pilihan selama 30 hari, mulai hari ini', () {
       final items = build();
-      final item = items.single;
-      expect(item.id, dailyReminderId);
-      expect(item.at, tz.TZDateTime(jakarta, 2026, 12, 1, 20));
-      expect(item.title, 'Sudah catat pengeluaran hari ini?');
-      expect(item.target, NotificationTarget.record);
-      expect(item.repeatsDaily, isTrue);
+      expect(items, hasLength(30)); // 1–30 Des; 31 Des 20:00 di luar batas
+      final first = items.first;
+      expect(first.id, stableNotificationId('daily:2026-12-01'));
+      expect(first.at, tz.TZDateTime(jakarta, 2026, 12, 1, 20));
+      expect(first.title, 'Sudah catat pengeluaran hari ini?');
+      expect(first.target, NotificationTarget.record);
+      expect(items.last.at, tz.TZDateTime(jakarta, 2026, 12, 30, 20));
+      expect(items.map((i) => i.id).toSet(), hasLength(30));
     });
 
     test('mulai besok bila jamnya sudah lewat', () {
       final items = build(prefs: allOn.copyWith(dailyHour: 7, dailyMinute: 15));
-      expect(items.single.at, tz.TZDateTime(jakarta, 2026, 12, 2, 7, 15));
+      expect(items.first.at, tz.TZDateTime(jakarta, 2026, 12, 2, 7, 15));
+      expect(items.last.at, tz.TZDateTime(jakarta, 2026, 12, 31, 7, 15));
     });
 
-    test('mulai besok bila hari ini sudah ada transaksi tercatat', () {
-      final items = build(recordedToday: true);
-      expect(items.single.at, tz.TZDateTime(jakarta, 2026, 12, 2, 20));
+    test('hari ini dilewati bila sudah ada transaksi tercatat', () {
+      final items = daily(build(recordedToday: true));
+      expect(items.first.at, tz.TZDateTime(jakarta, 2026, 12, 2, 20));
+      expect(items.first.id, stableNotificationId('daily:2026-12-02'));
     });
 
     test('sakelar mati tidak menjadwalkan', () {
@@ -225,11 +233,12 @@ void main() {
       occurrences: [occurrence('o', DateTime(2026, 12, 2))],
       recordedToday: false,
     );
-    expect(items.map((i) => i.at).toList(), [
+    expect(items.take(3).map((i) => i.at).toList(), [
       tz.TZDateTime(jakarta, 2026, 12, 2, 8), // tagihan kredit H-1
       tz.TZDateTime(jakarta, 2026, 12, 2, 8), // tagihan rutin hari-H
-      tz.TZDateTime(jakarta, 2026, 12, 2, 20), // harian
+      tz.TZDateTime(jakarta, 2026, 12, 2, 20), // harian, hari WIB
     ]);
+    expect(items[2].id, stableNotificationId('daily:2026-12-02'));
     for (final item in items) {
       expect(item.at.location, jakarta);
     }
@@ -247,12 +256,19 @@ void main() {
     final second = build(bills: input.bills, occurrences: input.occurrences);
     expect(first.map((i) => i.id), second.map((i) => i.id));
     expect(first.map((i) => i.id).toSet(), hasLength(first.length));
-    expect(first.map((i) => i.at).toList(), [
-      tz.TZDateTime(jakarta, 2026, 12, 1, 20),
-      tz.TZDateTime(jakarta, 2026, 12, 5, 8),
-      tz.TZDateTime(jakarta, 2026, 12, 9, 8),
-      tz.TZDateTime(jakarta, 2026, 12, 19, 8),
-    ]);
+    final times = first.map((i) => i.at).toList();
+    expect([...times]..sort(), times);
+    expect(
+      [
+        for (final item in first)
+          if (item.target != NotificationTarget.record) item.at,
+      ],
+      [
+        tz.TZDateTime(jakarta, 2026, 12, 5, 8),
+        tz.TZDateTime(jakarta, 2026, 12, 9, 8),
+        tz.TZDateTime(jakarta, 2026, 12, 19, 8),
+      ],
+    );
   });
 
   test('id hash tidak memakai rentang id tetap', () {
@@ -261,7 +277,6 @@ void main() {
       expect(id, greaterThanOrEqualTo(reservedNotificationIds));
       expect(id, lessThan(1 << 31));
     }
-    expect(dailyReminderId, lessThan(reservedNotificationIds));
     expect(sampleNotificationId, lessThan(reservedNotificationIds));
   });
 

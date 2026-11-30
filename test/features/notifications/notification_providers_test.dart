@@ -114,11 +114,12 @@ void main() {
     await settle();
     expect(scheduler.permissionRequests, 1);
     final items = scheduler.schedules.last;
-    expect(items.map((i) => i.title), [
-      'Sudah catat pengeluaran hari ini?',
-      'Tagihan BCA jatuh tempo besok · Rp 500.000',
-    ]);
-    expect(items.last.at, tz.TZDateTime(jakarta, 2026, 12, 9, 8));
+    expect(items.first.title, 'Sudah catat pengeluaran hari ini?');
+    final bill = items.singleWhere(
+      (i) => i.target == NotificationTarget.credit,
+    );
+    expect(bill.title, 'Tagihan BCA jatuh tempo besok · Rp 500.000');
+    expect(bill.at, tz.TZDateTime(jakarta, 2026, 12, 9, 8));
     expect(await prefs.read('notif.permissionAsked'), 'true');
   });
 
@@ -160,9 +161,10 @@ void main() {
         .read(notificationSettingsProvider.notifier)
         .setCreditBills(false);
     await settle();
-    expect(scheduler.schedules.last.map((i) => i.target), [
-      NotificationTarget.record,
-    ]);
+    expect(
+      scheduler.schedules.last.map((i) => i.target),
+      everyElement(NotificationTarget.record),
+    );
   });
 
   test('cache tagihan rutin berubah: ikut dijadwalkan', () async {
@@ -190,9 +192,10 @@ void main() {
     await (db.update(db.localCreditBills)..where((r) => r.id.equals('bill')))
         .write(const LocalCreditBillsCompanion(status: Value('PAID')));
     await settle();
-    expect(scheduler.schedules.last.map((i) => i.target), [
-      NotificationTarget.record,
-    ]);
+    expect(
+      scheduler.schedules.last.map((i) => i.target),
+      everyElement(NotificationTarget.record),
+    );
   });
 
   test('sudah mencatat hari ini: pengingat harian mulai besok', () async {
@@ -217,7 +220,7 @@ void main() {
         );
     await settle();
     final daily = scheduler.schedules.last.firstWhere(
-      (i) => i.id == dailyReminderId,
+      (i) => i.target == NotificationTarget.record,
     );
     expect(daily.at, tz.TZDateTime(jakarta, 2026, 12, 2, 20));
   });

@@ -5,9 +5,6 @@ import '../../../ui/money.dart';
 /// Ids below this are fixed ids; ids of bills are hashed above it.
 const reservedNotificationIds = 1000;
 
-/// The daily "Catat" reminder (one repeating notification).
-const dailyReminderId = 1;
-
 /// "Kirim contoh notifikasi".
 const sampleNotificationId = 2;
 
@@ -138,7 +135,6 @@ class PlannedNotification {
     required this.title,
     required this.body,
     required this.target,
-    this.repeatsDaily = false,
   });
 
   final int id;
@@ -146,9 +142,6 @@ class PlannedNotification {
   final String title;
   final String body;
   final NotificationTarget target;
-
-  /// Repeats every day at the time of [at] (the daily reminder).
-  final bool repeatsDaily;
 
   @override
   String toString() => 'PlannedNotification($id, $at, $title)';
@@ -172,9 +165,10 @@ int stableNotificationId(String key) {
 ///
 /// Credit bills that are not settled and still have something to pay are
 /// reminded the day before the due date at 08:00; `PENDING` recurring bill
-/// occurrences on the due date at 08:00; the daily reminder repeats at the
-/// chosen time and starts tomorrow when today's time has passed or something
-/// was already recorded today. Times are in [location] (Asia/Jakarta in the
+/// occurrences on the due date at 08:00; the daily reminder at the chosen time
+/// of every day, except today when something was already recorded today.
+/// The daily reminder is one notification per day (not a repeating one) so
+/// that today can be skipped. Times are in [location] (Asia/Jakarta in the
 /// app; defaults to the location of [now]). Times not after [now] or beyond
 /// [horizon] are left out.
 List<PlannedNotification> buildSchedule({
@@ -239,25 +233,22 @@ List<PlannedNotification> buildSchedule({
     }
   }
   if (prefs.dailyReminder) {
-    var time = at(current, prefs.dailyHour, prefs.dailyMinute);
-    if (!time.isAfter(current) || recordedToday) {
-      time = at(
-        DateTime(current.year, current.month, current.day + 1),
-        prefs.dailyHour,
-        prefs.dailyMinute,
-      );
+    for (var day = recordedToday ? 1 : 0; ; day++) {
+      final date = DateTime(current.year, current.month, current.day + day);
+      final time = at(date, prefs.dailyHour, prefs.dailyMinute);
+      if (time.isAfter(end)) break;
+      if (!inWindow(time)) continue;
+      result.add((
+        2,
+        PlannedNotification(
+          id: stableNotificationId('daily:${_dateKey(date)}'),
+          at: time,
+          title: dailyReminderTitle,
+          body: 'Ketuk untuk mencatat.',
+          target: NotificationTarget.record,
+        ),
+      ));
     }
-    result.add((
-      2,
-      PlannedNotification(
-        id: dailyReminderId,
-        at: time,
-        title: dailyReminderTitle,
-        body: 'Ketuk untuk mencatat.',
-        target: NotificationTarget.record,
-        repeatsDaily: true,
-      ),
-    ));
   }
   result.sort((left, right) {
     final byTime = left.$2.at.compareTo(right.$2.at);
@@ -268,6 +259,11 @@ List<PlannedNotification> buildSchedule({
   });
   return [for (final item in result) item.$2];
 }
+
+String _dateKey(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
 
 const dailyReminderTitle = 'Sudah catat pengeluaran hari ini?';
 

@@ -166,9 +166,6 @@ class PluginNotificationScheduler implements NotificationScheduler {
           title: item.title,
           body: item.body,
           payload: item.target.payload,
-          matchDateTimeComponents: item.repeatsDaily
-              ? DateTimeComponents.time
-              : null,
         );
       } on Object catch (error, stackTrace) {
         // One bad item (e.g. a time that just passed) must not drop the rest.

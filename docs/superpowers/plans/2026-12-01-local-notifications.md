@@ -6,7 +6,7 @@
 
 **Architecture:** Tanpa migration, tanpa perubahan server.
 - `lib/features/notifications/domain/notification_schedule.dart`: fungsi murni `buildSchedule(...)` → `List<PlannedNotification>` (id stabil, waktu `TZDateTime` Asia/Jakarta, teks, payload tujuan ketuk). Horizon 30 hari; waktu yang sudah lewat dilewati.
-- `lib/features/notifications/data/notification_scheduler.dart`: interface `NotificationScheduler` (bisa dipalsukan) + `NoopNotificationScheduler` (default; test, non-Android) + `PluginNotificationScheduler` (`flutter_local_notifications`, `AndroidScheduleMode.inexactAllowWhileIdle`, pengingat harian `DateTimeComponents.time`).
+- `lib/features/notifications/data/notification_scheduler.dart`: interface `NotificationScheduler` (bisa dipalsukan) + `NoopNotificationScheduler` (default; test, non-Android) + `PluginNotificationScheduler` (`flutter_local_notifications`, `AndroidScheduleMode.inexactAllowWhileIdle`). Pengingat harian dijadwalkan **satu notifikasi per hari** dalam 30 hari, bukan `DateTimeComponents.time` seperti di desain: plugin Android selalu menghitung ulang notifikasi berulang ke kejadian berikutnya dari sekarang, jadi "hari ini dilewati kalau sudah ada transaksi tercatat" (subjudul mockup) tidak bisa dibuat dengan notifikasi berulang. Akibatnya pengingat harian berhenti bila app tidak dibuka/sinkron selama 30 hari.
 - `lib/features/notifications/data/notification_settings.dart`: tiga sakelar (default ON) + jam pengingat (default 20:00), disimpan lewat `ThemePreferences` (SharedPreferences).
 - `lib/features/notifications/data/recurring_occurrence_cache.dart`: cache sederhana occurrence Cash Flow per user (JSON di `ThemePreferences`), ditulis setiap `cashFlowDataProvider` atau penyegaran setelah sinkron mengambil `list_recurring_obligations`.
 - `lib/features/notifications/application/notification_providers.dart`: pengumpul data (Drift `local_credit_bills` + `local_credit_accounts`, cache occurrence, transaksi hari ini) dan penjadwal ulang (`notificationSchedulingProvider`) yang berjalan saat app dibuka, setiap `lastSuccessAt` sinkron berubah (mendengarkan `syncStatusProvider`, tanpa mengubah engine), saat preferensi/cache berubah, dan saat cache tagihan kredit berubah. Semua jadwal tertunda dibatalkan lalu dibuat ulang. Keluar akun → `cancelAll()` (didengar dari `currentUserIdProvider` di root app, jadi semua jalur keluar tertangani).
@@ -29,7 +29,7 @@
 ## Review Focus
 
 1. **Tidak ada notifikasi salah.** Tagihan lunas/batal atau sisa 0 tidak dijadwalkan; occurrence selain `PENDING` tidak dijadwalkan; sakelar mati tidak menjadwalkan; waktu yang sudah lewat tidak dijadwalkan. → `notification_schedule_test.dart`.
-2. **Id stabil dan tidak bentrok.** Id dari jenis + id entitas (hash), di atas rentang id tetap (harian, contoh). → `notification_schedule_test.dart`.
+2. **Id stabil dan tidak bentrok.** Id dari jenis + id entitas atau tanggal (hash), di atas rentang id tetap (contoh). → `notification_schedule_test.dart`.
 3. **Zona waktu.** Jam 08:00/20:00 Asia/Jakarta walau zona HP lain. → `notification_schedule_test.dart`.
 4. **Penjadwalan ulang tidak menghapus notifikasi yang sedang tampil** (hanya jadwal tertunda yang dibatalkan), dan keluar akun membatalkan semuanya. → `notification_providers_test.dart`.
 5. **Tes widget lama tidak terganggu**: penjadwal default `Noop` tidak berjalan (tanpa timer) kecuali bootstrap memasang plugin.
@@ -44,10 +44,10 @@
 - `class NotificationPrefs { creditBills, recurringBills, dailyReminder, dailyHour, dailyMinute }`
 - `class CreditBillDue { billId, accountName, dueDate, outstanding, status }`, `class RecurringDue { occurrenceId, name, dueDate, estimatedAmount, status }`
 - `enum NotificationTarget { credit, cashFlow, record }` (payload string)
-- `class PlannedNotification { id, at, title, body, target, repeatsDaily }`
+- `class PlannedNotification { id, at, title, body, target }`
 - `List<PlannedNotification> buildSchedule({now, prefs, bills, occurrences, recordedToday, horizon = 30 hari})`; `int stableNotificationId(String key)`; `const dailyReminderId`, `sampleNotificationId`.
 
-- [ ] Test gagal: H-1 08:00 WIB; lunas/batal/sisa 0 dilewati; H-1 lewat dilewati; di luar 30 hari dilewati; occurrence PENDING saja jam 08:00 hari-H; sakelar mati; harian hari ini/besok (lewat atau sudah catat); zona Asia/Jakarta saat `now` di UTC; id stabil & unik.
+- [ ] Test gagal: H-1 08:00 WIB; lunas/batal/sisa 0 dilewati; H-1 lewat dilewati; di luar 30 hari dilewati; occurrence PENDING saja jam 08:00 hari-H; sakelar mati; harian per hari selama 30 hari, mulai besok bila jam lewat atau sudah catat; zona Asia/Jakarta saat `now` di UTC; id stabil & unik.
 - [ ] PASS → Commit `feat(notif): pure notification schedule builder`
 
 ### Task 2: Preferensi + cache occurrence
