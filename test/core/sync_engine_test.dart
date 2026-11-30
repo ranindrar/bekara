@@ -9,6 +9,7 @@ import 'package:bekara/features/finance/data/local_finance_writer.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 const me = 'u1';
 const household = 'h1';
@@ -29,6 +30,12 @@ class FakeTransport implements SyncTransport {
 
   /// Commit the next push, then throw a network error (crash/lost answer).
   bool loseNextAnswer = false;
+
+  /// Commit the next push, then throw this (e.g. a 504 from the gateway).
+  Object? failAfterCommit;
+
+  /// Server rows created, to prove nothing was posted twice.
+  var posts = 0;
 
   /// Holds sync_pull until completed.
   Completer<void>? pullGate;
@@ -52,10 +59,15 @@ class FakeTransport implements SyncTransport {
     final reference =
         (params['payload'] as Map?)?['clientReferenceId'] as String? ??
         params['client_reference_id'] as String;
-    final id = committed.putIfAbsent(
-      reference,
-      () => 's${committed.length + 1}',
-    );
+    final id = committed.putIfAbsent(reference, () {
+      posts++;
+      return 's${committed.length + 1}';
+    });
+    final afterCommit = failAfterCommit;
+    if (afterCommit != null) {
+      failAfterCommit = null;
+      throw afterCommit;
+    }
     if (loseNextAnswer) {
       loseNextAnswer = false;
       throw const SocketException('Connection reset by peer');
@@ -348,6 +360,137 @@ void main() {
       await writer.discard('ref-1');
       expect(await queue(), isEmpty);
       expect((await engine.currentStatus()).failedCount, 0);
+    },
+  );
+
+  test('504 after commit then retry posts once', () async {
+    final reference = await record();
+    transport.failAfterCommit = const PostgrestException(
+      message: 'Gateway Timeout',
+      code: '504',
+    );
+
+    await engine.requestSync();
+
+    expect(engine.phase, SyncPhase.error);
+    expect(transport.functions, ['post_transaction']);
+    expect((await row(reference)).syncState, 'PENDING');
+    expect((await queue()).single.syncStatus, 'PENDING_SYNC');
+    expect((await engine.currentStatus()).failedCount, 0);
+
+    transport.pages = [
+      page(transactions: [serverRow('s1', reference)]),
+    ];
+    await engine.requestSync();
+
+    expect(transport.posts, 1);
+    expect(transport.committed, {reference: 's1'});
+    expect(await queue(), isEmpty);
+    expect(await db.select(db.localTransactions).get(), hasLength(1));
+    expect((await row(reference)).syncState, 'SYNCED');
+  });
+
+  for (final (name, failure) in <(String, Object)>[
+    ('502', const PostgrestException(message: 'Bad Gateway', code: '502')),
+    (
+      '503',
+      const PostgrestException(message: 'Service Unavailable', code: '503'),
+    ),
+    (
+      'schema cache',
+      const PostgrestException(
+        message:
+            'Could not find the function public.post_transaction(payload) '
+            'in the schema cache',
+        code: 'PGRST202',
+      ),
+    ),
+    (
+      'rate limit',
+      const PostgrestException(message: 'Too Many Requests', code: '429'),
+    ),
+    ('timeout', TimeoutException('rpc', const Duration(seconds: 30))),
+    ('unknown', Exception('boom')),
+  ]) {
+    test('$name keeps the queue pending and stops the round', () async {
+      final first = await record();
+      final second = await record();
+      transport.failNextPush = failure;
+
+      await engine.requestSync();
+
+      expect(transport.functions, ['post_transaction']);
+      for (final reference in [first, second]) {
+        expect((await row(reference)).syncState, 'PENDING');
+      }
+      expect(
+        (await queue()).map((m) => m.syncStatus),
+        everyElement('PENDING_SYNC'),
+      );
+      final status = await engine.currentStatus();
+      expect(status.phase, anyOf(SyncPhase.error, SyncPhase.offline));
+      expect(status.pendingCount, 2);
+      expect(status.failedCount, 0);
+    });
+  }
+
+  for (final code in [
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'WALLET_INACTIVE',
+    'TRANSFER_SAME_WALLET',
+    'CREDIT_OVERPAYMENT',
+    'CREDIT_ACCOUNT_REQUIRED',
+    'IDEMPOTENCY_CONFLICT',
+    'PERIOD_LOCKED',
+    'FEATURE_REMOVED',
+  ]) {
+    test('$code is a refusal', () async {
+      final reference = await record();
+      transport.failNextPush = PostgrestException(message: code, code: 'P0001');
+
+      await engine.requestSync();
+
+      expect((await row(reference)).syncState, 'FAILED');
+      final mutation = (await queue()).single;
+      expect(mutation.syncStatus, 'SYNC_FAILED');
+      expect(mutation.lastError, code);
+      expect(engine.phase, SyncPhase.idle);
+    });
+  }
+
+  test(
+    'failure recorded as SERVER_ERROR is resent with its reference',
+    () async {
+      // Refused by an older build for a reason that was not a business code:
+      // the server may have it, so the same reference is sent again.
+      final reference = await record();
+      await (db.update(
+        db.pendingMutations,
+      )..where((m) => m.clientReferenceId.equals(reference))).write(
+        const PendingMutationsCompanion(
+          syncStatus: Value('SYNC_FAILED'),
+          lastError: Value('SERVER_ERROR'),
+        ),
+      );
+      await (db.update(
+        db.localTransactions,
+      )..where((r) => r.localId.equals(reference))).write(
+        const LocalTransactionsCompanion(
+          syncState: Value('FAILED'),
+          errorMessage: Value('Gagal disimpan server'),
+        ),
+      );
+      expect((await engine.currentStatus()).failedCount, 0);
+
+      await engine.requestSync();
+
+      expect(transport.committed.keys, [reference]);
+      final local = await row(reference);
+      expect(local.serverId, 's1');
+      expect(local.syncState, 'PENDING');
+      expect(local.errorMessage, isNull);
+      expect(await queue(), isEmpty);
     },
   );
 

@@ -343,16 +343,59 @@ void main() {
     expect((await queue()).map((row) => row.clientReferenceId), [keep]);
   });
 
-  test('resubmit uses a new reference', () async {
-    final old = await expense();
+  Future<void> markFailed(String reference, String lastError) async {
     await (db.update(
       db.localTransactions,
-    )..where((row) => row.localId.equals(old))).write(
+    )..where((row) => row.localId.equals(reference))).write(
       const LocalTransactionsCompanion(
         syncState: Value('FAILED'),
         errorMessage: Value('Data tidak valid, periksa lagi'),
       ),
     );
+    await (db.update(
+      db.pendingMutations,
+    )..where((row) => row.clientReferenceId.equals(reference))).write(
+      PendingMutationsCompanion(
+        syncStatus: const Value('SYNC_FAILED'),
+        lastError: Value(lastError),
+      ),
+    );
+  }
+
+  test('resubmit after a server error keeps the old reference', () async {
+    // Not a business refusal: the server may have committed it (e.g. 504
+    // after commit). A new reference could post it twice, so Ubah waits for
+    // the engine to resend the old one.
+    final old = await expense();
+    await markFailed(old, 'SERVER_ERROR');
+
+    await expectLater(
+      writer.resubmit(
+        old,
+        walletId: 'w1',
+        categoryId: 'c1',
+        kind: 'EXPENSE',
+        amount: '20000',
+        description: 'Belanja',
+        scope: 'HOUSEHOLD',
+        privacyMode: 'HOUSEHOLD_VISIBLE',
+        transactionDate: now,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          LocalFinanceWriter.retrying,
+        ),
+      ),
+    );
+    expect((await rows()).single.localId, old);
+    expect((await queue()).single.clientReferenceId, old);
+  });
+
+  test('resubmit uses a new reference', () async {
+    final old = await expense();
+    await markFailed(old, 'VALIDATION_ERROR');
 
     final reference = await writer.resubmit(
       old,

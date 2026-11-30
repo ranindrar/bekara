@@ -90,9 +90,7 @@ class PrivacyCover extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: context.palette.background,
-      child: const Center(
-        child: BekaraLogo(size: 104),
-      ),
+      child: const Center(child: BekaraLogo(size: 104)),
     );
   }
 }

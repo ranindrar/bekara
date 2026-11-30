@@ -11,10 +11,7 @@ const _profile = ProfileSummary(
   householdLabel: 'Keluarga · Pemilik',
 );
 
-Widget _settings({
-  void Function(String)? on,
-  VoidCallback? onInvitePartner,
-}) {
+Widget _settings({void Function(String)? on, VoidCallback? onInvitePartner}) {
   VoidCallback call(String name) =>
       () => on?.call(name);
   return MaterialApp(
@@ -37,9 +34,7 @@ Widget _settings({
 }
 
 void main() {
-  testWidgets('settings lists entries in order and fires callbacks', (
-    t,
-  ) async {
+  testWidgets('settings lists entries in order and fires callbacks', (t) async {
     final calls = <String>[];
     await t.binding.setSurfaceSize(const Size(400, 1000));
     addTearDown(() => t.binding.setSurfaceSize(null));

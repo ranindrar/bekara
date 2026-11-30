@@ -163,9 +163,7 @@ void main() {
     expect(find.byKey(_childKey), findsOneWidget);
   });
 
-  testWidgets('download stream ending without result offers retry', (
-    t,
-  ) async {
+  testWidgets('download stream ending without result offers retry', (t) async {
     final installer = FakeInstaller();
     await _pump(t, UpdateDecision.required, installer: installer);
     await t.tap(find.text('Perbarui'));

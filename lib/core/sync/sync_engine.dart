@@ -50,12 +50,17 @@ class SyncScope {
   final String householdId;
 }
 
-/// Queue statuses that are sent on the next push. `SYNC_FAILED` items of app
-/// 0.1.0 were network failures (`NETWORK_OR_SERVER_ERROR`) and are retried;
-/// refusals recorded by this engine are not.
+/// Queue statuses that are sent on the next push.
 const _pushable = ['PENDING_SYNC', 'SYNCING'];
-const _legacyNetworkError = 'NETWORK_OR_SERVER_ERROR';
 const _failed = ['SYNC_FAILED', 'CONFLICT'];
+
+/// Whether a queued call was refused for good (a business code): only the
+/// user can resolve it (Ubah or Buang). Failures recorded without a business
+/// code (app 0.1.0's `NETWORK_OR_SERVER_ERROR`, older builds' `SERVER_ERROR`)
+/// may have been committed by the server and are resent with the same
+/// reference instead.
+bool isRefusedMutation(String syncStatus, String? lastError) =>
+    _failed.contains(syncStatus) && isBusinessErrorCode(lastError);
 
 /// Background sync: push the signed-in user's queue (oldest first), then pull
 /// `sync_pull` pages until `hasMore` is false.
@@ -151,8 +156,7 @@ class SyncEngine {
                 (row) =>
                     row.ownerUserId.equals(userId) &
                     (row.syncStatus.isIn(_pushable) |
-                        (row.syncStatus.equals('SYNC_FAILED') &
-                            row.lastError.equals(_legacyNetworkError))),
+                        row.syncStatus.equals('SYNC_FAILED')),
               )
               ..orderBy([
                 (row) => OrderingTerm.asc(row.createdAt),
@@ -160,22 +164,56 @@ class SyncEngine {
               ]))
             .get();
     for (final mutation in queue) {
+      if (isRefusedMutation(mutation.syncStatus, mutation.lastError)) continue;
       if (_disposed) return false;
+      if (mutation.syncStatus == 'SYNC_FAILED') await _requeue(mutation);
       final Object? result;
       try {
         result = await transport.rpc(mutation.operation, _params(mutation));
       } catch (error) {
-        if (_isTransient(error)) {
-          if (!isNetworkError(error)) rethrow;
-          return false;
+        final code = businessErrorCodeOf(error);
+        if (code == null) {
+          // Maybe temporary, maybe committed: keep it queued, stop this round
+          // (later changes may depend on it) and resend the same reference on
+          // the next trigger.
+          if (isNetworkError(error)) return false;
+          rethrow;
         }
-        await _refused(mutation, error);
+        await _refused(mutation, error, code);
         continue;
       }
       await _accepted(mutation, result);
     }
     return true;
   }
+
+  /// Puts a failure recorded without a business code back in the queue: its
+  /// local row shows "Belum terkirim" again while it is resent.
+  Future<void> _requeue(PendingMutation mutation) => db.transaction(() async {
+    await (db.update(db.pendingMutations)..where(
+          (row) => row.clientReferenceId.equals(mutation.clientReferenceId),
+        ))
+        .write(
+          PendingMutationsCompanion(
+            syncStatus: const Value('PENDING_SYNC'),
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+    final localId = mutation.localTransactionId;
+    if (localId == null) return;
+    await (db.update(db.localTransactions)..where(
+          (row) =>
+              row.localId.equals(localId) &
+              row.serverId.isNull() &
+              row.syncState.equals('FAILED'),
+        ))
+        .write(
+          const LocalTransactionsCompanion(
+            syncState: Value('PENDING'),
+            errorMessage: Value(null),
+          ),
+        );
+  });
 
   Future<void> _pull(SyncScope scope) async {
     final stored =
@@ -232,9 +270,13 @@ class SyncEngine {
             .write(LocalTransactionsCompanion(serverId: Value(serverId)));
       });
 
-  Future<void> _refused(PendingMutation mutation, Object error) async {
+  Future<void> _refused(
+    PendingMutation mutation,
+    Object error,
+    String code,
+  ) async {
     AppLogger.info(
-      'Server refused ${mutation.operation}: ${errorCodeOf(error)}',
+      'Server refused ${mutation.operation}: $code',
       name: 'bekara.sync',
     );
     await db.transaction(() async {
@@ -245,7 +287,7 @@ class SyncEngine {
             PendingMutationsCompanion(
               syncStatus: const Value('SYNC_FAILED'),
               attemptCount: Value(mutation.attemptCount + 1),
-              lastError: Value(errorCodeOf(error)),
+              lastError: Value(code),
               updatedAt: Value(DateTime.now().toUtc()),
             ),
           );
@@ -284,15 +326,6 @@ class SyncEngine {
     return params is Map ? Map<String, dynamic>.from(params) : decoded;
   }
 
-  /// Errors after which the same call must be sent again later: no network,
-  /// or no valid session (the token is refreshed in the background).
-  static bool _isTransient(Object error) {
-    final value = error.toString().toUpperCase();
-    return isNetworkError(error) ||
-        value.contains('UNAUTHENTICATED') ||
-        value.contains('JWT');
-  }
-
   void _setPhase(SyncPhase phase) {
     if (_disposed || phase == _phase) return;
     _phase = phase;
@@ -314,8 +347,7 @@ class SyncEngine {
         db.pendingMutations,
       )..where((row) => row.ownerUserId.equals(owner))).get();
       for (final row in rows) {
-        if (_failed.contains(row.syncStatus) &&
-            row.lastError != _legacyNetworkError) {
+        if (isRefusedMutation(row.syncStatus, row.lastError)) {
           failed++;
         } else {
           pending++;
