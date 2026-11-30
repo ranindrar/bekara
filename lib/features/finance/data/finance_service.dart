@@ -19,9 +19,6 @@ class FinanceService {
       _list('list_categories', {'category_direction': direction});
   Future<List<Map<String, dynamic>>> descriptionHints() =>
       _list('my_description_hints');
-  Future<List<Map<String, dynamic>>> categoryReport() =>
-      _list('report_category');
-
   Future<void> createWallet({
     required String name,
     required String type,

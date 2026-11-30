@@ -39,6 +39,7 @@ import 'failed_transaction_sheet.dart';
 import 'filter_providers.dart';
 import 'hint_suggestion_chip.dart';
 import 'local_finance_providers.dart';
+import 'report_page.dart';
 import 'sync_status_line.dart';
 import 'transaction_filter_bar.dart';
 import 'transactions_tab.dart';
@@ -71,15 +72,6 @@ final descriptionHintSeedProvider = FutureProvider<void>((ref) async {
   } catch (_) {
     AppLogger.info('Description hint seed failed', name: 'bekara.hints');
   }
-});
-
-/// Laporan kategori; still read from the server.
-final categoryReportProvider = FutureProvider<List<Map<String, dynamic>>>((
-  ref,
-) async {
-  ref.watch(financeRefreshProvider);
-  ref.watch(currentUserIdProvider);
-  return ref.watch(financeServiceProvider).categoryReport();
 });
 
 /// Amount text for an edit field ("185000.00" → "185000", "12.5" → "12,5").
@@ -417,7 +409,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   Future<void> _sync() async => ref.read(syncEngineProvider)?.requestSync();
 
   /// "Muat ulang": sync the local copy and reload the screens that still read
-  /// the server directly (Cash Flow, Laporan).
+  /// the server directly (Cash Flow).
   void _refresh() {
     unawaited(_sync());
     ref.read(financeRefreshProvider.notifier).state++;
@@ -466,23 +458,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   void openReport() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Consumer(
-          builder: (context, ref, _) => Scaffold(
-            appBar: AppBar(title: const Text('Laporan')),
-            body: ref
-                .watch(categoryReportProvider)
-                .when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (_, _) => Center(
-                    child: FilledButton(
-                      onPressed: () => ref.invalidate(categoryReportProvider),
-                      child: const Text('Coba lagi'),
-                    ),
-                  ),
-                  data: (report) => _ReportTab(report: report),
-                ),
-          ),
+        builder: (_) => ReportPage(
+          householdStartDay: widget.contextData.reportingStartDay ?? 1,
+          onTransactionTap: _onTransactionTap,
+          onTransactionLongPress: _correctTransaction,
         ),
       ),
     );
@@ -1671,68 +1650,6 @@ class _WalletList extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ReportTab extends StatelessWidget {
-  const _ReportTab({required this.report});
-  final List<Map<String, dynamic>> report;
-  @override
-  Widget build(BuildContext context) {
-    if (report.isEmpty) {
-      return const EmptyState(
-        icon: Icons.bar_chart,
-        message: 'Belum ada pengeluaran bulan ini.',
-      );
-    }
-    final p = context.palette;
-    double amountOf(Map<String, dynamic> r) =>
-        num.tryParse('${r['amount']}')?.toDouble() ?? 0;
-    final maxAmount = report
-        .map(amountOf)
-        .fold<double>(0, (a, b) => a > b ? a : b);
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: report.length,
-      itemBuilder: (_, i) {
-        final r = report[i];
-        final fraction = maxAmount > 0
-            ? (amountOf(r) / maxAmount).clamp(0.0, 1.0)
-            : 0.0;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      r['category'] as String,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: p.ink,
-                      ),
-                    ),
-                  ),
-                  MoneyText(r['amount'], tone: MoneyTone.expense),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: fraction,
-                  minHeight: 8,
-                  backgroundColor: p.track,
-                  valueColor: AlwaysStoppedAnimation(p.accent),
-                ),
-              ),
-            ],
           ),
         );
       },
