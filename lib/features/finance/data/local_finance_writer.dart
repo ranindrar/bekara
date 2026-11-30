@@ -1,0 +1,441 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/database/app_database.dart';
+import '../domain/finance_validation.dart';
+import '../domain/privacy_rules.dart';
+
+/// Optimistic writes: every change is stored on this phone first, as a
+/// `PENDING` row in [LocalTransactions] plus the RPC call in
+/// [PendingMutations], in one Drift transaction. The sync engine sends the
+/// queue later; the RPC payloads are exactly what the server already accepts
+/// (`post_transaction`, `post_transfer`, `correct_transaction`,
+/// `reverse_transaction`), and their client reference makes resending safe.
+///
+/// Local markers follow the folding contract (see `transaction_folding.dart`):
+/// - a correction is a new row (`correctionOfId` = original server id) with
+///   the new values; the original row is left as it is;
+/// - a cancellation (correction to 0, or reversal) is a `REVERSAL` row with
+///   `reversalOfId` = original server id.
+class LocalFinanceWriter {
+  LocalFinanceWriter(
+    this.db, {
+    required this.currentUserId,
+    String Function()? newReference,
+    DateTime Function()? clock,
+  }) : _newReference = newReference ?? _uuid.v4,
+       _clock = clock ?? DateTime.now;
+
+  static const _uuid = Uuid();
+
+  final AppDatabase db;
+  final String? Function() currentUserId;
+  final String Function() _newReference;
+  final DateTime Function() _clock;
+
+  /// Shown when a correction targets a row the server has not confirmed.
+  static const waitForSync = 'Tunggu sampai transaksi terkirim';
+
+  Future<String> recordTransaction({
+    required String walletId,
+    required String categoryId,
+    required String kind,
+    required String amount,
+    required String description,
+    required String scope,
+    required String privacyMode,
+    required DateTime transactionDate,
+  }) async {
+    final normalized = FinanceValidation.normalizeAmount(amount);
+    final privacy = scope == 'HOUSEHOLD'
+        ? 'HOUSEHOLD_VISIBLE'
+        : privacyForScope(scope);
+    final text = description.trim();
+    return db.transaction(() async {
+      final owner = _owner();
+      final reference = _newReference();
+      final payload = {
+        'clientReferenceId': reference,
+        'walletId': walletId,
+        'categoryId': categoryId,
+        'kind': kind,
+        'amount': normalized,
+        'description': text,
+        'transactionDate': _day(transactionDate),
+        'scope': scope,
+        'privacyMode': privacy,
+      };
+      await db
+          .into(db.localTransactions)
+          .insert(
+            _pendingRow(
+              reference,
+              owner: owner,
+              kind: kind,
+              scope: scope,
+              privacy: privacy,
+              transactionDate: transactionDate,
+              amount: normalized,
+              direction: kind == 'INCOME' ? 'CREDIT' : 'DEBIT',
+              description: text,
+              walletId: walletId,
+              walletName: await _walletName(walletId),
+              categoryId: categoryId,
+              categoryName: await _categoryName(categoryId),
+            ),
+          );
+      await _enqueue(reference, owner, 'post_transaction', {
+        'payload': payload,
+      });
+      return reference;
+    });
+  }
+
+  Future<String> recordTransfer({
+    required String sourceWalletId,
+    required String destinationWalletId,
+    required String amount,
+    required String description,
+    required DateTime transactionDate,
+  }) async {
+    final normalized = FinanceValidation.normalizeAmount(amount);
+    final text = description.trim();
+    return db.transaction(() async {
+      final owner = _owner();
+      final reference = _newReference();
+      await db
+          .into(db.localTransactions)
+          .insert(
+            _pendingRow(
+              reference,
+              owner: owner,
+              kind: 'TRANSFER',
+              scope: 'HOUSEHOLD',
+              privacy: 'HOUSEHOLD_VISIBLE',
+              transactionDate: transactionDate,
+              amount: normalized,
+              direction: 'DEBIT',
+              description: text,
+              walletId: sourceWalletId,
+              walletName: await _walletName(sourceWalletId),
+              counterpartWalletId: destinationWalletId,
+              counterpartWalletName: await _walletName(destinationWalletId),
+            ),
+          );
+      await _enqueue(reference, owner, 'post_transfer', {
+        'payload': {
+          'clientReferenceId': reference,
+          'sourceWalletId': sourceWalletId,
+          'destinationWalletId': destinationWalletId,
+          'amount': normalized,
+          'description': text,
+          'transactionDate': _day(transactionDate),
+        },
+      });
+      return reference;
+    });
+  }
+
+  /// Queues `correct_transaction` for a row the server already has. A
+  /// [correctedAmount] of 0 cancels it (the server only reverses it).
+  Future<void> recordCorrection({
+    required String serverTransactionId,
+    required String correctedAmount,
+    required String description,
+    required String reason,
+    required DateTime correctionDate,
+  }) async {
+    final amount = FinanceValidation.normalizeAmount(
+      correctedAmount,
+      allowZero: true,
+    );
+    final why = FinanceValidation.requiredText(reason, 'Alasan', minLength: 3);
+    final text = description.trim();
+    return db.transaction(() async {
+      final owner = _owner();
+      final original = await _confirmedOriginal(serverTransactionId);
+      if (!original.isOwner && original.scope != 'HOUSEHOLD') {
+        throw StateError('Transaksi ini tidak bisa dikoreksi');
+      }
+      if (!const {'INCOME', 'EXPENSE', 'BILL_PAYMENT'}.contains(original.kind)) {
+        throw StateError('Jenis transaksi ini tidak bisa dikoreksi');
+      }
+      final reference = _newReference();
+      final cancel = num.parse(amount) == 0;
+      await db
+          .into(db.localTransactions)
+          .insert(
+            cancel
+                ? _reversalMarker(reference, owner, original, why)
+                : original
+                      .copyWith(
+                        localId: reference,
+                        serverId: const Value(null),
+                        clientReferenceId: Value(reference),
+                        ownerUserId: owner,
+                        isOwner: true,
+                        amount: amount,
+                        description: Value(
+                          text.isEmpty ? original.description : text,
+                        ),
+                        reversalOfId: const Value(null),
+                        correctionOfId: Value(serverTransactionId),
+                        syncState: 'PENDING',
+                        errorMessage: const Value(null),
+                        serverVersion: 0,
+                        updatedAt: _clock().toUtc(),
+                      )
+                      .toCompanion(true),
+          );
+      await _enqueue(reference, owner, 'correct_transaction', {
+        'payload': {
+          'transactionId': serverTransactionId,
+          'correctedAmount': amount,
+          'reason': why,
+          'description': text,
+          'correctionDate': _day(correctionDate),
+          'clientReferenceId': reference,
+          'walletId': '',
+          'categoryId': '',
+        },
+      });
+    });
+  }
+
+  /// Queues `reverse_transaction` (cancellation without replacement).
+  Future<void> recordReversal({
+    required String serverTransactionId,
+    required String reason,
+  }) async {
+    final why = FinanceValidation.requiredText(reason, 'Alasan', minLength: 3);
+    return db.transaction(() async {
+      final owner = _owner();
+      final original = await _confirmedOriginal(serverTransactionId);
+      if (!original.isOwner) {
+        throw StateError('Hanya pemilik yang bisa membatalkan transaksi ini');
+      }
+      final reference = _newReference();
+      await db
+          .into(db.localTransactions)
+          .insert(_reversalMarker(reference, owner, original, why));
+      await _enqueue(reference, owner, 'reverse_transaction', {
+        'transaction_id': serverTransactionId,
+        'transaction_date': _day(_clock()),
+        'reason': why,
+        'client_reference_id': reference,
+      });
+    });
+  }
+
+  /// Drops a change that was not accepted by the server yet: its local row
+  /// and its queued call.
+  Future<void> discard(String clientReferenceId) => db.transaction(() async {
+    await (db.delete(
+      db.pendingMutations,
+    )..where((row) => row.clientReferenceId.equals(clientReferenceId))).go();
+    await (db.delete(
+      db.localTransactions,
+    )..where((row) => row.localId.equals(clientReferenceId))).go();
+  });
+
+  /// Replaces a failed transaction with corrected values. A new reference is
+  /// used: the server may have kept the old one with a failed payload.
+  Future<String> resubmit(
+    String clientReferenceId, {
+    required String walletId,
+    required String categoryId,
+    required String kind,
+    required String amount,
+    required String description,
+    required String scope,
+    required String privacyMode,
+    required DateTime transactionDate,
+  }) => db.transaction(() async {
+    await discard(clientReferenceId);
+    return recordTransaction(
+      walletId: walletId,
+      categoryId: categoryId,
+      kind: kind,
+      amount: amount,
+      description: description,
+      scope: scope,
+      privacyMode: privacyMode,
+      transactionDate: transactionDate,
+    );
+  });
+
+  /// Like [resubmit], for a failed transfer.
+  Future<String> resubmitTransfer(
+    String clientReferenceId, {
+    required String sourceWalletId,
+    required String destinationWalletId,
+    required String amount,
+    required String description,
+    required DateTime transactionDate,
+  }) => db.transaction(() async {
+    await discard(clientReferenceId);
+    return recordTransfer(
+      sourceWalletId: sourceWalletId,
+      destinationWalletId: destinationWalletId,
+      amount: amount,
+      description: description,
+      transactionDate: transactionDate,
+    );
+  });
+
+  String _owner() {
+    final owner = currentUserId();
+    if (owner == null || owner.isEmpty) throw StateError('UNAUTHENTICATED');
+    return owner;
+  }
+
+  /// The original of a correction or cancellation: confirmed by the server,
+  /// still counted, and without another change waiting to be sent.
+  Future<LocalTransaction> _confirmedOriginal(String id) async {
+    final original =
+        await (db.select(db.localTransactions)..where(
+              (row) => row.serverId.equals(id) | row.localId.equals(id),
+            ))
+            .getSingleOrNull();
+    if (original == null) throw StateError('Transaksi tidak ditemukan');
+    if (original.serverId == null || original.syncState != 'SYNCED') {
+      throw StateError(waitForSync);
+    }
+    if (original.status != 'POSTED' || original.kind == 'REVERSAL') {
+      throw StateError('Transaksi ini sudah dibatalkan');
+    }
+    final waiting =
+        await (db.select(db.localTransactions)..where(
+              (row) =>
+                  row.syncState.isNotValue('SYNCED') &
+                  (row.correctionOfId.equals(id) |
+                      (row.kind.equals('REVERSAL') &
+                          row.reversalOfId.equals(id))),
+            ))
+            .get();
+    if (waiting.isNotEmpty) {
+      throw StateError('Tunggu sampai koreksi sebelumnya terkirim');
+    }
+    return original;
+  }
+
+  LocalTransactionsCompanion _reversalMarker(
+    String reference,
+    String owner,
+    LocalTransaction original,
+    String reason,
+  ) => _pendingRow(
+    reference,
+    owner: owner,
+    kind: 'REVERSAL',
+    scope: original.scope,
+    privacy: original.privacy,
+    transactionDate: _clock(),
+    amount: original.amount,
+    direction: switch (original.direction) {
+      'CREDIT' => 'DEBIT',
+      'DEBIT' => 'CREDIT',
+      _ => null,
+    },
+    description: reason,
+    walletId: original.walletId,
+    walletName: original.walletName,
+    categoryId: original.categoryId,
+    categoryName: original.categoryName,
+    reversalOfId: original.serverId,
+  );
+
+  LocalTransactionsCompanion _pendingRow(
+    String reference, {
+    required String owner,
+    required String kind,
+    required String scope,
+    required String privacy,
+    required DateTime transactionDate,
+    required String amount,
+    required String? direction,
+    required String description,
+    String? walletId,
+    String? walletName,
+    String? counterpartWalletId,
+    String? counterpartWalletName,
+    String? categoryId,
+    String? categoryName,
+    String? reversalOfId,
+  }) => LocalTransactionsCompanion.insert(
+    localId: reference,
+    clientReferenceId: Value(reference),
+    ownerUserId: owner,
+    kind: kind,
+    status: 'POSTED',
+    scope: scope,
+    privacy: privacy,
+    isOwner: true,
+    transactionDate: DateTime(
+      transactionDate.year,
+      transactionDate.month,
+      transactionDate.day,
+    ),
+    amount: amount,
+    direction: Value(direction),
+    description: Value(description.isEmpty ? null : description),
+    walletId: Value(walletId),
+    walletName: Value(walletName),
+    counterpartWalletId: Value(counterpartWalletId),
+    counterpartWalletName: Value(counterpartWalletName),
+    categoryId: Value(categoryId),
+    categoryName: Value(categoryName),
+    reversalOfId: Value(reversalOfId),
+    syncState: 'PENDING',
+    updatedAt: _clock().toUtc(),
+  );
+
+  Future<void> _enqueue(
+    String reference,
+    String owner,
+    String operation,
+    Map<String, dynamic> params,
+  ) => db
+      .into(db.pendingMutations)
+      .insert(
+        PendingMutationsCompanion.insert(
+          clientReferenceId: reference,
+          operation: operation,
+          payloadJson: jsonEncode({'params': params}),
+          syncStatus: const Value('PENDING_SYNC'),
+          ownerUserId: Value(owner),
+          localTransactionId: Value(reference),
+          createdAt: Value(_clock().toUtc()),
+          updatedAt: Value(_clock().toUtc()),
+        ),
+      );
+
+  Future<String?> _walletName(String id) async => _name(
+    await (db.select(
+      db.localWallets,
+    )..where((row) => row.id.equals(id))).getSingleOrNull().then(
+      (row) => row?.payloadJson,
+    ),
+  );
+
+  Future<String?> _categoryName(String id) async => _name(
+    await (db.select(
+      db.localCategories,
+    )..where((row) => row.id.equals(id))).getSingleOrNull().then(
+      (row) => row?.payloadJson,
+    ),
+  );
+
+  static String? _name(String? payloadJson) {
+    if (payloadJson == null) return null;
+    final value = (jsonDecode(payloadJson) as Map)['name'];
+    return value is String ? value : null;
+  }
+
+  static String _day(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-'
+      '${value.month.toString().padLeft(2, '0')}-'
+      '${value.day.toString().padLeft(2, '0')}';
+}
