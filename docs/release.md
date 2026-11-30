@@ -53,3 +53,56 @@ Dashboard Supabase → Storage → New bucket → nama `app-releases`, centang *
 ## Memasang pertama kali di HP baru
 
 Buka `https://<project>.supabase.co/storage/v1/object/public/app-releases/bekara-<versi>-b<build>.apk` di browser HP, unduh, lalu instal (izinkan "instal aplikasi tidak dikenal" untuk browser). Setelah itu update berikutnya berjalan dari dalam app.
+
+## Konfigurasi Auth production (paket akun)
+
+Email daftar dan lupa kata sandi berisi **kode 8 digit**, bukan link. Teks email ada di repo (`supabase/templates/confirmation.html`, `recovery.html`). Desain: [spec](superpowers/specs/2026-12-01-account-package-design.md).
+
+**Jangan pakai `npx supabase config push`.** Bagian `[auth]` di `supabase/config.toml` sengaja berbeda dari production (lokal: konfirmasi email mati, OTP 6 digit, batas email 2/jam). Push penuh akan mematikan konfirmasi email di production.
+
+Yang diubah hanya: subjek + isi template *Confirm signup* dan *Reset password*, `site_url` (jadi `https://<ref>.supabase.co`, supaya link lama tidak berujung `localhost`), dan masa berlaku kode (`mailer_otp_exp` = 3600 detik). Panjang kode tetap 8.
+
+1. Lihat kondisi sekarang dan simpan hasilnya:
+
+   ```powershell
+   npx supabase config diff
+   ```
+
+2. Lihat body yang akan dikirim (default, tanpa jaringan):
+
+   ```powershell
+   node tool/apply_auth_config.mjs
+   ```
+
+   Project ref dibaca dari `supabase/.temp/project-ref` (hasil `npx supabase link`), atau pakai `--project-ref <ref>`.
+
+3. Setelah product owner setuju, terapkan:
+
+   ```powershell
+   $env:SUPABASE_ACCESS_TOKEN = "<token dari Dashboard → Account → Access Tokens>"
+   node tool/apply_auth_config.mjs --apply
+   Remove-Item Env:SUPABASE_ACCESS_TOKEN
+   ```
+
+   Script mengirim `PATCH /v1/projects/<ref>/config/auth` dengan enam field itu saja, lalu memeriksa nilainya. Tanpa env var, script mencoba `~/.supabase/access-token`. Token tidak pernah disimpan di repo.
+
+4. Jalankan `npx supabase config diff` lagi dan tunjukkan perbedaannya ke product owner.
+
+### SMTP Gmail (diisi product owner sendiri)
+
+Dashboard Supabase → Authentication → SMTP Settings → Enable custom SMTP:
+
+- Host `smtp.gmail.com`, port `465` (atau `587`).
+- Username = alamat Gmail pengirim, password = **app password** Gmail (butuh verifikasi 2 langkah). App password tidak boleh masuk repo, `config.toml`, atau percakapan.
+- Sender name `Bekara`, sender email = alamat Gmail itu.
+- Rate limit email bawaan setelah SMTP aktif (30/jam) sudah cukup; Gmail sendiri membatasi sekitar 500 email/hari.
+
+### Urutan rilis paket akun
+
+1. Migration `202612010001_account_profile.sql` dan `202612010002_household_period_start_day.sql` (kompatibel mundur; backup dulu, lalu `npx supabase db push`).
+2. Konfigurasi Auth di atas (`config diff` sebelum dan sesudah).
+3. SMTP Gmail.
+4. Rilis APK (`node tool/release.mjs --notes "Profil, ganti kata sandi, kode email"`).
+5. Uji manual: daftar akun baru dengan email non-anggota tim → kode diterima → masuk; lupa kata sandi → kode → kata sandi baru; ganti kata sandi → keluar → masuk dengan kata sandi baru.
+
+APK lama (0.1.0) tetap bisa masuk. Hanya alur kode yang butuh APK baru.

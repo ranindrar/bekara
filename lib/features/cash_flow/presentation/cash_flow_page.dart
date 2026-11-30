@@ -447,7 +447,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     var day = 25;
     await _formSheet(
       title: 'Awal periode pribadi',
-      subtitle: 'Biasanya tanggal gajian.',
+      subtitle: 'Biasanya tanggal gajian. Berlaku mulai periode berikutnya.',
       primaryLabel: 'Simpan',
       controllers: const [],
       submit: () => _attempt(

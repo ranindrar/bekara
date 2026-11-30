@@ -46,6 +46,9 @@ class _FakeAuthService implements AuthService {
   String? get currentUserId => userId;
 
   @override
+  String? get currentEmail => userId == null ? null : '$userId@contoh.test';
+
+  @override
   bool get hasSession => userId != null;
 
   @override

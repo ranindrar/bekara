@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../ui/ui.dart';
+import '../domain/auth_errors.dart';
 import 'auth_controller.dart';
+import 'forgot_password_page.dart';
+import 'otp_code_page.dart';
 
 class AuthPage extends ConsumerStatefulWidget {
   const AuthPage({super.key});
@@ -34,7 +37,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       next.whenOrNull(
         error: (error, _) => ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(_friendlyError(error)))),
+        ).showSnackBar(SnackBar(content: Text(authErrorMessage(error)))),
       );
     });
     final state = ref.watch(authControllerProvider);
@@ -128,7 +131,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                     ),
                     if (!_register)
                       TextButton(
-                        onPressed: state.isLoading ? null : _resetPassword,
+                        onPressed: state.isLoading ? null : _forgotPassword,
                         child: const Text('Lupa kata sandi?'),
                       ),
                     TextButton(
@@ -154,52 +157,44 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final controller = ref.read(authControllerProvider.notifier);
+    final email = _email.text.trim();
     if (_register) {
-      final confirmation = await controller.signUp(
+      final needsCode = await controller.signUp(
         _name.text,
-        _email.text,
+        email,
         _password.text,
       );
-      if (mounted && confirmation) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Periksa email untuk konfirmasi akun.')),
-        );
-        setState(() => _register = false);
-      }
-    } else {
-      await controller.signIn(_email.text, _password.text);
-    }
-  }
-
-  Future<void> _resetPassword() async {
-    final email = _email.text.trim();
-    if (!email.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Masukkan email terlebih dahulu.')),
-      );
+      if (mounted && needsCode) _openCode(email);
       return;
     }
-    final sent = await ref
-        .read(authControllerProvider.notifier)
-        .resetPassword(email);
-    if (mounted && sent) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Tautan reset dikirim jika email terdaftar.'),
-        ),
-      );
+    final outcome = await controller.signIn(email, _password.text);
+    if (!mounted || outcome != SignInOutcome.needsConfirmation) return;
+    // Account exists but was never confirmed: send a fresh code.
+    try {
+      await ref.read(authServiceProvider)?.resendSignupCode(email);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
+      }
     }
+    if (mounted) _openCode(email);
   }
 
-  String _friendlyError(Object error) {
-    final message = error.toString().toLowerCase();
-    if (message.contains('invalid login credentials')) {
-      return 'Email atau kata sandi tidak sesuai.';
-    }
-    if (message.contains('email not confirmed')) {
-      return 'Silakan konfirmasi email terlebih dahulu.';
-    }
-    if (message.contains('already registered')) return 'Email sudah terdaftar.';
-    return 'Terjadi kesalahan. Periksa koneksi lalu coba lagi.';
+  void _openCode(String email) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OtpCodePage(email: email, purpose: OtpPurpose.signup),
+      ),
+    );
+  }
+
+  void _forgotPassword() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ForgotPasswordPage(initialEmail: _email.text.trim()),
+      ),
+    );
   }
 }

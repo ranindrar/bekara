@@ -10,6 +10,7 @@ import '../core/config/app_environment.dart';
 import '../core/database/app_database.dart';
 import '../core/logging/app_logger.dart';
 import '../core/providers/core_providers.dart';
+import '../features/auth/application/password_recovery.dart';
 import 'app_locale.dart';
 import 'bekara_app.dart';
 import 'security/app_lock_controller.dart';
@@ -34,14 +35,20 @@ Future<AppBootstrap> bootstrapApplication() async {
         : 'Starting in local-only mode',
     name: 'bekara.bootstrap',
   );
+  final themePreferences = SharedThemePreferences();
   if (environment.hasSupabaseConfiguration) {
     await Supabase.initialize(
       url: environment.supabaseUrl,
       publishableKey: environment.supabasePublishableKey,
     );
+    // A recovery session left by an app killed on the new-password screen
+    // must not open the app without a new password.
+    await clearStaleRecoverySession(
+      themePreferences,
+      () => Supabase.instance.client.auth.signOut(),
+    );
   }
 
-  final themePreferences = SharedThemePreferences();
   final authenticator = LocalAuthAuthenticator();
   // Both read the same preferences; neither is time-bounded, so a slow cold
   // start can never fall back to the default theme or an unlocked app.
