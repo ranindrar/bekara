@@ -42,6 +42,7 @@ Product owner menilai paket ini krusial dan memilih mengerjakannya **sebelum** o
 - Konfirmasi email saat daftar **tetap ada**, dengan kode.
 - Profil berada di tab Pengaturan, sesuai susunan tab baru di mockup (`docs/mockup/index.html`, rute `#/profile`).
 - Untuk saat ini hanya perencanaan.
+- **Awal periode keluarga bisa diubah oleh kedua anggota** (Randy dan Asqa), dari halaman Profil → Keluarga. Saat ini tanggal itu hanya bisa dipilih sekali saat keluarga dibuat. Periode pribadi tetap diatur masing-masing.
 
 ## Kondisi sekarang (dicek 1 Des 2026)
 - `npx supabase config diff`: remote `site_url = http://localhost:3000`, `additional_redirect_urls = []`, `auth.email.enable_confirmations = true`, `otp_length = 8`, `max_frequency = 1m0s` (jeda minimal antar email ke alamat yang sama).
@@ -50,6 +51,22 @@ Product owner menilai paket ini krusial dan memilih mengerjakannya **sebelum** o
 - `AuthService.resetPassword` memanggil `resetPasswordForEmail` tanpa layar lanjutan.
 
 ## Desain
+
+### Server: ubah awal periode keluarga
+- `set_household_period_start_day(requested_day integer) returns jsonb`: hanya untuk anggota `ACTIVE` household pemanggil, tanggal 1–31.
+- **Aturan berlaku** *(usulan asisten, bisa diubah product owner)*:
+  - Periode keluarga yang sedang berjalan tidak diubah.
+  - Periode keluarga yang **belum dimulai** (`start_date > current_date`) dihapus lalu dibuat ulang dengan tanggal baru.
+  - Periode pertama setelah periode berjalan dimulai sehari setelah periode berjalan berakhir, dan berakhir sehari sebelum tanggal mulai baru berikutnya. Periode transisi ini bisa lebih pendek atau lebih panjang dari sebulan.
+  - **Budget tidak boleh hilang.** Budget yang menempel pada periode yang dihapus dipindahkan ke periode baru yang mencakup tanggal mulai periode lama.
+- Masalah yang sama sudah ada di `set_my_period_start_day` (periode pribadi masa depan dengan tanggal lama tetap tersisa). Fungsi itu diperbaiki dengan aturan yang sama.
+- pgTAP:
+  - Pasangan (bukan pemilik) boleh mengubah.
+  - Bukan anggota ditolak.
+  - Periode berjalan tetap.
+  - Periode masa depan dibuat ulang tanpa tumpang tindih atau celah tanggal.
+  - Budget pindah.
+  - `audit_logs` tercatat.
 
 ### Supabase (konfigurasi, butuh persetujuan product owner saat dijalankan)
 - **SMTP Gmail.** Product owner menyiapkan akun Gmail pengirim dengan verifikasi 2 langkah dan membuat *app password*. Product owner sendiri yang mengisi dashboard Supabase → Authentication → SMTP Settings:
@@ -76,6 +93,9 @@ Product owner menilai paket ini krusial dan memilih mengerjakannya **sebelum** o
   - Bagian atas: inisial, nama, email, keluarga · peran.
   - **Nama:** lembar "Ubah nama", 2–80 karakter, disimpan lewat RPC baru `update_my_profile(display_name)` yang memvalidasi panjang. Setelah tersimpan, `get_my_context` dimuat ulang sehingga sapaan Beranda ikut berubah.
   - **Email:** hanya ditampilkan.
+    - **Awal periode keluarga** (bagian Keluarga): baris "Awal periode keluarga · tanggal 25", yang **bisa diubah oleh kedua anggota aktif**, bukan hanya pemilik (keputusan product owner).
+    - Membuka lembar pilihan tanggal 1–31, dengan penjelasan: "Berlaku mulai periode berikutnya. Periode yang sedang berjalan tetap sampai tanggal akhirnya." Di bawahnya tampil "Terakhir diubah oleh <nama>, <tanggal>".
+    - Disimpan lewat RPC baru `set_household_period_start_day(requested_day)`, yang mengubah `households.reporting_start_day` dan mencatat `audit_logs`.
   - **Ganti kata sandi:** isi kata sandi saat ini, kata sandi baru (minimal 8, sama dengan aturan daftar), dan ulangi. Prosesnya:
     1. Verifikasi kata sandi lama dengan `signInWithPassword` (email sendiri).
     2. Lalu `updateUser(password: baru)`.
