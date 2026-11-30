@@ -27,6 +27,7 @@ import '../../attachments/data/attachment_service.dart';
 import '../../credit/presentation/credit_page.dart';
 import '../../household/domain/household_context.dart';
 import '../../household/presentation/invite_partner_sheet.dart';
+import '../../notifications/application/notification_providers.dart';
 import '../../../app/theme/theme_preferences.dart';
 import '../../../core/database/local_data_owner.dart';
 import '../../../core/logging/app_logger.dart';
@@ -127,6 +128,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   @override
   Widget build(BuildContext context) {
     ref.watch(descriptionHintSeedProvider);
+    if (widget.contextData.householdId case final householdId?) {
+      // Keeps the phone reminders scheduled while signed in.
+      ref.watch(notificationSchedulingProvider(householdId));
+    }
     final dashboard = ref.watch(localDashboardProvider);
     final delta = ref.watch(pendingBalanceDeltaProvider);
     final serverWallets =

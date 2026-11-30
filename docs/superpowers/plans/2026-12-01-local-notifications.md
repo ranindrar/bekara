@@ -12,7 +12,7 @@
 - `lib/features/notifications/application/notification_providers.dart`: pengumpul data (Drift `local_credit_bills` + `local_credit_accounts`, cache occurrence, transaksi hari ini) dan penjadwal ulang (`notificationSchedulingProvider`) yang berjalan saat app dibuka, setiap `lastSuccessAt` sinkron berubah (mendengarkan `syncStatusProvider`, tanpa mengubah engine), saat preferensi/cache berubah, dan saat cache tagihan kredit berubah. Semua jadwal tertunda dibatalkan lalu dibuat ulang. Keluar akun → `cancelAll()` (didengar dari `currentUserIdProvider` di root app, jadi semua jalur keluar tertangani).
 - UI: `lib/features/notifications/presentation/notification_settings_page.dart` (sakelar, pemilih jam, "Kirim contoh notifikasi", kartu izin ditolak + tombol ke pengaturan sistem), entri "Notifikasi" di Pengaturan, perutean ketukan (Kredit / Cash Flow bagian Tagihan rutin / form Catat).
 
-**Tech Stack:** Flutter, Riverpod 2, Drift, `flutter_local_notifications` ^23.0.4, `timezone` ^0.11.2. `flutter_timezone` tidak dipakai (zona tetap Asia/Jakarta sesuai desain).
+**Tech Stack:** Flutter, Riverpod 2, Drift, `flutter_local_notifications` ^22.3.3 (v23 butuh compileSdk 37 + AGP 9.1; proyek masih compileSdk 36 + AGP 9.0.1), `timezone` ^0.11.2. `flutter_timezone` tidak dipakai (zona tetap Asia/Jakarta sesuai desain).
 
 **Spec:** `docs/superpowers/specs/2026-12-01-local-notifications-design.md` · Mockup: `docs/mockup/index.html` mode rencana `#/notif`.
 
@@ -60,7 +60,7 @@
 
 ### Task 3: `NotificationScheduler` + Android
 
-**Files:** Create `lib/features/notifications/data/notification_scheduler.dart`; Modify `android/app/src/main/AndroidManifest.xml` (POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, receiver plugin), `MainActivity.kt` (channel `id.bekara.app/notifications` → pengaturan notifikasi app), `res/raw/keep.xml` (ikon kecil), `lib/app/bootstrap.dart` (init timezone + plugin, payload peluncuran).
+**Files:** Create `lib/features/notifications/data/notification_scheduler.dart`; Modify `android/app/src/main/AndroidManifest.xml` (POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, receiver plugin), `res/raw/keep.xml` (ikon kecil), `lib/app/bootstrap.dart` (init timezone + plugin, payload peluncuran).
 
 **Interfaces:** `NotificationScheduler { enabled; taps; takeLaunchTarget(); permissionGranted(); requestPermission(); replacePending(list); cancelAll(); show(PlannedNotification); openSystemSettings() }`, `notificationSchedulerProvider` (default Noop).
 
@@ -68,7 +68,7 @@
 
 ### Task 4: Penjadwal ulang otomatis + batal saat keluar
 
-**Files:** Create `lib/features/notifications/application/notification_providers.dart`, `test/features/notifications/notification_providers_test.dart`; Modify `lib/app/bekara_app.dart` (dengar keluar akun), `finance_home_page.dart` (watch penjadwal), `credit_page.dart` (perbarui cache tagihan semua akun saat tab dibuka).
+**Files:** Create `lib/features/notifications/application/notification_providers.dart`, `test/features/notifications/notification_providers_test.dart`; Modify `lib/app/bekara_app.dart` (dengar keluar akun), `finance_home_page.dart` (watch penjadwal). Cache tagihan kredit diperbarui oleh `notificationRemoteRefreshProvider` setelah sinkron sukses (maks. tiap 30 menit: `list_recurring_obligations`, `credit_dashboard`, `list_credit_bills` per akun); `credit_page.dart` tidak diubah.
 
 **Interfaces:** `NotificationDataSource.load(userId, householdId, now)`, `notificationSchedulingProvider` (autoDispose), `notificationSignOutListener`.
 
