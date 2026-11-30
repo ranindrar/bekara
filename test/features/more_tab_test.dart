@@ -2,6 +2,7 @@ import 'package:bekara/app/theme.dart';
 import 'package:bekara/core/providers/core_providers.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
+import 'package:bekara/features/household/presentation/household_gate.dart';
 import 'package:bekara/features/more/presentation/more_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,9 +10,24 @@ import 'package:flutter_test/flutter_test.dart';
 
 ThemeData _theme() => buildAppTheme(paletteFor(BekaraThemeId.jingga));
 
+const _profile = ProfileSummary(
+  name: 'Rani Putri',
+  email: 'rani@contoh.test',
+  householdLabel: 'Keluarga · Pemilik',
+);
+
 Widget _financeHome({String? role, int pendingCount = 2}) => ProviderScope(
   overrides: [
     supabaseClientProvider.overrideWithValue(null),
+    householdContextProvider.overrideWith(
+      (ref) async => HouseholdContext(
+        displayName: 'Rani',
+        householdId: 'h1',
+        householdName: 'Keluarga',
+        role: role,
+        reportingStartDay: 25,
+      ),
+    ),
     financeDataProvider.overrideWith(
       (ref) async => {
         'dashboard': <String, dynamic>{
@@ -47,6 +63,8 @@ void main() {
         theme: _theme(),
         home: Scaffold(
           body: MoreTab(
+            profile: _profile,
+            onProfile: () => calls.add('profile'),
             onCashFlow: () => calls.add('cashflow'),
             onReport: () => calls.add('report'),
             onCategory: () => calls.add('category'),
@@ -79,10 +97,61 @@ void main() {
     expect(calls, ['theme', 'security', 'about', 'cashflow', 'logout']);
   });
 
+  testWidgets('profile card is the first entry and opens profile', (t) async {
+    var opened = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: _theme(),
+        home: Scaffold(
+          body: MoreTab(
+            profile: _profile,
+            onProfile: () => opened++,
+            onCashFlow: () {},
+            onReport: () {},
+            onCategory: () {},
+            onTheme: () {},
+            onSecurity: () {},
+            onAbout: () {},
+            onLogout: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('RP'), findsOneWidget);
+    expect(find.text('rani@contoh.test'), findsOneWidget);
+    expect(find.text('Keluarga · Pemilik'), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text('Rani Putri')).dy,
+      lessThan(t.getTopLeft(find.text('Cash Flow')).dy),
+    );
+    await t.tap(find.text('Rani Putri'));
+    expect(opened, 1);
+  });
+
+  testWidgets('finance home opens profile page from Lainnya', (t) async {
+    await t.pumpWidget(_financeHome(role: 'MEMBER', pendingCount: 0));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Lainnya'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Keluarga · Anggota'), findsOneWidget);
+
+    await t.tap(find.text('Rani'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Profil'), findsOneWidget);
+  });
+
   Widget moreTab({VoidCallback? onInvitePartner}) => MaterialApp(
     theme: _theme(),
     home: Scaffold(
       body: MoreTab(
+        profile: _profile,
+        onProfile: () {},
         onCashFlow: () {},
         onReport: () {},
         onCategory: () {},
