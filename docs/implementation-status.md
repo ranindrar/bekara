@@ -56,7 +56,22 @@ Urutan final diputuskan product owner. Mockup klik untuk semua paket ada di `doc
    - **Kondisi Auth production (dicek 1 Des 2026 dengan `npx supabase config diff`):** `site_url = http://localhost:3000`, `additional_redirect_urls = []`, `enable_confirmations = true`, `otp_length = 8`. `site_url` perlu diganti.
    - **Email bawaan Supabase:** maksimal **2 email per jam** untuk seluruh project, dan **hanya terkirim ke anggota tim** organisasi Supabase. Alamat lain ditolak dengan `email_address_not_authorized` (berlaku sejak 26 Sep 2024). Asqa kemungkinan tidak akan menerima email. Perlu custom SMTP (batas awal 30 email/jam, bisa diatur di halaman Rate Limits) atau Send Email hook.
 4. **Filter, laporan, dan grafik** (proyek 2 setelah offline-first). Filter tanggal, kategori, dompet, dan cakupan. Laporan bergaya Google Sheet dengan grafik batang dan donat. Opsional: unduh laporan CSV lewat menu Bagikan, lalu PDF belakangan. Masih terbuka: perlu atau tidaknya kolom "Payment" (Tunai/Non-tunai) dari sheet.
-5. **Notifikasi lokal.** Tagihan jatuh tempo, tagihan rutin, dan pengingat harian untuk mencatat. Push dari server (FCM, gratis) untuk aktivitas pasangan ditunda.
+5. **Privasi transparan dan transfer ke dompet pasangan.** Usulan, masih dibicarakan product owner dengan Asqa. Mockup tersedia dalam mode rencana.
+   - **Privasi**
+     - Hapus "Detail pribadi" (`PRIVATE_FULL`). Satu-satunya pilihan privat adalah Ringkasan: nominal dan tanggal tetap terlihat pasangan.
+     - Hapus sakelar sembunyikan dompet, sehingga semua saldo selalu terlihat.
+     - Cakupan bawaan saat mencatat: Keluarga.
+   - **Transfer ke dompet pasangan** (dicatat 1 Des 2026)
+     - **Kondisi sekarang:** `post_transfer` hanya menerima tujuan milik sendiri atau dompet dengan `accepts_household_transfer` (diisi `true` hanya untuk dompet bersama). Transfer tercatat Pribadi milik pengirim, sehingga penerima melihat saldonya naik tanpa transaksi.
+     - **Rencana:**
+       - Semua dompet pasangan bisa menerima transfer.
+       - Di form Transfer, tujuan dikelompokkan "Dompetku" / "Dompet pasangan".
+       - Transfer antar pasangan selalu terlihat penuh oleh keduanya. Penerima melihat "Masuk dari <nama> · <keterangan>".
+       - Transfer antar dompet sendiri tidak berubah.
+   - **Dompet bersama:** product owner tidak punya uang yang benar-benar dipakai berdua. Product owner mengira "dompet bersama" berarti total uang pasangan digabung. Yang dimaksud itu sebenarnya total "Bekal keluarga" di Beranda.
+     - Usulan: ubah label pilihan saat menambah dompet menjadi "Dipakai berdua (mis. uang tunai di rumah)", atau sembunyikan pilihan itu di balik "Lainnya", supaya tidak membingungkan.
+     - Aturan siapa yang boleh mengambil dari dompet bersama ditunda sampai ada kebutuhan nyata.
+6. **Notifikasi lokal.** Tagihan jatuh tempo, tagihan rutin, dan pengingat harian untuk mencatat. Push dari server (FCM, gratis) untuk aktivitas pasangan ditunda.
 
 ## Fase 1 — sedang dikerjakan
 
