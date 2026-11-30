@@ -46,32 +46,6 @@ revoke all on function public.convert_private_full() from public, anon, authenti
 
 select public.convert_private_full();
 
--- Partner rows: amount and date always; description, category and wallet only when household-visible.
--- No PRIVATE_FULL exclusion: a row that somehow still carries it is treated as a summary.
-create or replace function public.list_transactions(result_limit integer default 50)
-returns jsonb language sql stable security definer set search_path = '' as $$
-  select coalesce(jsonb_agg(row_data order by transaction_date desc, id desc), '[]'::jsonb)
-  from (
-    select a.id, a.transaction_date, a.kind::text, a.scope::text, a.status::text,
-      case when a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE' then a.description else null end description,
-      e.amount::text amount,
-      case when a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE' then e.direction::text else null end direction,
-      case
-        when w.wallet_type in ('CREDIT_CARD', 'PAYLATER') and w.owner_id <> auth.uid() then 'Kredit pribadi'
-        when a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE' then w.name else null end wallet_name,
-      case when a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE' then c.name else null end category_name,
-      a.owner_id = auth.uid() is_owner
-    from public.transaction_aggregates a
-    join public.ledger_entries e on e.aggregate_id = a.id
-    join public.wallets w on w.id = e.wallet_id
-    left join public.categories c on c.id = e.category_id
-    where a.household_id = public.my_active_household_id()
-      and (a.kind <> 'TRANSFER' or e.direction = 'DEBIT')
-      and (a.kind <> 'BILL_PAYMENT' or e.direction = 'DEBIT')
-    order by a.transaction_date desc, a.id desc limit least(greatest(result_limit, 1), 200)
-  ) row_data;
-$$;
-
 -- ---------- 2. Every wallet is visible to household members ----------
 -- All callers (RLS policy, list_wallets, dashboard/forecast, export, sync) already restrict to the
 -- caller's household, so the helper simply says "visible". partner_visible is kept but ignored.
@@ -94,4 +68,96 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   left join lateral (select sum(amount) locked from public.locked_funds where wallet_id = w.id and active) f on true
   where w.household_id = public.my_active_household_id()
     and w.wallet_type not in ('CREDIT_CARD', 'PAYLATER');
+$$;
+
+-- ---------- 3. Transfers to any wallet of the household ----------
+-- Source: active wallet owned by the caller (unchanged). Destination: any active non-credit wallet of
+-- the same household, including the partner's private wallets. Transfers are always stored
+-- HOUSEHOLD / HOUSEHOLD_VISIBLE, so a transfer between owners is fully visible to both of them.
+create or replace function public.post_transfer(payload jsonb)
+returns jsonb language plpgsql security definer set search_path = '', extensions as $$
+declare actor uuid := auth.uid(); household uuid := public.my_active_household_id(); source public.wallets;
+  destination public.wallets; aggregate public.transaction_aggregates; transfer_record public.transfers;
+  amount numeric; reference uuid; result jsonb; stored_hash text;
+  incoming_hash text := encode(digest(payload::text, 'sha256'), 'hex');
+begin
+  if actor is null then raise exception 'UNAUTHENTICATED'; end if;
+  if household is null then raise exception 'FORBIDDEN'; end if;
+  begin amount := (payload->>'amount')::numeric; reference := (payload->>'clientReferenceId')::uuid;
+  exception when others then raise exception 'VALIDATION_ERROR'; end;
+  if amount <= 0 then raise exception 'VALIDATION_ERROR'; end if;
+  select payload_hash, response_json into stored_hash, result from public.idempotency_records
+  where actor_id = actor and operation = 'POST_TRANSFER' and client_reference_id = reference;
+  if result is not null then
+    if stored_hash <> incoming_hash then raise exception 'IDEMPOTENCY_CONFLICT'; end if;
+    return result;
+  end if;
+  select * into source from public.wallets where id = (payload->>'sourceWalletId')::uuid and household_id = household and active;
+  select * into destination from public.wallets where id = (payload->>'destinationWalletId')::uuid and household_id = household and active;
+  if source.id is null or destination.id is null then raise exception 'NOT_FOUND: wallet'; end if;
+  if source.id = destination.id then raise exception 'TRANSFER_SAME_WALLET'; end if;
+  if source.owner_id <> actor then raise exception 'FORBIDDEN'; end if;
+  if destination.wallet_type in ('CREDIT_CARD', 'PAYLATER') then raise exception 'FORBIDDEN: credit wallet'; end if;
+  insert into public.transaction_aggregates(household_id, owner_id, kind, transaction_date, scope, privacy,
+    description, client_reference_id, created_by)
+  values (household, actor, 'TRANSFER', (payload->>'transactionDate')::date, 'HOUSEHOLD', 'HOUSEHOLD_VISIBLE',
+    nullif(btrim(payload->>'description'), ''), reference, actor) returning * into aggregate;
+  insert into public.transfers(aggregate_id, source_wallet_id, destination_wallet_id, amount)
+  values (aggregate.id, source.id, destination.id, amount) returning * into transfer_record;
+  insert into public.ledger_entries(aggregate_id, wallet_id, direction, amount)
+  values (aggregate.id, source.id, 'DEBIT', amount), (aggregate.id, destination.id, 'CREDIT', amount);
+  result := jsonb_build_object('id', aggregate.id, 'transferId', transfer_record.id, 'version', aggregate.version);
+  insert into public.idempotency_records(actor_id, operation, client_reference_id, payload_hash, response_json)
+  values (actor, 'POST_TRANSFER', reference, incoming_hash, result);
+  insert into public.audit_logs(household_id, actor_id, entity_type, entity_id, action, after_value)
+  values (household, actor, 'TRANSFER', transfer_record.id, 'CREATE', to_jsonb(transfer_record));
+  return result;
+end;
+$$;
+revoke all on function public.post_transfer(jsonb) from public, anon;
+grant execute on function public.post_transfer(jsonb) to authenticated;
+
+-- Masking for the partner: amount and date always; description, category and wallet only when
+-- household-visible. There is no PRIVATE_FULL exclusion any more (a row that still carries it is
+-- treated as a summary).
+-- Transfers: one row per party. The receiver of a transfer between owners gets the CREDIT entry,
+-- everyone else the DEBIT entry. counterpart_name is the other party (null for transfers between
+-- wallets of the same owner); counterpart_wallet_name is the wallet on the other side.
+create or replace function public.list_transactions(result_limit integer default 50)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(row_data order by transaction_date desc, id desc), '[]'::jsonb)
+  from (
+    select a.id, a.transaction_date, a.kind::text, a.scope::text, a.status::text,
+      case when a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE' then a.description else null end description,
+      e.amount::text amount,
+      case when a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE' then e.direction::text else null end direction,
+      case
+        when w.wallet_type in ('CREDIT_CARD', 'PAYLATER') and w.owner_id <> auth.uid() then 'Kredit pribadi'
+        when a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE' then w.name else null end wallet_name,
+      case when a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE' then c.name else null end category_name,
+      a.owner_id = auth.uid() is_owner,
+      case when t.id is not null and sw.owner_id <> dw.owner_id
+        and (a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE') then
+        (select p.display_name from public.profiles p
+          where p.id = case when e.direction = 'CREDIT' then sw.owner_id else dw.owner_id end)
+      end counterpart_name,
+      case when t.id is not null and (a.owner_id = auth.uid() or a.privacy = 'HOUSEHOLD_VISIBLE') then
+        case
+          when ow.wallet_type in ('CREDIT_CARD', 'PAYLATER') and ow.owner_id <> auth.uid() then 'Kredit pribadi'
+          else ow.name end
+      end counterpart_wallet_name
+    from public.transaction_aggregates a
+    join public.ledger_entries e on e.aggregate_id = a.id
+    join public.wallets w on w.id = e.wallet_id
+    left join public.categories c on c.id = e.category_id
+    left join public.transfers t on a.kind = 'TRANSFER' and t.aggregate_id = a.id
+    left join public.wallets sw on sw.id = t.source_wallet_id
+    left join public.wallets dw on dw.id = t.destination_wallet_id
+    left join public.wallets ow on ow.id = case when e.direction = 'CREDIT' then sw.id else dw.id end
+    where a.household_id = public.my_active_household_id()
+      and (a.kind <> 'TRANSFER' or e.direction = (case
+        when dw.owner_id = auth.uid() and sw.owner_id <> auth.uid() then 'CREDIT' else 'DEBIT' end)::public.entry_direction)
+      and (a.kind <> 'BILL_PAYMENT' or e.direction = 'DEBIT')
+    order by a.transaction_date desc, a.id desc limit least(greatest(result_limit, 1), 200)
+  ) row_data;
 $$;

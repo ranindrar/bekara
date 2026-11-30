@@ -3,7 +3,7 @@ create extension if not exists pgtap;
 set local role postgres;
 set local search_path = extensions, public;
 
-select plan(8);
+select plan(19);
 
 -- Household A: Randy (owner) and Sari (partner). Household B: a stranger.
 insert into auth.users(id, email, raw_user_meta_data, is_sso_user, is_anonymous, created_at, updated_at)
@@ -92,6 +92,84 @@ select is((select jsonb_build_array(e->'description', e->'category_name', e->'wa
   '[null, null, null]'::jsonb, 'partner sees no description, category, or wallet');
 select is((select e->>'wallet_name' from jsonb_array_elements(public.list_transactions(50)) e
   where e->>'amount' = '300.00'), 'Kredit pribadi', 'private credit purchase stays "Kredit pribadi" for partner');
+
+
+
+-- ---------- Transfers to the partner's wallets ----------
+insert into public.wallets(id, household_id, owner_id, name, wallet_type, opening_balance,
+  is_shared, accepts_household_transfer, partner_visible, created_by)
+values
+  ('60000000-0000-0000-0000-000000000021', '60000000-0000-0000-0000-000000000010',
+    '60000000-0000-0000-0000-000000000002', 'Mandiri Sari', 'BANK_ACCOUNT', 0, false, false, false,
+    '60000000-0000-0000-0000-000000000002'),
+  ('60000000-0000-0000-0000-000000000023', '60000000-0000-0000-0000-000000000010',
+    '60000000-0000-0000-0000-000000000001', 'Dana Darurat', 'SAVING', 0, false, false, true,
+    '60000000-0000-0000-0000-000000000001');
+
+select set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-000000000001', true);
+select lives_ok($test$
+  select public.post_transfer(jsonb_build_object(
+    'clientReferenceId', '62000000-0000-0000-0000-000000000001',
+    'sourceWalletId', '60000000-0000-0000-0000-000000000020',
+    'destinationWalletId', '60000000-0000-0000-0000-000000000021',
+    'amount', '100', 'description', 'Uang belanja Sari', 'transactionDate', current_date))
+$test$, 'transfer to partner private wallet is accepted');
+select is((select scope::text || '/' || privacy::text from public.transaction_aggregates
+  where description = 'Uang belanja Sari'), 'HOUSEHOLD/HOUSEHOLD_VISIBLE',
+  'cross-owner transfer is stored household-visible');
+select is((select balance from public.wallet_balances where id = '60000000-0000-0000-0000-000000000021'),
+  100::numeric, 'partner wallet receives the money');
+select is((select count(*)::int from jsonb_array_elements(public.list_transactions(50)) e
+  where e->>'description' = 'Uang belanja Sari'), 1, 'sender sees exactly one row');
+select is((select jsonb_build_array(e->>'direction', e->>'wallet_name', e->>'counterpart_name',
+    e->>'counterpart_wallet_name')
+  from jsonb_array_elements(public.list_transactions(50)) e where e->>'description' = 'Uang belanja Sari'),
+  '["DEBIT", "BCA", "Sari", "Mandiri Sari"]'::jsonb, 'sender row: outgoing to Sari, Mandiri Sari');
+
+select public.post_transfer(jsonb_build_object(
+  'clientReferenceId', '62000000-0000-0000-0000-000000000002',
+  'sourceWalletId', '60000000-0000-0000-0000-000000000020',
+  'destinationWalletId', '60000000-0000-0000-0000-000000000023',
+  'amount', '10', 'description', 'Sisihkan darurat', 'transactionDate', current_date));
+select is((select jsonb_build_array(e->>'direction', e->>'counterpart_name', e->>'counterpart_wallet_name')
+  from jsonb_array_elements(public.list_transactions(50)) e where e->>'description' = 'Sisihkan darurat'),
+  '["DEBIT", null, "Dana Darurat"]'::jsonb, 'own-wallet transfer has no counterpart person');
+
+select throws_ok($test$
+  select public.post_transfer(jsonb_build_object(
+    'clientReferenceId', '62000000-0000-0000-0000-000000000003',
+    'sourceWalletId', '60000000-0000-0000-0000-000000000020',
+    'destinationWalletId', '60000000-0000-0000-0000-000000000022',
+    'amount', '5', 'transactionDate', current_date))
+$test$, 'P0001', 'NOT_FOUND: wallet', 'transfer to a wallet in another household is rejected');
+select throws_ok($test$
+  select public.post_transfer(jsonb_build_object(
+    'clientReferenceId', '62000000-0000-0000-0000-000000000004',
+    'sourceWalletId', '60000000-0000-0000-0000-000000000020',
+    'destinationWalletId', (select wallet_id from public.credit_accounts where provider_name = 'KartuRandy'),
+    'amount', '5', 'transactionDate', current_date))
+$test$, 'P0001', 'FORBIDDEN: credit wallet', 'transfer to a credit wallet is rejected');
+
+-- Receiver side.
+select set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-000000000002', true);
+select is((select count(*)::int from jsonb_array_elements(public.list_transactions(50)) e
+  where e->>'description' = 'Uang belanja Sari'), 1, 'receiver sees exactly one row');
+select is((select jsonb_build_array(e->>'direction', e->>'wallet_name', e->>'counterpart_name',
+    e->>'counterpart_wallet_name', e->>'amount')
+  from jsonb_array_elements(public.list_transactions(50)) e where e->>'description' = 'Uang belanja Sari'),
+  '["CREDIT", "Mandiri Sari", "Randy", "BCA", "100.00"]'::jsonb,
+  'receiver row: incoming from Randy, BCA, full detail');
+
+select public.post_transfer(jsonb_build_object(
+  'clientReferenceId', '62000000-0000-0000-0000-000000000005',
+  'sourceWalletId', '60000000-0000-0000-0000-000000000021',
+  'destinationWalletId', '60000000-0000-0000-0000-000000000020',
+  'amount', '40', 'description', 'Kembalian', 'transactionDate', current_date));
+select set_config('request.jwt.claim.sub', '60000000-0000-0000-0000-000000000001', true);
+select is((select jsonb_build_array(e->>'direction', e->>'wallet_name', e->>'counterpart_name',
+    e->>'counterpart_wallet_name')
+  from jsonb_array_elements(public.list_transactions(50)) e where e->>'description' = 'Kembalian'),
+  '["CREDIT", "BCA", "Sari", "Mandiri Sari"]'::jsonb, 'partner transfer back shows as incoming to owner');
 
 select * from finish();
 rollback;
