@@ -38,4 +38,19 @@ class HouseholdService {
     );
     return Map<String, dynamic>.from(result as Map);
   }
+
+  Future<void> updateMyProfile(String displayName) async {
+    await client.rpc(
+      'update_my_profile',
+      params: {'display_name': displayName.trim()},
+    );
+  }
+
+  /// Any active member may change it; applies from the next period.
+  Future<void> setHouseholdPeriodStartDay(int day) async {
+    await client.rpc(
+      'set_household_period_start_day',
+      params: {'requested_day': day},
+    );
+  }
 }
