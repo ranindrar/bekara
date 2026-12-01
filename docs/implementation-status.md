@@ -59,7 +59,7 @@ Status `PENDING OPS` bukan implementasi aplikasi yang belum dibuat, tetapi gate 
 
 ## Paket pekerjaan berikutnya (dicatat 1 Desember 2026)
 
-Urutan final diputuskan product owner. Mockup klik untuk semua paket ada di `docs/mockup/index.html` (nyalakan "Tampilkan fitur rencana").
+Urutan final diputuskan product owner. Mockup klik `docs/mockup/index.html` kini mengikuti aplikasi di `main` (sakelar "Tampilkan fitur rencana" dihapus).
 
 1. **Offline-first.** Spec `docs/superpowers/specs/2026-11-30-offline-first-design.md` sudah disetujui, dan rencananya ada di `docs/superpowers/plans/2026-11-30-offline-first.md`. Cara eksekusi (per tugas dengan reviewer, atau langsung) belum dipilih.
 2. **Susunan tab baru.** Beranda · Transaksi · Cash Flow · Kredit · Pengaturan. Laporan masuk tab Cash Flow. Pengaturan berisi Dompet, Kategori, Undang pasangan, Tema, Keamanan, Backup/CSV, Tentang & pembaruan, Keluar. Disetujui product owner; akan ditambahkan sebagai tugas setelah Task 8 rencana offline-first.
@@ -71,7 +71,7 @@ Urutan final diputuskan product owner. Mockup klik untuk semua paket ada di `doc
    - **Kondisi Auth production (dicek 1 Des 2026 dengan `npx supabase config diff`):** `site_url = http://localhost:3000`, `additional_redirect_urls = []`, `enable_confirmations = true`, `otp_length = 8`. `site_url` perlu diganti.
    - **Email bawaan Supabase:** maksimal **2 email per jam** untuk seluruh project, dan **hanya terkirim ke anggota tim** organisasi Supabase. Alamat lain ditolak dengan `email_address_not_authorized` (berlaku sejak 26 Sep 2024). Asqa kemungkinan tidak akan menerima email. Perlu custom SMTP (batas awal 30 email/jam, bisa diatur di halaman Rate Limits) atau Send Email hook.
 4. **Filter, laporan, dan grafik** (proyek 2 setelah offline-first). Filter tanggal, kategori, dompet, dan cakupan. Laporan bergaya Google Sheet dengan grafik batang dan donat. Opsional: unduh laporan CSV lewat menu Bagikan, lalu PDF belakangan. Masih terbuka: perlu atau tidaknya kolom "Payment" (Tunai/Non-tunai) dari sheet.
-5. **Privasi transparan dan transfer ke dompet pasangan.** Usulan, masih dibicarakan product owner dengan Asqa. Mockup tersedia dalam mode rencana.
+5. **Privasi transparan dan transfer ke dompet pasangan.** Usulan, masih dibicarakan product owner dengan Asqa. Sudah ada di mockup klik.
    - **Privasi**
      - Hapus "Detail pribadi" (`PRIVATE_FULL`). Satu-satunya pilihan privat adalah Ringkasan: nominal dan tanggal tetap terlihat pasangan.
      - Hapus sakelar sembunyikan dompet, sehingga semua saldo selalu terlihat.
