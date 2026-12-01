@@ -43,6 +43,7 @@ import 'filter_providers.dart';
 import 'hint_suggestion_chip.dart';
 import 'local_finance_providers.dart';
 import 'report_page.dart';
+import 'transaction_actions_sheet.dart';
 import 'sync_status_line.dart';
 import 'transaction_filter_bar.dart';
 import 'transactions_tab.dart';
@@ -304,7 +305,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                               : 'Tidak ada transaksi untuk filter ini.',
                           items: filteredTransactions,
                           onTap: _onTransactionTap,
-                          onLongPress: _correctTransaction,
+                          onLongPress: _editTransaction,
                           onRefresh: _sync,
                         ),
                   CashFlowPage(
@@ -507,7 +508,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         builder: (_) => ReportPage(
           householdStartDay: widget.contextData.reportingStartDay ?? 1,
           onTransactionTap: _onTransactionTap,
-          onTransactionLongPress: _correctTransaction,
+          onTransactionLongPress: _editTransaction,
         ),
       ),
     );
@@ -762,6 +763,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     /// A transaction the server refused: the form opens with its values and
     /// saving replaces it (Ubah).
     LocalTransaction? resubmit,
+
+    /// A confirmed transaction to change (Ubah transaksi): kind and scope
+    /// stay, saving queues an edit of it.
+    LocalTransaction? edit,
   }) async {
     final userId = ref.read(currentUserIdProvider);
     if (userId == null) {
@@ -778,7 +783,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       wallets,
       userId,
     );
-    if (transactionWallets.isEmpty) {
+    // A partner's edit keeps the owner's wallet, so it needs none of its own.
+    final walletLocked = edit != null && !edit.isOwner;
+    if (transactionWallets.isEmpty && !walletLocked) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -802,19 +809,38 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       AppLogger.info('Description hints unavailable', name: 'bekara.hints');
     }
     if (!mounted) return;
+    final source = resubmit ?? edit;
     final amount = TextEditingController(
-      text: resubmit == null ? '' : editableAmount(resubmit.amount),
+      text: source == null ? '' : editableAmount(source.amount),
     );
-    final description = TextEditingController(
-      text: resubmit?.description ?? '',
-    );
-    var transactionDate = resubmit?.transactionDate ?? DateTime.now();
-    var kind = resubmit != null && resubmit.kind != 'TRANSFER'
-        ? resubmit.kind
+    final description = TextEditingController(text: source?.description ?? '');
+    final reason = TextEditingController();
+    var transactionDate = source?.transactionDate ?? DateTime.now();
+    var kind = source != null && source.kind != 'TRANSFER'
+        ? source.kind
         : 'EXPENSE';
-    var scope = resubmit?.scope ?? 'HOUSEHOLD';
+    var scope = source?.scope ?? 'HOUSEHOLD';
+    // Ubah keeps showing the original wallet/category even when they are no
+    // longer offered for new transactions (e.g. deactivated since).
+    List<Map<String, dynamic>> withEditWallet(
+      List<Map<String, dynamic>> list,
+    ) => edit?.walletId == null || list.any((w) => w['id'] == edit!.walletId)
+        ? list
+        : [
+            ...list,
+            {'id': edit!.walletId, 'name': edit.walletName ?? 'Dompet'},
+          ];
+    List<Map<String, dynamic>> withEditCategory(
+      List<Map<String, dynamic>> list,
+    ) =>
+        edit?.categoryId == null || list.any((c) => c['id'] == edit!.categoryId)
+        ? list
+        : [
+            ...list,
+            {'id': edit!.categoryId, 'name': edit.categoryName ?? 'Kategori'},
+          ];
     String? walletId =
-        resubmit?.walletId ??
+        source?.walletId ??
         TransactionSelection.firstId(
           transfer
               ? TransactionSelection.transferSources(wallets, userId)
@@ -824,7 +850,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     // Pesan validasi inline; juga dipakai untuk galat service.
     final validation = SheetError();
     String? categoryId =
-        resubmit?.categoryId ??
+        source?.categoryId ??
         TransactionSelection.firstId(
           TransactionSelection.categories(allCategories, kind, scope),
         );
@@ -844,18 +870,16 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
 
     await BekaraSheet.show<bool>(
       context,
-      title: 'Catat transaksi',
-      primaryLabel: 'Simpan',
+      title: edit == null ? 'Catat transaksi' : 'Ubah transaksi',
+      primaryLabel: edit == null ? 'Simpan' : 'Simpan perubahan',
       onPrimary: () async {
         final destinations = TransactionSelection.transferDestinations(
           wallets,
           userId,
           walletId,
         );
-        final categories = TransactionSelection.categories(
-          allCategories,
-          kind,
-          scope,
+        final categories = withEditCategory(
+          TransactionSelection.categories(allCategories, kind, scope),
         );
         String? error;
         try {
@@ -887,6 +911,24 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
           return null;
         }
         final writer = ref.read(localFinanceWriterProvider);
+        if (edit != null) {
+          try {
+            await writer.recordEdit(
+              serverTransactionId: edit.serverId!,
+              amount: amount.text,
+              transactionDate: transactionDate,
+              walletId: walletId!,
+              categoryId: categoryId!,
+              description: description.text,
+              reason: reason.text,
+            );
+          } catch (error) {
+            _sheetError(validation, _writeError(error));
+            return null;
+          }
+          _afterLocalWrite('Perubahan disimpan.');
+          return true;
+        }
         try {
           if (transfer) {
             if (resubmit != null) {
@@ -950,11 +992,11 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         return true;
       },
       builder: (_) => DisposeWith(
-        controllers: [amount, description],
+        controllers: [amount, description, reason],
         child: StatefulBuilder(
           builder: (context, setSheetState) {
             validation.bind(context, setSheetState);
-            final suggestion = transfer
+            final suggestion = transfer || edit != null
                 ? null
                 : DescriptionHints.suggest(
                     hints: hints,
@@ -974,68 +1016,76 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         suggestion.walletId == walletId));
             final selectableWallets = transfer
                 ? TransactionSelection.transferSources(wallets, userId)
-                : transactionWallets;
+                : withEditWallet(transactionWallets);
             final destinations = TransactionSelection.transferDestinations(
               wallets,
               userId,
               walletId,
             );
-            final categories = TransactionSelection.categories(
-              allCategories,
-              kind,
-              scope,
+            final categories = withEditCategory(
+              TransactionSelection.categories(allCategories, kind, scope),
             );
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FormSection(
-                  'Jenis',
-                  children: [
-                    ChoiceCards<String>(
-                      options: const [
-                        ChoiceOption(
-                          value: 'INCOME',
-                          label: 'Pemasukan',
-                          icon: Icons.south_west,
-                        ),
-                        ChoiceOption(
-                          value: 'EXPENSE',
-                          label: 'Pengeluaran',
-                          icon: Icons.north_east,
-                        ),
-                        ChoiceOption(
-                          value: 'TRANSFER',
-                          label: 'Transfer',
-                          icon: Icons.swap_horiz,
-                        ),
-                      ],
-                      value: transfer ? 'TRANSFER' : kind,
-                      onChanged: (value) => setSheetState(() {
-                        if (value == 'TRANSFER') {
-                          if (!transfer) setTransfer(true);
-                          return;
-                        }
-                        if (transfer) setTransfer(false);
-                        if (value != kind) {
-                          kind = value;
-                          categoryId = TransactionSelection.firstId(
-                            TransactionSelection.categories(
-                              allCategories,
-                              kind,
-                              scope,
-                            ),
-                          );
-                        }
-                        validation.message = null;
-                      }),
-                    ),
-                  ],
-                ),
+                if (edit == null)
+                  FormSection(
+                    'Jenis',
+                    children: [
+                      ChoiceCards<String>(
+                        options: const [
+                          ChoiceOption(
+                            value: 'INCOME',
+                            label: 'Pemasukan',
+                            icon: Icons.south_west,
+                          ),
+                          ChoiceOption(
+                            value: 'EXPENSE',
+                            label: 'Pengeluaran',
+                            icon: Icons.north_east,
+                          ),
+                          ChoiceOption(
+                            value: 'TRANSFER',
+                            label: 'Transfer',
+                            icon: Icons.swap_horiz,
+                          ),
+                        ],
+                        value: transfer ? 'TRANSFER' : kind,
+                        onChanged: (value) => setSheetState(() {
+                          if (value == 'TRANSFER') {
+                            if (!transfer) setTransfer(true);
+                            return;
+                          }
+                          if (transfer) setTransfer(false);
+                          if (value != kind) {
+                            kind = value;
+                            categoryId = TransactionSelection.firstId(
+                              TransactionSelection.categories(
+                                allCategories,
+                                kind,
+                                scope,
+                              ),
+                            );
+                          }
+                          validation.message = null;
+                        }),
+                      ),
+                    ],
+                  ),
                 FormSection(
                   'Rincian',
                   children: [
-                    if (selectableWallets.isNotEmpty)
+                    if (walletLocked)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.account_balance_wallet),
+                        title: Text(edit.walletName ?? 'Dompet'),
+                        subtitle: const Text(
+                          'Hanya pemilik transaksi yang bisa mengganti dompet.',
+                        ),
+                      )
+                    else if (selectableWallets.isNotEmpty)
                       DropdownButtonFormField<String>(
                         key: ValueKey('wallet-$transfer-$walletId'),
                         initialValue: walletId,
@@ -1046,7 +1096,11 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                               (wallet) => DropdownMenuItem(
                                 value: wallet['id'] as String,
                                 child: Text(
-                                  '${wallet['name']} - ${formatRupiah(wallet['availableBalance'] ?? wallet['balance'])} tersedia',
+                                  (wallet['availableBalance'] ??
+                                              wallet['balance']) ==
+                                          null
+                                      ? '${wallet['name']}'
+                                      : '${wallet['name']} - ${formatRupiah(wallet['availableBalance'] ?? wallet['balance'])} tersedia',
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -1182,9 +1236,19 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         }
                       },
                     ),
+                    if (edit != null) ...[
+                      TextField(
+                        controller: reason,
+                        decoration: const InputDecoration(
+                          labelText: 'Alasan (opsional)',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const HintBox('Nilai lama tetap tersimpan di riwayat.'),
+                    ],
                   ],
                 ),
-                if (!transfer)
+                if (!transfer && edit == null)
                   FormSection(
                     'Siapa yang boleh melihat?',
                     children: [
@@ -1331,8 +1395,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// Tap on a transaction: failed → Ubah/Buang, corrected or cancelled →
-  /// riwayat, otherwise attachments.
+  /// Tap on a transaction: failed → Ubah/Buang; one that can be changed →
+  /// Ubah, Lampiran, Lihat riwayat, Hapus; otherwise riwayat (changed or
+  /// cancelled) or attachments.
   Future<void> _onTransactionTap(DisplayTransaction item) async {
     final row = item.row;
     final failed =
@@ -1356,6 +1421,31 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       return;
     }
     final serverId = row.serverId;
+    if (canEditTransaction(item)) {
+      if (serverId == null || row.syncState != 'SYNCED') {
+        _snack(LocalFinanceWriter.waitForSync);
+        return;
+      }
+      final action = await showTransactionActionsSheet(context, item);
+      if (!mounted) return;
+      switch (action) {
+        case TransactionAction.edit:
+          await _editTransaction(item);
+        case TransactionAction.attachments:
+          await _showAttachments(serverId);
+        case TransactionAction.history:
+          await showTransactionHistorySheet(
+            context,
+            item,
+            onAttachments: () => _showAttachments(serverId),
+          );
+        case TransactionAction.delete:
+          await _deleteTransaction(item);
+        case null:
+          break;
+      }
+      return;
+    }
     if (item.state != DisplayState.normal) {
       await showTransactionHistorySheet(
         context,
@@ -1373,89 +1463,31 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     await _showAttachments(serverId);
   }
 
-  Future<void> _correctTransaction(DisplayTransaction item) async {
+  /// Ubah transaksi (also the long-press shortcut).
+  Future<void> _editTransaction(DisplayTransaction item) async {
+    if (!canEditTransaction(item)) return;
     final row = item.row;
-    final canCorrect = row.isOwner || row.scope == 'HOUSEHOLD';
-    if (!canCorrect ||
-        item.state == DisplayState.cancelled ||
-        row.status != 'POSTED' ||
-        !const {'INCOME', 'EXPENSE', 'BILL_PAYMENT'}.contains(row.kind)) {
-      return;
-    }
-    final serverId = row.serverId;
-    if (serverId == null || row.syncState != 'SYNCED') {
+    if (row.serverId == null || row.syncState != 'SYNCED') {
       _snack(LocalFinanceWriter.waitForSync);
       return;
     }
-    final reason = TextEditingController();
-    final amount = TextEditingController(text: editableAmount(row.amount));
-    final description = TextEditingController(text: row.description ?? '');
-    final error = SheetError();
-    await BekaraSheet.show<bool>(
-      context,
-      title: 'Koreksi transaksi',
-      primaryLabel: 'Simpan koreksi',
-      onPrimary: () async {
-        // Sama seperti dialog lama: alasan kosong menutup tanpa menyimpan.
-        if (reason.text.trim().isEmpty) return true;
-        try {
-          await ref
-              .read(localFinanceWriterProvider)
-              .recordEdit(
-                serverTransactionId: serverId,
-                amount: amount.text,
-                reason: reason.text,
-                description: description.text,
-                transactionDate: row.transactionDate,
-                walletId: row.walletId ?? '',
-                categoryId: row.categoryId ?? '',
-              );
-        } catch (failure) {
-          _sheetError(error, _writeError(failure));
-          return null;
-        }
-        _afterLocalWrite('Koreksi disimpan.');
-        return true;
-      },
-      builder: (_) => DisposeWith(
-        controllers: [reason, amount, description],
-        child: StatefulBuilder(
-          builder: (context, setSheetState) {
-            error.bind(context, setSheetState);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: amount,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Nominal benar (0 untuk batalkan)',
-                  ),
-                ),
-                TextField(
-                  controller: description,
-                  decoration: const InputDecoration(
-                    labelText: 'Keterangan benar',
-                  ),
-                ),
-                TextField(
-                  controller: reason,
-                  decoration: const InputDecoration(
-                    labelText: 'Alasan koreksi',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const HintBox(
-                  'Transaksi asli tidak dihapus. Sistem membuat reversal dan pengganti yang dapat diaudit.',
-                ),
-                SheetErrorText(error.message),
-              ],
-            );
-          },
-        ),
-      ),
-    );
+    await _showTransactionDialog(_currentWallets(), edit: row);
+  }
+
+  Future<void> _deleteTransaction(DisplayTransaction item) async {
+    final serverId = item.row.serverId;
+    if (serverId == null) return;
+    final reason = await confirmDeleteTransaction(context);
+    if (reason == null || !mounted) return;
+    try {
+      await ref
+          .read(localFinanceWriterProvider)
+          .recordDelete(serverTransactionId: serverId, reason: reason);
+    } catch (failure) {
+      _snack(_writeError(failure));
+      return;
+    }
+    _afterLocalWrite('Transaksi dihapus.');
   }
 
   Future<void> _reconcileWallet(Map<String, dynamic> wallet) async {
