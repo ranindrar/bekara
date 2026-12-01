@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
+import '../domain/credit_account_option.dart';
 
 class CreditService {
   CreditService(this.client, this.database, {this.currentUserId});
@@ -26,6 +27,9 @@ class CreditService {
       );
       final accounts = _maps(value['accounts']);
       await database.transaction(() async {
+        await (database.delete(
+          database.localCreditAccounts,
+        )..where((row) => row.householdId.equals(householdId))).go();
         for (final account in accounts) {
           await database
               .into(database.localCreditAccounts)
@@ -59,6 +63,22 @@ class CreditService {
         'offline': true,
       };
     }
+  }
+
+  /// Active credit accounts cached by the last [dashboard] refresh.
+  Future<List<CreditAccountOption>> cachedAccounts(String householdId) async {
+    final rows = await (database.select(
+      database.localCreditAccounts,
+    )..where((row) => row.householdId.equals(householdId))).get();
+    return rows
+        .map(
+          (row) =>
+              Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map),
+        )
+        .where((payload) => payload['status'] == 'ACTIVE')
+        .map(CreditAccountOption.fromPayload)
+        .toList()
+      ..sort((a, b) => a.accountName.compareTo(b.accountName));
   }
 
   Future<List<Map<String, dynamic>>> bills(
