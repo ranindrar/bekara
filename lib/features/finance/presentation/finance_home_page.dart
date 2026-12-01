@@ -739,11 +739,19 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     String? destinationId = resubmit?.counterpartWalletId;
     // Pesan validasi inline; juga dipakai untuk galat service.
     final validation = SheetError();
+    final offeredCategories = TransactionSelection.categories(
+      allCategories,
+      kind,
+      scope,
+    );
+    // Kategori transaksi yang ditolak bisa sudah disembunyikan; mulai dari
+    // kategori bawaan agar dropdown tidak memegang nilai di luar pilihannya.
     String? categoryId =
-        resubmit?.categoryId ??
-        TransactionSelection.firstId(
-          TransactionSelection.categories(allCategories, kind, scope),
-        );
+        offeredCategories.any(
+          (category) => category['id'] == resubmit?.categoryId,
+        )
+        ? resubmit!.categoryId
+        : TransactionSelection.firstId(offeredCategories);
 
     // Logika yang dulu ada di switch "Transfer internal".
     void setTransfer(bool value) {

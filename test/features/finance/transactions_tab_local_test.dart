@@ -205,6 +205,39 @@ void main() {
     expect(rows.single.syncState, 'PENDING');
   });
 
+  localTestWidgets('Ubah with a hidden category starts on the default one', (
+    t,
+  ) async {
+    // The refused row uses c1, which is hidden: only c2 is in the cache.
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [testCategory('c2', 'Belanja')],
+      rows: [
+        testRow(
+          'ref-1',
+          syncState: 'FAILED',
+          description: 'Sayur',
+          amount: '15000',
+          errorMessage: 'Gagal disimpan server',
+        ),
+      ],
+    );
+    await pumpLocalHome(t, db);
+    await openTransactions(t);
+    await t.tap(find.text('Sayur'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ubah'));
+    await t.pumpAndSettle();
+
+    expect(t.takeException(), isNull);
+    expect(find.text('Catat transaksi'), findsOneWidget);
+    final dropdown = t.widget<DropdownButton<String>>(
+      find.byType(DropdownButton<String>).last,
+    );
+    expect(dropdown.value, 'c2');
+  });
+
   localTestWidgets('corrected row shows "Dikoreksi" and tap opens history', (
     t,
   ) async {
