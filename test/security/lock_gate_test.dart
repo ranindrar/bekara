@@ -4,9 +4,13 @@ import 'package:bekara/app/security/lock_gate.dart';
 import 'package:bekara/app/security/recents_privacy.dart';
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/app/theme/theme_preferences.dart';
+import 'package:bekara/core/database/app_database.dart';
+import 'package:bekara/core/providers/core_providers.dart';
 import 'package:bekara/features/auth/data/auth_service.dart';
 import 'package:bekara/features/auth/presentation/auth_controller.dart';
 import 'package:bekara/ui/bekara_logo.dart';
+import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +27,9 @@ class _FakeAuthService implements AuthService {
 
   @override
   bool get hasSession => _session;
+
+  @override
+  String? get currentUserId => _session ? 'me' : null;
 
   @override
   Future<void> signOut() async {
@@ -67,7 +74,10 @@ Future<ProviderContainer> _pump(
   FakeAuthenticator? auth,
   AuthService? authService,
   RecentsPrivacy? recents,
+  AppDatabase? database,
 }) async {
+  final db = database ?? AppDatabase(NativeDatabase.memory());
+  if (database == null) addTearDown(db.close);
   final container = ProviderContainer(
     overrides: [
       themePreferencesProvider.overrideWithValue(InMemoryThemePreferences()),
@@ -76,6 +86,7 @@ Future<ProviderContainer> _pump(
       ),
       initialAppLockStateProvider.overrideWithValue(initial),
       authServiceProvider.overrideWithValue(authService),
+      appDatabaseProvider.overrideWithValue(db),
       if (recents != null) recentsPrivacyProvider.overrideWithValue(recents),
     ],
   );
@@ -169,6 +180,54 @@ void main() {
     expect(service.signOuts, 1);
     expect(find.text('Bekara terkunci'), findsNothing);
     expect(c.read(appLockControllerProvider).enabled, isTrue);
+  });
+
+  testWidgets('sign out is refused while changes are unsent', (t) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    Future<void> pending(String reference, String owner) => db
+        .into(db.pendingMutations)
+        .insert(
+          PendingMutationsCompanion.insert(
+            clientReferenceId: reference,
+            operation: 'post_transaction',
+            payloadJson: '{"params":{}}',
+            ownerUserId: Value(owner),
+          ),
+        );
+    await pending('r1', 'me');
+    await pending('r2', 'me');
+    await pending('other', 'partner');
+    final service = _FakeAuthService();
+    final auth = FakeAuthenticator(result: false);
+    await _pump(
+      t,
+      initial: _locked,
+      auth: auth,
+      authService: service,
+      database: db,
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keluar dari akun'));
+    await t.pumpAndSettle();
+
+    expect(service.signOuts, 0);
+    expect(find.text('Belum bisa keluar'), findsOneWidget);
+    expect(
+      find.text(
+        'Ada 2 transaksi belum terkirim. Buka kunci dan sambungkan '
+        'internet dulu agar tidak hilang.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(_secret), findsNothing);
+
+    // "Buka kunci" still works, so the changes can be sent.
+    auth.result = true;
+    await t.tap(find.text('Buka kunci'));
+    await t.pumpAndSettle();
+    expect(find.text(_secret), findsOneWidget);
+    expect(service.signOuts, 0);
   });
 
   testWidgets('failed sign out keeps the lock', (t) async {

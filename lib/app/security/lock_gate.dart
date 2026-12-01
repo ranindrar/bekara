@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/database/local_data_owner.dart';
+import '../../core/providers/core_providers.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../ui/ui.dart';
 import '../theme.dart';
@@ -105,6 +107,9 @@ class LockScreen extends ConsumerStatefulWidget {
 class _LockScreenState extends ConsumerState<LockScreen> {
   bool _signingOut = false;
 
+  /// Unsent changes that blocked the last "Keluar dari akun" (0 = none).
+  int _unsent = 0;
+
   @override
   void initState() {
     super.initState();
@@ -121,6 +126,29 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     // No auth service: nothing to sign out of, so nothing may be released.
     if (service == null) return;
     setState(() => _signingOut = true);
+    // Same guard as Keluar in Pengaturan: changes the server does not have
+    // yet would be set aside on this phone. If they cannot be counted, stay
+    // signed in rather than risk them.
+    final userId = service.currentUserId;
+    int unsent;
+    try {
+      unsent = userId == null
+          ? 0
+          : await unsentCountFor(ref.read(appDatabaseProvider), userId);
+    } on Object {
+      if (mounted) setState(() => _signingOut = false);
+      return;
+    }
+    if (!mounted) return;
+    if (unsent > 0) {
+      // The lock screen sits above the Navigator, so no dialog: the reason
+      // is shown in place, next to "Buka kunci".
+      setState(() {
+        _signingOut = false;
+        _unsent = unsent;
+      });
+      return;
+    }
     try {
       await service.signOut();
     } on Object {
@@ -179,6 +207,24 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                   onPressed: _signingOut ? null : _signOut,
                   child: const Text('Keluar dari akun'),
                 ),
+                if (_unsent > 0) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Belum bisa keluar',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: p.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Ada $_unsent transaksi belum terkirim. Buka kunci dan '
+                    'sambungkan internet dulu agar tidak hilang.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: p.muted),
+                  ),
+                ],
               ],
             ),
           ),
