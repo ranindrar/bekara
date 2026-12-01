@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/sync/sync_engine.dart' show isRefusedMutation;
+import '../../credit/domain/credit_account_option.dart';
 import '../domain/finance_validation.dart';
 import '../domain/privacy_rules.dart';
 
@@ -93,6 +94,67 @@ class LocalFinanceWriter {
           );
       await _enqueue(reference, owner, 'post_transaction', {
         'payload': payload,
+      });
+      return reference;
+    });
+  }
+
+  /// Queues `post_credit_purchase` for a credit or paylater account. The
+  /// local row sits on the account's own wallet until the server answers.
+  Future<String> recordCreditPurchase({
+    required CreditAccountOption account,
+    required String categoryId,
+    required String principal,
+    required String financingCost,
+    required int tenor,
+    required String description,
+    required String scope,
+    required DateTime transactionDate,
+  }) async {
+    final normalized = FinanceValidation.normalizeAmount(principal);
+    final cost = FinanceValidation.normalizeAmount(
+      financingCost,
+      allowZero: true,
+    );
+    final privacy = scope == 'HOUSEHOLD'
+        ? 'HOUSEHOLD_VISIBLE'
+        : privacyForScope(scope);
+    final text = description.trim();
+    return db.transaction(() async {
+      final owner = _owner();
+      final reference = _newReference();
+      await db
+          .into(db.localTransactions)
+          .insert(
+            _pendingRow(
+              reference,
+              owner: owner,
+              kind: 'EXPENSE',
+              scope: scope,
+              privacy: privacy,
+              transactionDate: transactionDate,
+              amount: normalized,
+              direction: 'DEBIT',
+              description: text,
+              walletId: account.walletId,
+              walletName: account.accountName,
+              categoryId: categoryId,
+              categoryName: await _categoryName(categoryId),
+            ),
+          );
+      await _enqueue(reference, owner, 'post_credit_purchase', {
+        'payload': {
+          'clientReferenceId': reference,
+          'accountId': account.id,
+          'categoryId': categoryId,
+          'principal': normalized,
+          'financingCost': cost,
+          'tenor': tenor,
+          'description': text,
+          'scope': scope,
+          'privacyMode': privacy,
+          'transactionDate': _day(transactionDate),
+        },
       });
       return reference;
     });

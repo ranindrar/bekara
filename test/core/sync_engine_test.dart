@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:bekara/core/database/app_database.dart';
 import 'package:bekara/core/sync/sync_engine.dart';
 import 'package:bekara/core/sync/sync_transport.dart';
+import 'package:bekara/features/credit/domain/credit_account_option.dart';
 import 'package:bekara/features/finance/data/local_finance_writer.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
@@ -36,6 +37,9 @@ class FakeTransport implements SyncTransport {
 
   /// Server rows created, to prove nothing was posted twice.
   var posts = 0;
+
+  /// Answer for post_credit_purchase (it returns the aggregate id).
+  Map<String, dynamic>? creditResult;
 
   /// Holds sync_pull until completed.
   Completer<void>? pullGate;
@@ -71,6 +75,9 @@ class FakeTransport implements SyncTransport {
     if (loseNextAnswer) {
       loseNextAnswer = false;
       throw const SocketException('Connection reset by peer');
+    }
+    if (function == 'post_credit_purchase' && creditResult != null) {
+      return creditResult;
     }
     return {'id': id, 'version': 1};
   }
@@ -512,6 +519,39 @@ void main() {
     expect(userMessageFor(Exception('boom')), 'Gagal disimpan server');
     expect(isNetworkError(const SocketException('x')), isTrue);
     expect(isNetworkError(Exception('VALIDATION_ERROR')), isFalse);
+  });
+
+  test('credit purchase result adopts aggregateId as server id', () async {
+    final reference = await writer.recordCreditPurchase(
+      account: const CreditAccountOption(
+        id: 'a1',
+        walletId: 'cw1',
+        accountType: 'CREDIT_CARD',
+        scope: 'HOUSEHOLD',
+        accountName: 'Kartu BNI',
+        remainingLimit: '0',
+        outstanding: '0',
+        statementDay: 25,
+        dueDay: 10,
+      ),
+      categoryId: 'c1',
+      principal: '185000',
+      financingCost: '0',
+      tenor: 1,
+      description: 'Belanja',
+      scope: 'HOUSEHOLD',
+      transactionDate: DateTime(2026, 12, 1),
+    );
+    transport.creditResult = {'id': 'p1', 'aggregateId': 'a1'};
+
+    await engine.requestSync();
+    expect((await row(reference)).serverId, 'a1');
+
+    transport.pages = [
+      page(transactions: [serverRow('a1', reference)], snapshot: true),
+    ];
+    await engine.requestSync();
+    expect(await db.select(db.localTransactions).get(), hasLength(1));
   });
 
   test('crash after server commit resends same reference once', () async {

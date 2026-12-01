@@ -44,6 +44,7 @@ void main() {
     (t) async {
       await seedLocal(
         db,
+        wallets: [testWallet('w1', 'BCA')],
         rows: [
           testRow(
             'ref-1',

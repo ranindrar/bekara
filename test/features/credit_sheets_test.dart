@@ -1,8 +1,14 @@
+import 'dart:convert';
+
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/features/credit/data/credit_service.dart';
 import 'package:bekara/features/credit/presentation/credit_page.dart';
 import 'package:bekara/features/finance/data/finance_service.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
+import 'package:bekara/features/finance/presentation/local_finance_providers.dart';
+import 'package:bekara/core/database/app_database.dart';
+import 'package:bekara/features/finance/data/local_finance_writer.dart';
+import 'package:drift/native.dart';
 import 'package:bekara/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -16,26 +22,7 @@ class _FakeCredit implements CreditService {
   Map<String, Object?>? created;
   Object? createError;
   int payCalls = 0;
-  String? purchaseScope;
-  String? purchasePrivacy;
   List<Map<String, dynamic>> accounts = const [];
-
-  @override
-  Future<FinancialMutationResult> postPurchase({
-    required String accountId,
-    required String categoryId,
-    required String principal,
-    required String financingCost,
-    required int tenor,
-    required String description,
-    required String scope,
-    required String privacyMode,
-    required DateTime transactionDate,
-  }) async {
-    purchaseScope = scope;
-    purchasePrivacy = privacyMode;
-    return FinancialMutationResult.committed;
-  }
 
   @override
   Future<Map<String, dynamic>> dashboard(String householdId) async => {
@@ -104,9 +91,10 @@ class _FakeFinance implements FinanceService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Widget _host(_FakeCredit fake) => ProviderScope(
+Widget _host(_FakeCredit fake, [LocalFinanceWriter? writer]) => ProviderScope(
   overrides: [
     creditServiceProvider.overrideWithValue(fake),
+    if (writer != null) localFinanceWriterProvider.overrideWithValue(writer),
     financeServiceProvider.overrideWithValue(_FakeFinance()),
   ],
   child: MaterialApp(
@@ -313,6 +301,7 @@ void main() {
       ..accounts = [
         {
           'id': 'a2',
+          'walletId': 'cw2',
           'accountName': 'Kartu Rani',
           'providerName': 'BNI',
           'accountType': 'CREDIT_CARD',
@@ -328,7 +317,14 @@ void main() {
       ];
     await t.binding.setSurfaceSize(const Size(800, 1400));
     addTearDown(() => t.binding.setSurfaceSize(null));
-    await t.pumpWidget(_host(fake));
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await t.pumpWidget(
+      _host(
+        fake,
+        LocalFinanceWriter(db, currentUserId: () => 'u1'),
+      ),
+    );
     await t.pumpAndSettle();
 
     await t.ensureVisible(find.text('Belanja').first);
@@ -349,7 +345,12 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(FilledButton, 'Catat'));
     await t.pumpAndSettle();
-    expect(fake.purchaseScope, 'PRIVATE');
-    expect(fake.purchasePrivacy, 'PRIVATE_SUMMARY');
+    final queued = await db.select(db.pendingMutations).get();
+    expect(queued.single.operation, 'post_credit_purchase');
+    final payload =
+        (jsonDecode(queued.single.payloadJson)['params'] as Map)['payload']
+            as Map;
+    expect(payload['scope'], 'PRIVATE');
+    expect(payload['privacyMode'], 'PRIVATE_SUMMARY');
   });
 }

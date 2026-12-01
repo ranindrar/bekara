@@ -6,7 +6,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/database/app_database.dart';
-import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
 import '../domain/credit_account_option.dart';
 
@@ -286,56 +285,6 @@ class CreditService {
       'archive_credit_account',
       params: {'account_id': accountId, 'expected_version': expectedVersion},
     );
-  }
-
-  Future<FinancialMutationResult> postPurchase({
-    required String accountId,
-    required String categoryId,
-    required String principal,
-    required String financingCost,
-    required int tenor,
-    required String description,
-    required String scope,
-    required String privacyMode,
-    required DateTime transactionDate,
-  }) async {
-    final reference = _uuid.v4();
-    final params = {
-      'payload': {
-        'clientReferenceId': reference,
-        'accountId': accountId,
-        'categoryId': categoryId,
-        'principal': FinanceValidation.normalizeAmount(principal),
-        'financingCost': FinanceValidation.normalizeAmount(
-          financingCost,
-          allowZero: true,
-        ),
-        'tenor': tenor,
-        'description': description.trim(),
-        'scope': scope,
-        'privacyMode': scope == 'HOUSEHOLD' ? 'HOUSEHOLD_VISIBLE' : privacyMode,
-        'transactionDate': DateFormat('yyyy-MM-dd').format(transactionDate),
-      },
-    };
-    try {
-      await client.rpc('post_credit_purchase', params: params);
-      return FinancialMutationResult.committed;
-    } catch (error) {
-      if (!_looksOffline(error)) rethrow;
-      await database
-          .into(database.pendingMutations)
-          .insertOnConflictUpdate(
-            PendingMutationsCompanion.insert(
-              clientReferenceId: reference,
-              operation: 'post_credit_purchase',
-              payloadJson: jsonEncode({'params': params}),
-              syncStatus: const Value('PENDING_SYNC'),
-              ownerUserId: Value(currentUserId?.call() ?? ''),
-              updatedAt: Value(DateTime.now().toUtc()),
-            ),
-          );
-      return FinancialMutationResult.queued;
-    }
   }
 
   Future<Map<String, dynamic>> payBill({

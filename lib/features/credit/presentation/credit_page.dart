@@ -22,6 +22,8 @@ import '../../finance/presentation/finance_home_page.dart'
 import '../../importer/data/import_service.dart';
 import '../../importer/domain/csv_import_parser.dart';
 import '../data/credit_service.dart';
+import '../domain/credit_account_option.dart';
+import '../../finance/presentation/local_finance_providers.dart';
 
 final creditServiceProvider = Provider<CreditService>(
   (ref) => CreditService(
@@ -671,20 +673,19 @@ class _CreditPageState extends ConsumerState<CreditPage> {
         // Sama seperti dialog lama: tanpa kategori, tutup tanpa menyimpan.
         if (categoryId == null) return null;
         return _attempt(() async {
-          final result = await _credit.postPurchase(
-            accountId: account['id'] as String,
-            categoryId: categoryId!,
-            principal: principal.text,
-            financingCost: fee.text,
-            tenor: tenor,
-            description: description.text,
-            scope: scope,
-            privacyMode: privacyForScope(scope),
-            transactionDate: date,
-          );
-          if (result == FinancialMutationResult.queued) {
-            _message('Pembelian disimpan dan menunggu sinkronisasi.');
-          }
+          await ref
+              .read(localFinanceWriterProvider)
+              .recordCreditPurchase(
+                account: CreditAccountOption.fromPayload(account),
+                categoryId: categoryId!,
+                principal: principal.text,
+                financingCost: fee.text,
+                tenor: tenor,
+                description: description.text,
+                scope: scope,
+                transactionDate: date,
+              );
+          _message('Pembelian disimpan dan menunggu sinkronisasi.');
         });
       },
       fields: (context, setSheetState) => [

@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:bekara/core/database/app_database.dart';
+import 'package:bekara/features/credit/domain/credit_account_option.dart';
 import 'package:bekara/features/finance/data/local_finance_writer.dart';
+import 'package:bekara/features/finance/presentation/failed_transaction_sheet.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,6 +104,81 @@ void main() {
           updatedAt: DateTime.utc(2026, 11, 20),
         ),
       );
+
+  const creditAccount = CreditAccountOption(
+    id: 'a1',
+    walletId: 'cw1',
+    accountType: 'CREDIT_CARD',
+    scope: 'HOUSEHOLD',
+    accountName: 'Kartu BNI',
+    remainingLimit: '5000000',
+    outstanding: '0',
+    statementDay: 25,
+    dueDay: 10,
+  );
+
+  test('credit purchase writes local row and queues post_credit_purchase', () async {
+    final reference = await writer.recordCreditPurchase(
+      account: creditAccount,
+      categoryId: 'c1',
+      principal: '1.500.000',
+      financingCost: '0',
+      tenor: 3,
+      description: ' Laptop ',
+      scope: 'HOUSEHOLD',
+      transactionDate: DateTime(2026, 11, 30, 18),
+    );
+
+    final [row] = await rows();
+    expect(row.localId, reference);
+    expect(row.kind, 'EXPENSE');
+    expect(row.direction, 'DEBIT');
+    expect(row.walletId, 'cw1');
+    expect(row.walletName, 'Kartu BNI');
+    expect(row.amount, '1500000');
+    expect(row.syncState, 'PENDING');
+    final [mutation] = await queue();
+    expect(mutation.operation, 'post_credit_purchase');
+    expect(mutation.syncStatus, 'PENDING_SYNC');
+    expect(params(mutation)['payload'], {
+      'clientReferenceId': reference,
+      'accountId': 'a1',
+      'categoryId': 'c1',
+      'principal': '1500000',
+      'financingCost': '0',
+      'tenor': 3,
+      'description': 'Laptop',
+      'scope': 'HOUSEHOLD',
+      'privacyMode': 'HOUSEHOLD_VISIBLE',
+      'transactionDate': '2026-11-30',
+    });
+  });
+
+  test('private credit purchase uses the private privacy mode', () async {
+    await writer.recordCreditPurchase(
+      account: creditAccount,
+      categoryId: 'c1',
+      principal: '100000',
+      financingCost: '5000',
+      tenor: 1,
+      description: '',
+      scope: 'PRIVATE',
+      transactionDate: now,
+    );
+    final [mutation] = await queue();
+    final payload = params(mutation)['payload'] as Map;
+    expect(payload['privacyMode'], 'PRIVATE_SUMMARY');
+    expect(payload['financingCost'], '5000');
+  });
+
+  test('canResubmit needs a known wallet unless it is a transfer', () async {
+    await insertSynced('e1');
+    await insertSynced('t1', kind: 'TRANSFER');
+    final [e1, t1] = await rows();
+    expect(canResubmit(e1, walletIds: {'w1'}), isTrue);
+    expect(canResubmit(e1, walletIds: {'w2'}), isFalse);
+    expect(canResubmit(t1, walletIds: const {}), isTrue);
+  });
 
   test('record writes local row and queue atomically', () async {
     final reference = await expense();

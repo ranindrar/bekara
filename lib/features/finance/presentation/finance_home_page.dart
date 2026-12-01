@@ -1324,7 +1324,11 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     final failed =
         item.failedChange ?? (row.syncState == 'FAILED' ? row : null);
     if (failed != null) {
-      final action = await showFailedTransactionSheet(context, failed);
+      final action = await showFailedTransactionSheet(
+        context,
+        failed,
+        walletIds: _knownWalletIds(),
+      );
       if (!mounted) return;
       switch (action) {
         case FailedTransactionAction.edit:
