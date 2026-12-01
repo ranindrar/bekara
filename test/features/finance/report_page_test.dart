@@ -180,4 +180,71 @@ void main() {
       findsOneWidget,
     );
   });
+
+  localTestWidgets('hidden category keeps its own slot after active ones', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    // c2 "Bensin" is hidden: only transactions still carry it.
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [
+        testCategory('c1', 'Makanan'),
+        testCategory('c3', 'Sayur'),
+        testCategory('c9', 'Gaji', direction: 'INCOME'),
+      ],
+      rows: [
+        testRow('a', description: 'Bakso', date: DateTime(2026, 11, 10)),
+        testRow(
+          'b',
+          description: 'Pertalite',
+          categoryName: 'Bensin',
+          amount: '10000',
+          date: DateTime(2026, 11, 12),
+        ).copyWith(categoryId: const Value('c2')),
+        testRow(
+          'c',
+          description: 'Bayam',
+          categoryName: 'Sayur',
+          amount: '5000',
+          date: DateTime(2026, 11, 13),
+        ).copyWith(categoryId: const Value('c3')),
+      ],
+    );
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...localFinanceOverrides(db),
+          supabaseClientProvider.overrideWithValue(null),
+          filterClockProvider.overrideWithValue(() => DateTime(2026, 11, 20)),
+          reportSharerProvider.overrideWithValue(sharer),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(paletteFor(BekaraThemeId.jingga)),
+          home: const ReportPage(householdStartDay: 1),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(ReportPage)),
+    );
+    expect(container.read(expenseSlotOrderProvider), ['c1', 'c3', 'c2']);
+    expect(find.byKey(const Key('report-row-c2')), findsOneWidget);
+    expect(find.text('Lainnya'), findsNothing);
+
+    await t.tap(find.byKey(const Key('filter-category')));
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Bensin (tersembunyi)'),
+      ),
+      findsOneWidget,
+    );
+  });
 }

@@ -8,6 +8,7 @@ import '../../../ui/ui.dart';
 import '../../cash_flow/domain/cash_flow_rules.dart';
 import '../data/report_sharer.dart';
 import '../domain/category_report.dart';
+import '../domain/category_vocabulary.dart';
 import '../domain/report_csv.dart';
 import '../domain/transaction_filter.dart';
 import '../domain/transaction_folding.dart';
@@ -35,18 +36,14 @@ Color _sliceColor(BekaraPalette p, ChartSlice slice) {
   return slice.key == partnerPrivateKey ? p.seriesPartner : p.seriesOther;
 }
 
-/// Expense category ids in id order: the fixed colour slot of each category.
-final expenseSlotOrderProvider = Provider<List<String>>((ref) {
-  final categories = ref.watch(localCategoriesProvider).valueOrNull ?? const [];
-  return [
-    for (final category in categories)
-      if (category['direction'] == 'EXPENSE')
-        if (category['id'] case final String id) id,
-  ]..sort();
-});
+/// Expense category ids, active ones in id order then hidden ones in id
+/// order: the fixed colour slot of each category.
+final expenseSlotOrderProvider = Provider<List<String>>(
+  (ref) => expenseSlotOrder(ref.watch(filterCategoriesProvider)),
+);
 
 final _expenseCategoriesProvider = Provider<List<Map<String, dynamic>>>((ref) {
-  final categories = ref.watch(localCategoriesProvider).valueOrNull ?? const [];
+  final categories = ref.watch(filterCategoriesProvider);
   return [
     for (final category in categories)
       if (category['direction'] == 'EXPENSE') category,

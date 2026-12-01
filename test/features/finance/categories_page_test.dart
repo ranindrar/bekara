@@ -316,8 +316,10 @@ void main() {
     await t.enterText(find.widgetWithText(TextField, 'Nama'), 'Belanja');
     await t.tap(find.text('Simpan'));
     await t.pumpAndSettle();
-    expect(find.text('Data sudah berubah. Muat ulang lalu coba lagi.'),
-        findsOneWidget);
+    expect(
+      find.text('Data sudah berubah. Muat ulang lalu coba lagi.'),
+      findsOneWidget,
+    );
     expect(fake.loads, 2);
   });
 

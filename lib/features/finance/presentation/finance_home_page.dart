@@ -268,11 +268,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                               TransactionFilterBar(
                                 filter: txFilter,
                                 range: txRange,
-                                categories:
-                                    ref
-                                        .watch(localCategoriesProvider)
-                                        .valueOrNull ??
-                                    const [],
+                                categories: ref.watch(filterCategoriesProvider),
                                 wallets: serverWallets,
                                 onChanged: (value) =>
                                     ref

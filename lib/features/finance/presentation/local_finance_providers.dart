@@ -9,6 +9,7 @@ import '../../../core/providers/core_providers.dart';
 import '../../../core/sync/sync_engine.dart' show isRefusedMutation;
 import '../../auth/presentation/auth_controller.dart';
 import '../data/local_finance_writer.dart';
+import '../domain/category_vocabulary.dart';
 import '../domain/transaction_folding.dart';
 
 /// Optimistic writes of the signed-in user.
@@ -78,6 +79,15 @@ final localCategoriesProvider = StreamProvider<List<Map<String, dynamic>>>(
               Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map),
           ],
         ),
+  ),
+);
+
+/// Categories for the Kategori filter and report colour slots: the active
+/// ones of the last pull plus hidden ones old transactions still carry.
+final filterCategoriesProvider = Provider<List<Map<String, dynamic>>>(
+  (ref) => categoriesWithHidden(
+    ref.watch(localCategoriesProvider).valueOrNull ?? const [],
+    ref.watch(localTransactionRowsProvider).valueOrNull ?? const [],
   ),
 );
 

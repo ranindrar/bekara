@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme.dart';
 import '../../../ui/ui.dart';
 import '../../cash_flow/domain/cash_flow_rules.dart';
+import '../domain/category_vocabulary.dart';
 import '../domain/transaction_filter.dart';
 
 /// Filter chips shared by the Transaksi tab and Laporan: Rentang, Kategori,
@@ -23,7 +24,8 @@ class TransactionFilterBar extends StatelessWidget {
   /// Dates [filter] resolves to today.
   final DateRange range;
 
-  /// `list_categories` rows offered by the Kategori chip.
+  /// `list_categories` rows offered by the Kategori chip, plus hidden ones
+  /// (`active: false`, see `categoriesWithHidden`) listed last.
   final List<Map<String, dynamic>> categories;
 
   /// `list_wallets` rows offered by the Dompet chip.
@@ -131,14 +133,23 @@ class TransactionFilterBar extends StatelessWidget {
   }
 
   Future<void> _pickCategory(BuildContext context) async {
+    // Hidden categories after the active ones, each group by name.
     final sorted = [...categories]
-      ..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
+      ..sort((a, b) {
+        final byHidden = (isHiddenCategory(a) ? 1 : 0).compareTo(
+          isHiddenCategory(b) ? 1 : 0,
+        );
+        return byHidden != 0
+            ? byHidden
+            : '${a['name']}'.compareTo('${b['name']}');
+      });
     final choice = await _pick<String?>(
       context,
       title: 'Kategori',
       options: [
         (null, 'Semua kategori'),
-        for (final row in sorted) (row['id'] as String?, '${row['name']}'),
+        for (final row in sorted)
+          (row['id'] as String?, categoryPickerLabel(row)),
       ],
       current: filter.categoryId,
     );
