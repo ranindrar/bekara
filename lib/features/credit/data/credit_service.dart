@@ -45,7 +45,7 @@ class CreditService {
       });
       return value;
     } catch (error) {
-      if (!_looksOffline(error)) rethrow;
+      if (!looksOffline(error)) rethrow;
       final cached = await (database.select(
         database.localCreditAccounts,
       )..where((row) => row.householdId.equals(householdId))).get();
@@ -104,7 +104,7 @@ class CreditService {
       }
       return rows;
     } catch (error) {
-      if (!_looksOffline(error)) rethrow;
+      if (!looksOffline(error)) rethrow;
       final cached =
           await (database.select(database.localCreditBills)
                 ..where((row) => row.creditAccountId.equals(accountId))
@@ -144,7 +144,7 @@ class CreditService {
       }
       return rows;
     } catch (error) {
-      if (!_looksOffline(error)) rethrow;
+      if (!looksOffline(error)) rethrow;
       final cached =
           await (database.select(database.localCreditInstallments)
                 ..where((row) => row.creditAccountId.equals(accountId))
@@ -182,7 +182,7 @@ class CreditService {
       }
       return rows;
     } catch (error) {
-      if (!_looksOffline(error)) rethrow;
+      if (!looksOffline(error)) rethrow;
       final cached =
           await (database.select(database.localCreditNotifications)
                 ..where((row) => row.dismissed.equals(false))
@@ -368,7 +368,8 @@ class CreditService {
           .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
 
-  static bool _looksOffline(Object error) {
+  /// Whether [error] looks like a missing connection rather than a server answer.
+  static bool looksOffline(Object error) {
     final value = error.toString().toLowerCase();
     return value.contains('socketexception') ||
         value.contains('clientexception') ||

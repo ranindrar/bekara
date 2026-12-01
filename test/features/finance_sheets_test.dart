@@ -143,8 +143,45 @@ class _FakeFinance implements FinanceService, LocalFinanceWriter {
 
 /// Credit accounts as the last sync cached them; the refresh fails (offline).
 class _FakeCredit implements CreditService {
-  _FakeCredit(this.accounts);
+  _FakeCredit(
+    this.accounts, {
+    this.billList = const [],
+    this.billsError,
+    this.payError,
+  });
   final List<CreditAccountOption> accounts;
+  final List<Map<String, dynamic>> billList;
+  final Object? billsError;
+  final Object? payError;
+  final billPayments = <Map<String, Object?>>[];
+
+  @override
+  Future<List<Map<String, dynamic>>> bills(
+    String accountId,
+    String householdId,
+  ) async {
+    if (billsError != null) throw billsError!;
+    return billList;
+  }
+
+  @override
+  Future<Map<String, dynamic>> payBill({
+    required String accountId,
+    required String sourceWalletId,
+    required String amount,
+    required String description,
+    required DateTime paymentDate,
+  }) async {
+    if (payError != null) throw payError!;
+    billPayments.add({
+      'accountId': accountId,
+      'sourceWalletId': sourceWalletId,
+      'amount': amount,
+      'description': description,
+      'paymentDate': paymentDate,
+    });
+    return {};
+  }
 
   @override
   Future<List<CreditAccountOption>> cachedAccounts(String householdId) async =>
@@ -164,6 +201,7 @@ CreditAccountOption _card(
   String type = 'CREDIT_CARD',
   String scope = 'PRIVATE',
   String remaining = '11725000',
+  String outstanding = '0',
 }) => CreditAccountOption(
   id: id,
   walletId: 'cw-$id',
@@ -171,7 +209,7 @@ CreditAccountOption _card(
   scope: scope,
   accountName: name,
   remainingLimit: remaining,
-  outstanding: '0',
+  outstanding: outstanding,
   statementDay: 20,
   dueDay: 5,
 );
@@ -251,9 +289,10 @@ Widget _host(
   List<Map<String, dynamic>> extraWallets = const [],
   List<LocalTransaction> transactions = const [],
   List<CreditAccountOption> cards = const [],
+  _FakeCredit? creditFake,
 ]) => ProviderScope(
   overrides: [
-    creditServiceProvider.overrideWithValue(_FakeCredit(cards)),
+    creditServiceProvider.overrideWithValue(creditFake ?? _FakeCredit(cards)),
     supabaseClientProvider.overrideWithValue(_FakeClient()),
     currentUserIdProvider.overrideWith(() => FixedUserId('me')),
     localDataOwnerProvider.overrideWith((ref) async {}),
@@ -393,9 +432,7 @@ void main() {
     await t.tap(find.text('Transfer'));
     await t.pumpAndSettle();
 
-    await t.tap(
-      find.widgetWithText(DropdownButtonFormField<String>, 'Dompet tujuan'),
-    );
+    await t.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Ke'));
     await t.pumpAndSettle();
     expect(find.text('Dompetku'), findsOneWidget);
     expect(find.text('Dompet pasangan'), findsOneWidget);
@@ -847,6 +884,184 @@ void main() {
       await save(t);
 
       expect(fake.postCalls, 1);
+    });
+  });
+
+  group('pay a credit bill from Transfer', () {
+    const payItem = 'Kartu Belanja · utang Rp 1.750.000';
+    const offlineText = 'Bayar tagihan butuh koneksi. Coba lagi saat online.';
+    final cards = [_card('a1', 'Kartu Belanja', outstanding: '1750000')];
+    final bills = <Map<String, dynamic>>[
+      {
+        'id': 'b1',
+        'status': 'OPEN',
+        'outstanding': '1250000',
+        'dueDate': '2026-12-05',
+      },
+      {
+        'id': 'b2',
+        'status': 'UNBILLED',
+        'outstanding': '500000',
+        'dueDate': '2027-01-05',
+      },
+    ];
+
+    Future<void> openPay(WidgetTester t, _FakeCredit credit) async {
+      t.view.physicalSize = const Size(800, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        _host(_FakeFinance(), null, const [], const [], const [], credit),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await t.tap(find.text('Transfer'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Ke'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(payItem).last);
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('pay bill prefills printed bill', (t) async {
+      await openPay(t, _FakeCredit(cards, billList: bills));
+
+      expect(
+        find.text('Tagihan tercetak · jatuh tempo 05 Des 2026'),
+        findsOneWidget,
+      );
+      expect(find.text('Total utang Rp 1.750.000'), findsOneWidget);
+      expect(find.widgetWithText(TextField, '1.250.000'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'Bayar tagihan Kartu Belanja'),
+        findsOneWidget,
+      );
+      expect(find.text('Bayar'), findsOneWidget);
+      expect(find.text('Simpan'), findsNothing);
+      expect(
+        find.text(
+          'Butuh koneksi. Pembayaran dialokasikan ke tagihan tertua lebih '
+          'dulu. Tidak dihitung sebagai pengeluaran, karena belanjanya sudah '
+          'dicatat.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('pay bill sends the form', (t) async {
+      final credit = _FakeCredit(cards, billList: bills);
+      await openPay(t, credit);
+      await t.tap(find.text('Bayar'));
+      await t.pumpAndSettle();
+
+      expect(credit.billPayments.single['accountId'], 'a1');
+      expect(credit.billPayments.single['sourceWalletId'], 'w1');
+      expect(credit.billPayments.single['amount'], '1.250.000');
+      expect(
+        credit.billPayments.single['description'],
+        'Bayar tagihan Kartu Belanja',
+      );
+      expect(find.text('Pembayaran tagihan dicatat.'), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+
+    testWidgets('pay bill uses form date', (t) async {
+      final credit = _FakeCredit(cards, billList: bills);
+      await openPay(t, credit);
+      final now = DateTime.now();
+      final day = now.day > 1 ? now.day - 1 : 1;
+      await t.ensureVisible(find.text('Tanggal transaksi'));
+      await t.tap(find.text('Tanggal transaksi'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('$day'));
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bayar'));
+      await t.pumpAndSettle();
+
+      final date = credit.billPayments.single['paymentDate'] as DateTime;
+      expect([date.year, date.month, date.day], [now.year, now.month, day]);
+    });
+
+    testWidgets('pay bill offline keeps sheet open', (t) async {
+      final credit = _FakeCredit(
+        cards,
+        billList: bills,
+        payError: Exception('SocketException: Failed host lookup'),
+      );
+      await openPay(t, credit);
+      await t.tap(find.text('Bayar'));
+      await t.pumpAndSettle();
+
+      expect(find.text(offlineText), findsOneWidget);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(credit.billPayments, isEmpty);
+    });
+
+    testWidgets('overpayment shows the server message', (t) async {
+      final credit = _FakeCredit(
+        cards,
+        billList: bills,
+        payError: Exception('CREDIT_OVERPAYMENT'),
+      );
+      await openPay(t, credit);
+      await t.tap(find.text('Bayar'));
+      await t.pumpAndSettle();
+
+      expect(find.text('Pembayaran melebihi sisa tagihan.'), findsOneWidget);
+      expect(find.byType(BottomSheet), findsOneWidget);
+    });
+
+    testWidgets('bills offline shows the connection message', (t) async {
+      await openPay(
+        t,
+        _FakeCredit(
+          cards,
+          billsError: Exception('SocketException: Failed host lookup'),
+        ),
+      );
+
+      expect(find.text(offlineText), findsOneWidget);
+      expect(find.byType(BottomSheet), findsOneWidget);
+    });
+
+    testWidgets('no printed bill leaves amount empty', (t) async {
+      await openPay(
+        t,
+        _FakeCredit(
+          cards,
+          billList: [
+            {
+              'id': 'b2',
+              'status': 'UNBILLED',
+              'outstanding': '500000',
+              'dueDate': '2027-01-05',
+            },
+          ],
+        ),
+      );
+
+      final field = t.widget<TextField>(
+        find.widgetWithText(TextField, 'Nominal'),
+      );
+      expect(field.controller!.text, isEmpty);
+    });
+
+    testWidgets('cards without debt are not offered', (t) async {
+      await t.pumpWidget(
+        _host(_FakeFinance(), null, const [], const [], [
+          _card('a1', 'Kartu Belanja'),
+        ]),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await t.tap(find.text('Transfer'));
+      await t.pumpAndSettle();
+
+      expect(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Ke'),
+        findsNothing,
+      );
     });
   });
 }

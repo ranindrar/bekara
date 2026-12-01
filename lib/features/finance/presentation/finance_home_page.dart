@@ -41,6 +41,7 @@ import '../data/finance_service.dart';
 import '../data/local_finance_writer.dart';
 import '../domain/description_hints.dart';
 import '../domain/transaction_folding.dart';
+import 'credit_payment_fields.dart';
 import 'credit_purchase_fields.dart';
 import 'failed_transaction_sheet.dart';
 import 'filter_providers.dart';
@@ -686,8 +687,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     /// Opens Pengeluaran with this credit account's wallet already chosen.
     String? creditWalletId,
 
-    /// Pay this credit account's bill (handled in a later change).
-    // ignore: unused_element_parameter
+    /// Opens Transfer with this credit account chosen as the destination,
+    /// to pay its bill.
     String? payCreditAccountId,
   }) async {
     final userId = ref.read(currentUserIdProvider);
@@ -762,6 +763,29 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     }
 
     final description = TextEditingController(text: source?.description ?? '');
+    final baseLabel = edit == null ? 'Simpan' : 'Simpan perubahan';
+    final primaryLabel = ValueNotifier<String>(baseLabel);
+    // Transfer to a credit account: pay its bill (online only).
+    CreditAccountOption? payCard;
+    ({BigInt amount, String? dueDate})? printed;
+    CreditAccountOption? payCardFor(String? value) =>
+        value != null && value.startsWith('cr:') ? cardFor(value) : null;
+    // Leaving the card takes back what it filled in.
+    void dropPayCard() {
+      final dropped = payCard;
+      if (dropped == null) return;
+      if (description.text == creditPaymentDescription(dropped)) {
+        description.text = '';
+      }
+      if (printed != null &&
+          amount.text == creditPaymentAmountText(printed!.amount)) {
+        amount.text = '';
+      }
+      payCard = null;
+      printed = null;
+      primaryLabel.value = baseLabel;
+    }
+
     final reason = TextEditingController();
     var transactionDate = source?.transactionDate ?? DateTime.now();
     var kind = source != null && source.kind != 'TRANSFER'
@@ -787,6 +811,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             ...list,
             {'id': edit!.categoryId, 'name': edit.categoryName ?? 'Kategori'},
           ];
+    if (payCreditAccountId != null) transfer = true;
     String? walletId =
         source?.walletId ??
         TransactionSelection.firstId(
@@ -823,6 +848,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       if (!nextWallets.any((wallet) => wallet['id'] == walletId)) {
         walletId = TransactionSelection.firstId(nextWallets);
       }
+      dropPayCard();
       destinationId = null;
       if (transfer) card = null;
       validation.message = null;
@@ -842,6 +868,56 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
 
     var sheetOpen = true;
     StateSetter? refreshSheet;
+
+    // The printed bill fills the amount; offline leaves the sheet as it is.
+    Future<void> loadBill(CreditAccountOption target) async {
+      try {
+        final result = printedBill(
+          await credit!.bills(target.id, householdId!),
+        );
+        if (!sheetOpen || payCard?.id != target.id) return;
+        void apply() {
+          printed = result;
+          amount.text = creditPaymentAmountText(result.amount);
+        }
+
+        if (refreshSheet != null) {
+          refreshSheet!(apply);
+        } else {
+          apply();
+        }
+      } catch (error) {
+        if (!sheetOpen || payCard?.id != target.id) return;
+        _sheetError(
+          validation,
+          CreditService.looksOffline(error)
+              ? creditPaymentOfflineMessage
+              : _writeError(error),
+        );
+      }
+    }
+
+    void selectPayCard(CreditAccountOption next) {
+      final previous = payCard;
+      if (description.text.trim().isEmpty ||
+          (previous != null &&
+              description.text == creditPaymentDescription(previous))) {
+        description.text = creditPaymentDescription(next);
+      }
+      payCard = next;
+      printed = null;
+      amount.text = '';
+      primaryLabel.value = 'Bayar';
+      unawaited(loadBill(next));
+    }
+
+    final preselected = payCreditAccountId == null
+        ? null
+        : cardFor('cr:$payCreditAccountId');
+    if (preselected != null) {
+      destinationId = creditCardValue(preselected);
+      selectPayCard(preselected);
+    }
     if (credit != null) {
       // Refresh in the background; offline or failing keeps the cache.
       unawaited(() async {
@@ -852,6 +928,15 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
           refreshSheet?.call(() {
             cards = fresh;
             if (card != null) selectCard(cardFor(creditCardValue(card!)));
+            if (payCard != null) {
+              final current = cardFor(creditCardValue(payCard!));
+              if (current == null) {
+                dropPayCard();
+                destinationId = null;
+              } else {
+                payCard = current;
+              }
+            }
           });
         } catch (_) {
           AppLogger.info('Credit refresh skipped', name: 'bekara.credit');
@@ -862,7 +947,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     await BekaraSheet.show<bool>(
       context,
       title: edit == null ? 'Catat transaksi' : 'Ubah transaksi',
-      primaryLabel: edit == null ? 'Simpan' : 'Simpan perubahan',
+      primaryLabel: baseLabel,
+      primaryLabelListenable: primaryLabel,
       onPrimary: () async {
         final destinations = TransactionSelection.transferDestinations(
           wallets,
@@ -890,9 +976,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         } else if (error == null && transfer) {
           if (destinationId == null) {
             error = 'Pilih dompet tujuan.';
-          } else if (!destinations.any(
-            (wallet) => wallet['id'] == destinationId,
-          )) {
+          } else if (payCard == null &&
+              !destinations.any((wallet) => wallet['id'] == destinationId)) {
             error = 'Dompet tujuan sudah tidak tersedia.';
           }
         } else if (error == null && !transfer) {
@@ -907,6 +992,31 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         if (error != null) {
           _sheetError(validation, error);
           return null;
+        }
+        final paying = payCard;
+        if (paying != null) {
+          // Never queued: needs the server, and the bill allocates there.
+          try {
+            await credit!.payBill(
+              accountId: paying.id,
+              sourceWalletId: walletId!,
+              amount: amount.text,
+              description: description.text.trim().isEmpty
+                  ? creditPaymentDescription(paying)
+                  : description.text,
+              paymentDate: transactionDate,
+            );
+          } catch (error) {
+            _sheetError(
+              validation,
+              CreditService.looksOffline(error)
+                  ? creditPaymentOfflineMessage
+                  : _writeError(error),
+            );
+            return null;
+          }
+          _afterLocalWrite('Pembayaran tagihan dicatat.');
+          return true;
         }
         final writer = ref.read(localFinanceWriterProvider);
         if (edit != null) {
@@ -1151,7 +1261,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                             card = null;
                             walletId = value;
                           }
-                          destinationId = null;
+                          if (payCard == null) destinationId = null;
                           validation.message = null;
                         }),
                       )
@@ -1161,24 +1271,37 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                         leading: Icon(Icons.warning_amber),
                         title: Text('Tidak ada dompet yang dapat digunakan.'),
                       ),
-                    if (transfer && destinations.isNotEmpty)
+                    if (transfer &&
+                        (destinations.isNotEmpty ||
+                            (creditAllowed && creditPayable(cards).isNotEmpty)))
                       DropdownButtonFormField<String>(
-                        key: ValueKey('destination-$walletId-$destinationId'),
+                        key: ValueKey(
+                          'destination-$walletId-$destinationId-${cards.length}',
+                        ),
                         initialValue: destinationId,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Dompet tujuan',
-                        ),
-                        items: _destinationItems(
-                          TransactionSelection.transferDestinationGroups(
-                            wallets,
-                            userId,
-                            walletId,
+                        decoration: const InputDecoration(labelText: 'Ke'),
+                        items: [
+                          ..._destinationItems(
+                            TransactionSelection.transferDestinationGroups(
+                              wallets,
+                              userId,
+                              walletId,
+                            ),
                           ),
-                        ),
+                          if (creditAllowed)
+                            ...creditPayItems(
+                              context,
+                              cards,
+                              keep: destinationId,
+                            ),
+                        ],
                         onChanged: (value) => setSheetState(() {
+                          final picked = payCardFor(value);
+                          if (picked == null) dropPayCard();
                           destinationId = value;
                           validation.message = null;
+                          if (picked != null) selectPayCard(picked);
                         }),
                       )
                     else if (transfer)
@@ -1197,6 +1320,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       const HintBox(
                         'Transfer ke dompet pasangan terlihat oleh kalian berdua.',
                       ),
+                    if (transfer && payCard != null)
+                      CreditPaymentFields(card: payCard!, bill: printed),
                     if (!transfer && categories.isNotEmpty)
                       DropdownButtonFormField<String>(
                         key: ValueKey('category-$kind-$scope-$categoryId'),
