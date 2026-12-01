@@ -6,8 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/database/app_database.dart';
-import '../../finance/data/finance_service.dart';
 import '../../finance/domain/finance_validation.dart';
+import '../domain/credit_account_option.dart';
 
 class CreditService {
   CreditService(this.client, this.database, {this.currentUserId});
@@ -26,6 +26,9 @@ class CreditService {
       );
       final accounts = _maps(value['accounts']);
       await database.transaction(() async {
+        await (database.delete(
+          database.localCreditAccounts,
+        )..where((row) => row.householdId.equals(householdId))).go();
         for (final account in accounts) {
           await database
               .into(database.localCreditAccounts)
@@ -42,7 +45,7 @@ class CreditService {
       });
       return value;
     } catch (error) {
-      if (!_looksOffline(error)) rethrow;
+      if (!looksOffline(error)) rethrow;
       final cached = await (database.select(
         database.localCreditAccounts,
       )..where((row) => row.householdId.equals(householdId))).get();
@@ -61,10 +64,27 @@ class CreditService {
     }
   }
 
+  /// Active credit accounts cached by the last [dashboard] refresh.
+  Future<List<CreditAccountOption>> cachedAccounts(String householdId) async {
+    final rows = await (database.select(
+      database.localCreditAccounts,
+    )..where((row) => row.householdId.equals(householdId))).get();
+    return rows
+        .map(
+          (row) =>
+              Map<String, dynamic>.from(jsonDecode(row.payloadJson) as Map),
+        )
+        .where((payload) => payload['status'] == 'ACTIVE')
+        .map(CreditAccountOption.fromPayload)
+        .toList()
+      ..sort((a, b) => a.accountName.compareTo(b.accountName));
+  }
+
   Future<List<Map<String, dynamic>>> bills(
     String accountId,
-    String householdId,
-  ) async {
+    String householdId, {
+    bool cacheFallback = true,
+  }) async {
     try {
       final rows = await _list('list_credit_bills', {'account_id': accountId});
       for (final bill in rows) {
@@ -85,7 +105,8 @@ class CreditService {
       }
       return rows;
     } catch (error) {
-      if (!_looksOffline(error)) rethrow;
+      // Callers that must not act on stale data (bill payment) opt out.
+      if (!cacheFallback || !looksOffline(error)) rethrow;
       final cached =
           await (database.select(database.localCreditBills)
                 ..where((row) => row.creditAccountId.equals(accountId))
@@ -125,7 +146,7 @@ class CreditService {
       }
       return rows;
     } catch (error) {
-      if (!_looksOffline(error)) rethrow;
+      if (!looksOffline(error)) rethrow;
       final cached =
           await (database.select(database.localCreditInstallments)
                 ..where((row) => row.creditAccountId.equals(accountId))
@@ -163,7 +184,7 @@ class CreditService {
       }
       return rows;
     } catch (error) {
-      if (!_looksOffline(error)) rethrow;
+      if (!looksOffline(error)) rethrow;
       final cached =
           await (database.select(database.localCreditNotifications)
                 ..where((row) => row.dismissed.equals(false))
@@ -268,68 +289,19 @@ class CreditService {
     );
   }
 
-  Future<FinancialMutationResult> postPurchase({
-    required String accountId,
-    required String categoryId,
-    required String principal,
-    required String financingCost,
-    required int tenor,
-    required String description,
-    required String scope,
-    required String privacyMode,
-    required DateTime transactionDate,
-  }) async {
-    final reference = _uuid.v4();
-    final params = {
-      'payload': {
-        'clientReferenceId': reference,
-        'accountId': accountId,
-        'categoryId': categoryId,
-        'principal': FinanceValidation.normalizeAmount(principal),
-        'financingCost': FinanceValidation.normalizeAmount(
-          financingCost,
-          allowZero: true,
-        ),
-        'tenor': tenor,
-        'description': description.trim(),
-        'scope': scope,
-        'privacyMode': scope == 'HOUSEHOLD' ? 'HOUSEHOLD_VISIBLE' : privacyMode,
-        'transactionDate': DateFormat('yyyy-MM-dd').format(transactionDate),
-      },
-    };
-    try {
-      await client.rpc('post_credit_purchase', params: params);
-      return FinancialMutationResult.committed;
-    } catch (error) {
-      if (!_looksOffline(error)) rethrow;
-      await database
-          .into(database.pendingMutations)
-          .insertOnConflictUpdate(
-            PendingMutationsCompanion.insert(
-              clientReferenceId: reference,
-              operation: 'post_credit_purchase',
-              payloadJson: jsonEncode({'params': params}),
-              syncStatus: const Value('PENDING_SYNC'),
-              ownerUserId: Value(currentUserId?.call() ?? ''),
-              updatedAt: Value(DateTime.now().toUtc()),
-            ),
-          );
-      return FinancialMutationResult.queued;
-    }
-  }
-
   Future<Map<String, dynamic>> payBill({
     required String accountId,
     required String sourceWalletId,
     required String amount,
     required String description,
     required DateTime paymentDate,
+    String? clientReferenceId,
   }) async => Map<String, dynamic>.from(
     await client.rpc(
           'pay_credit_bill',
           params: {
             'payload': {
-              'clientReferenceId': _uuid.v4(),
+              'clientReferenceId': clientReferenceId ?? _uuid.v4(),
               'accountId': accountId,
               'sourceWalletId': sourceWalletId,
               'amount': FinanceValidation.normalizeAmount(amount),
@@ -399,7 +371,8 @@ class CreditService {
           .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
 
-  static bool _looksOffline(Object error) {
+  /// Whether [error] looks like a missing connection rather than a server answer.
+  static bool looksOffline(Object error) {
     final value = error.toString().toLowerCase();
     return value.contains('socketexception') ||
         value.contains('clientexception') ||

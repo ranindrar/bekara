@@ -396,6 +396,7 @@ class SyncEngine {
     if (result is! Map) return null;
     final value = switch (operation) {
       'correct_transaction' => result['replacementId'] ?? result['reversalId'],
+      'post_credit_purchase' => result['aggregateId'],
       'post_transaction' ||
       'post_transfer' ||
       'reverse_transaction' => result['id'],

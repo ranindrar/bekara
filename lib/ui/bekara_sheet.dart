@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../app/theme.dart';
@@ -15,6 +16,7 @@ class BekaraSheet {
     String? subtitle,
     required WidgetBuilder builder,
     String? primaryLabel,
+    ValueListenable<String>? primaryLabelListenable,
     FutureOr<T?> Function()? onPrimary,
     bool primaryEnabled = true,
     String cancelLabel = 'Batal',
@@ -30,6 +32,7 @@ class BekaraSheet {
         subtitle: subtitle,
         builder: builder,
         primaryLabel: primaryLabel,
+        primaryLabelListenable: primaryLabelListenable,
         onPrimary: onPrimary,
         primaryEnabled: primaryEnabled,
         cancelLabel: cancelLabel,
@@ -44,6 +47,7 @@ class _SheetBody<T> extends StatefulWidget {
     required this.subtitle,
     required this.builder,
     required this.primaryLabel,
+    required this.primaryLabelListenable,
     required this.onPrimary,
     required this.primaryEnabled,
     required this.cancelLabel,
@@ -53,6 +57,7 @@ class _SheetBody<T> extends StatefulWidget {
   final String? subtitle;
   final WidgetBuilder builder;
   final String? primaryLabel;
+  final ValueListenable<String>? primaryLabelListenable;
   final FutureOr<T?> Function()? onPrimary;
   final bool primaryEnabled;
   final String cancelLabel;
@@ -159,7 +164,12 @@ class _SheetBodyState<T> extends State<_SheetBody<T>> {
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Text(primaryLabel),
+                          : widget.primaryLabelListenable == null
+                          ? Text(primaryLabel)
+                          : ValueListenableBuilder<String>(
+                              valueListenable: widget.primaryLabelListenable!,
+                              builder: (_, label, _) => Text(label),
+                            ),
                     ),
                   ),
                 ],

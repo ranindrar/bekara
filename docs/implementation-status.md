@@ -305,3 +305,11 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 - Migration `202612020001_category_management.sql` **belum dideploy** ke production.
 - Akhir review: kategori tersembunyi tetap muncul di filter Transaksi ("(tersembunyi)") dan punya slot sendiri di grafik Laporan; `archive_category` lama dicabut dari `authenticated`.
 - Verifikasi setelah merge dengan Ubah transaksi: lihat commit merge.
+
+## Kredit di Catat transaksi — 2 Desember 2026 (branch `feat/credit-input`)
+
+- Belanja kartu kredit/PayLater dicatat dari Catat transaksi (Pengeluaran → "Bayar pakai"), dengan cicilan dan biaya; bisa offline (antre, diadopsi lewat `aggregateId`).
+- Bayar tagihan lewat Transfer → "Bayar tagihan kredit"; wajib online; nominal terisi tagihan tercetak.
+- Tombol Belanja/Bayar di tab Kredit membuka form yang sama; sheet lama dihapus.
+- Migrasi `202612020002_credit_household_name.sql` (nama kartu Keluarga tampil untuk kedua anggota) **belum dideploy** ke production.
+- Spec: `docs/superpowers/specs/2026-12-02-credit-input-design.md`; plan: `docs/superpowers/plans/2026-12-02-credit-input.md`.

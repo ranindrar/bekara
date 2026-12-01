@@ -8,9 +8,10 @@ enum FailedTransactionAction { edit, discard }
 
 /// Whether the Catat form can edit [row] again (new transactions and
 /// transfers; corrections and cancellations can only be discarded).
-bool canResubmit(LocalTransaction row) =>
+bool canResubmit(LocalTransaction row, {required Set<String> walletIds}) =>
     row.correctionOfId == null &&
-    const {'INCOME', 'EXPENSE', 'TRANSFER'}.contains(row.kind);
+    const {'INCOME', 'EXPENSE', 'TRANSFER'}.contains(row.kind) &&
+    (row.kind == 'TRANSFER' || walletIds.contains(row.walletId));
 
 /// Sheet for a change the server refused: why, then **Ubah** or **Buang**.
 /// Buang asks for confirmation first. For a refused correction or
@@ -19,14 +20,15 @@ bool canResubmit(LocalTransaction row) =>
 /// closed).
 Future<FailedTransactionAction?> showFailedTransactionSheet(
   BuildContext context,
-  LocalTransaction row,
-) async {
+  LocalTransaction row, {
+  required Set<String> walletIds,
+}) async {
   final change = markerTarget(row) != null;
   final action = await BekaraSheet.show<FailedTransactionAction>(
     context,
     title: change ? 'Perubahan gagal dikirim' : 'Transaksi gagal dikirim',
     cancelLabel: 'Tutup',
-    primaryLabel: canResubmit(row) ? 'Ubah' : null,
+    primaryLabel: canResubmit(row, walletIds: walletIds) ? 'Ubah' : null,
     onPrimary: () => FailedTransactionAction.edit,
     builder: (context) => Column(
       mainAxisSize: MainAxisSize.min,
@@ -35,7 +37,7 @@ Future<FailedTransactionAction?> showFailedTransactionSheet(
         Text('Gagal: ${row.errorMessage ?? 'Gagal disimpan server'}'),
         const SizedBox(height: 8),
         HintBox(
-          canResubmit(row)
+          canResubmit(row, walletIds: walletIds)
               ? 'Transaksi ini belum tersimpan di server. Ubah lalu simpan '
                     'lagi, atau buang.'
               : 'Perubahan ini belum tersimpan di server. Buang lalu ulangi '
