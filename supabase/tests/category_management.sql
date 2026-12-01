@@ -3,7 +3,7 @@ create extension if not exists pgtap;
 set local role postgres;
 set local search_path = extensions, public;
 
-select plan(48);
+select plan(49);
 
 -- O owns "Rumah Kategori" with partner P; S has a household of her own.
 insert into auth.users(id, email, raw_user_meta_data, is_sso_user, is_anonymous, created_at, updated_at)
@@ -195,6 +195,8 @@ select ok(not has_function_privilege('anon', 'public.list_all_categories()', 'ex
 select ok(has_function_privilege('authenticated', 'public.update_category(uuid,integer,jsonb)', 'execute')
   and has_function_privilege('authenticated', 'public.list_all_categories()', 'execute'),
   'authenticated can call both');
+select ok(not has_function_privilege('authenticated', 'public.archive_category(uuid,integer)', 'execute'),
+  'authenticated cannot call the legacy archive_category');
 
 -- New households get a locked Gaji.
 insert into public.households(id, name, owner_id)

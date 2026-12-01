@@ -154,3 +154,7 @@ revoke all on function public.update_category(uuid, integer, jsonb) from public,
 revoke all on function public.list_all_categories() from public, anon;
 grant execute on function public.update_category(uuid, integer, jsonb), public.list_all_categories()
   to authenticated;
+
+-- The phase-1 archive_category ignores locked categories and the active-obligation
+-- check; update_category is the only supported way to hide a category.
+revoke execute on function public.archive_category(uuid, integer) from authenticated;
