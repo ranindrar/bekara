@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/household_context.dart';
+import '../domain/household_members.dart';
 
 class HouseholdService {
   HouseholdService(this.client);
@@ -44,6 +45,17 @@ class HouseholdService {
       'update_my_profile',
       params: {'display_name': displayName.trim()},
     );
+  }
+
+  Future<HouseholdMembers> listMembers() async {
+    final result = await client.rpc('list_household_members');
+    return HouseholdMembers.fromJson(Map<String, dynamic>.from(result as Map));
+  }
+
+  /// Leaves a household that has no transactions yet. The server refuses
+  /// with `VALIDATION_ERROR: household not empty` otherwise.
+  Future<void> leaveHousehold() async {
+    await client.rpc('leave_household');
   }
 
   /// Any active member may change it; applies from the next period.

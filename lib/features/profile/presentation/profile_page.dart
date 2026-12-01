@@ -93,6 +93,7 @@ class _ProfileBody extends ConsumerWidget {
             title: data.householdName ?? 'Keluarga',
             subtitle: 'Peran: ${data.roleLabel}',
           ),
+          ..._members(context, ref),
           if (day != null)
             _Row(
               icon: Icons.calendar_month_outlined,
@@ -100,9 +101,51 @@ class _ProfileBody extends ConsumerWidget {
               subtitle: _periodSubtitle(data, day),
               onTap: () => showHouseholdPeriodSheet(context, ref, day),
             ),
+          if (ref.watch(householdMembersProvider).valueOrNull?.canLeave ==
+              true)
+            _Row(
+              icon: Icons.logout,
+              title: 'Tinggalkan keluarga ini',
+              subtitle: 'Bisa selama belum ada transaksi',
+              onTap: () => confirmLeaveHousehold(context, ref),
+            ),
         ],
       ],
     );
+  }
+
+  static String _date(DateTime? at) =>
+      at == null ? '' : DateFormat('d MMM yyyy', 'id_ID').format(at.toLocal());
+
+  /// Who is in the household and who has not accepted their invite yet.
+  static List<Widget> _members(BuildContext context, WidgetRef ref) {
+    final members = ref.watch(householdMembersProvider);
+    if (members.hasError && !members.hasValue) {
+      return [
+        _Row(
+          icon: Icons.group_outlined,
+          title: 'Anggota tidak bisa dimuat',
+          subtitle: 'Ketuk untuk coba lagi',
+          onTap: () => ref.invalidate(householdMembersProvider),
+        ),
+      ];
+    }
+    final data = members.valueOrNull;
+    if (data == null) return const [];
+    return [
+      for (final m in data.members)
+        _Row(
+          icon: m.isOwner ? Icons.star_outline : Icons.person_outline,
+          title: m.isMe ? '${m.displayName} (kamu)' : m.displayName,
+          subtitle: '${m.roleLabel} · sejak ${_date(m.joinedAt)}',
+        ),
+      for (final i in data.invitations)
+        _Row(
+          icon: Icons.schedule_send_outlined,
+          title: i.email,
+          subtitle: 'Undangan menunggu · berlaku s/d ${_date(i.expiresAt)}',
+        ),
+    ];
   }
 
   static String _periodSubtitle(HouseholdContext data, int day) {

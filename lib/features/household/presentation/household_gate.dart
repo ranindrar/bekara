@@ -7,6 +7,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../finance/presentation/finance_home_page.dart';
 import '../data/household_service.dart';
 import '../domain/household_context.dart';
+import '../domain/household_members.dart';
 import 'household_onboarding_page.dart';
 
 final householdServiceProvider = Provider<HouseholdService>((ref) {
@@ -19,6 +20,14 @@ final householdContextProvider = FutureProvider<HouseholdContext>((ref) async {
   final service = ref.watch(householdServiceProvider);
   await ref.watch(localDataOwnerProvider.future);
   return service.getMyContext();
+});
+
+/// Members and waiting invitations of the signed-in user's household.
+final householdMembersProvider = FutureProvider.autoDispose<HouseholdMembers>((
+  ref,
+) {
+  ref.watch(householdContextProvider);
+  return ref.watch(householdServiceProvider).listMembers();
 });
 
 class HouseholdGate extends ConsumerWidget {

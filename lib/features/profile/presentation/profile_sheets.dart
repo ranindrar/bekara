@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
+import '../../../core/database/local_data_owner.dart';
+import '../../../core/providers/core_providers.dart';
 import '../../../ui/ui.dart';
 import '../../auth/domain/auth_errors.dart';
 import '../../auth/domain/password_rules.dart';
@@ -237,5 +239,68 @@ Future<void> showHouseholdPeriodSheet(
       context,
       'Awal periode keluarga: tanggal $saved, berlaku periode berikutnya.',
     );
+  }
+}
+
+/// "Tinggalkan keluarga ini": only offered while the household has no
+/// transactions (e.g. a partner who made their own household by mistake and
+/// wants to enter the invite code instead).
+Future<void> confirmLeaveHousehold(BuildContext context, WidgetRef ref) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Tinggalkan keluarga?'),
+      content: const Text(
+        'Kamu keluar dari keluarga ini dan bisa membuat keluarga baru atau '
+        'memasukkan kode undangan. Dompet dan kategori di keluarga ini '
+        'tidak ikut pindah.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Tinggalkan'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+
+  final database = ref.read(appDatabaseProvider);
+  final userId = ref.read(authServiceProvider)?.currentUserId;
+  final unsent = userId == null ? 0 : await unsentCountFor(database, userId);
+  if (!context.mounted) return;
+  if (unsent > 0) {
+    _snack(
+      context,
+      'Ada $unsent transaksi belum terkirim. Sambungkan internet dulu, lalu '
+      'coba lagi.',
+    );
+    return;
+  }
+
+  try {
+    await ref.read(householdServiceProvider).leaveHousehold();
+  } catch (e) {
+    if (!context.mounted) return;
+    _snack(
+      context,
+      e.toString().contains('household not empty')
+          ? 'Keluarga ini sudah punya transaksi, jadi tidak bisa ditinggalkan.'
+          : isNetworkError(e)
+          ? noConnectionMessage
+          : 'Gagal meninggalkan keluarga, coba lagi',
+    );
+    return;
+  }
+  // The cache holds the old household; another account's unsent changes
+  // stay for when it signs in again.
+  await database.clearUserScopedData(keepPendingMutations: true);
+  ref.invalidate(householdContextProvider);
+  if (context.mounted) {
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 }
