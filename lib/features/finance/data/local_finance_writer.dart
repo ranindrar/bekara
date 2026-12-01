@@ -111,6 +111,8 @@ class LocalFinanceWriter {
     required String scope,
     required DateTime transactionDate,
   }) async {
+    // The account decides the scope when it forces one (PayLater, family card).
+    scope = account.lockedScope ?? scope;
     final normalized = FinanceValidation.normalizeAmount(principal);
     final cost = FinanceValidation.normalizeAmount(
       financingCost,

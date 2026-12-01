@@ -209,11 +209,12 @@ DescriptionHint _hint(
   String category, {
   String scope = 'HOUSEHOLD',
   String privacy = 'HOUSEHOLD_VISIBLE',
+  String wallet = 'w1',
 }) => DescriptionHint(
   kind: 'EXPENSE',
   descriptionKey: key,
   categoryId: category,
-  walletId: 'w1',
+  walletId: wallet,
   scope: scope,
   privacyMode: privacy,
   useCount: 3,
@@ -731,10 +732,17 @@ void main() {
     testWidgets('switching kind resets card wallet', (t) async {
       final fake = _FakeFinance();
       await t.pumpWidget(
-        _host(fake, null, const [], const [], [_card('a1', 'Kartu Belanja')]),
+        _host(
+          fake,
+          null,
+          [testWallet('w2', 'Dompet Dua')],
+          const [],
+          [_card('a1', 'Kartu Belanja')],
+        ),
       );
       await t.pumpAndSettle();
       await _openTab(t, 'Transaksi');
+      await pickWallet(t, 'Dompet Dua - Rp 100.000 tersedia');
       await pickWallet(t, cardItem);
       await t.tap(find.text('Pemasukan'));
       await t.pumpAndSettle();
@@ -746,6 +754,59 @@ void main() {
 
       expect(fake.creditPurchases, isEmpty);
       expect(fake.lastWalletId, 'w1');
+    });
+
+    testWidgets('household card locks scope to Keluarga', (t) async {
+      t.view.physicalSize = const Size(800, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final fake = _FakeFinance();
+      await t.pumpWidget(
+        _host(fake, null, const [], const [], [
+          _card('h1', 'Kartu Keluarga', scope: 'HOUSEHOLD'),
+        ]),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await t.tap(find.text('Pribadi'));
+      await t.pumpAndSettle();
+      await pickWallet(t, 'Kartu Keluarga · sisa limit Rp 11.725.000');
+
+      expect(find.text('Pribadi'), findsNothing);
+      expect(
+        find.text('Kartu keluarga selalu tercatat Keluarga.'),
+        findsOneWidget,
+      );
+      expect(categoryField('Makanan'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Nominal'), '50000');
+      await save(t);
+      expect(fake.creditPurchases.single['scope'], 'HOUSEHOLD');
+    });
+
+    testWidgets('hint chip cannot change the scope a card forces', (t) async {
+      t.view.physicalSize = const Size(800, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final fake = _FakeFinance();
+      final hints = _FakeHintStore([_hint('indomaret', 'c2', wallet: 'gone')]);
+      await t.pumpWidget(
+        _host(fake, hints, const [], const [], [
+          _card('p1', 'PayLater X', type: 'PAYLATER'),
+        ]),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await pickWallet(t, 'PayLater X · sisa limit Rp 11.725.000');
+      await t.enterText(description(), 'Indom');
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(chip));
+      await t.pumpAndSettle();
+
+      expect(find.text('PayLater selalu tercatat Pribadi.'), findsOneWidget);
+      expect(find.text('Keluarga'), findsNothing);
+      await t.enterText(find.widgetWithText(TextField, 'Nominal'), '50000');
+      await save(t);
+      expect(fake.creditPurchases.single['scope'], 'PRIVATE');
     });
 
     testWidgets('card purchase queues post_credit_purchase', (t) async {

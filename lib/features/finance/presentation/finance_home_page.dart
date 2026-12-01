@@ -1265,6 +1265,18 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                             walletId = suggestion.walletId;
                             card = null;
                           }
+                          // A card keeps its forced scope, whatever the hint says.
+                          final locked = card?.lockedScope;
+                          if (locked != null && locked != scope) {
+                            scope = locked;
+                            categoryId = TransactionSelection.firstId(
+                              TransactionSelection.categories(
+                                allCategories,
+                                kind,
+                                scope,
+                              ),
+                            );
+                          }
                           validation.message = null;
                         }),
                       ),

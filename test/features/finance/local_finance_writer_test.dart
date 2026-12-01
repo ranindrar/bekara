@@ -117,46 +117,59 @@ void main() {
     dueDay: 10,
   );
 
-  test('credit purchase writes local row and queues post_credit_purchase', () async {
-    final reference = await writer.recordCreditPurchase(
-      account: creditAccount,
-      categoryId: 'c1',
-      principal: '1.500.000',
-      financingCost: '0',
-      tenor: 3,
-      description: ' Laptop ',
-      scope: 'HOUSEHOLD',
-      transactionDate: DateTime(2026, 11, 30, 18),
-    );
+  test(
+    'credit purchase writes local row and queues post_credit_purchase',
+    () async {
+      final reference = await writer.recordCreditPurchase(
+        account: creditAccount,
+        categoryId: 'c1',
+        principal: '1.500.000',
+        financingCost: '0',
+        tenor: 3,
+        description: ' Laptop ',
+        scope: 'HOUSEHOLD',
+        transactionDate: DateTime(2026, 11, 30, 18),
+      );
 
-    final [row] = await rows();
-    expect(row.localId, reference);
-    expect(row.kind, 'EXPENSE');
-    expect(row.direction, 'DEBIT');
-    expect(row.walletId, 'cw1');
-    expect(row.walletName, 'Kartu BNI');
-    expect(row.amount, '1500000');
-    expect(row.syncState, 'PENDING');
-    final [mutation] = await queue();
-    expect(mutation.operation, 'post_credit_purchase');
-    expect(mutation.syncStatus, 'PENDING_SYNC');
-    expect(params(mutation)['payload'], {
-      'clientReferenceId': reference,
-      'accountId': 'a1',
-      'categoryId': 'c1',
-      'principal': '1500000',
-      'financingCost': '0',
-      'tenor': 3,
-      'description': 'Laptop',
-      'scope': 'HOUSEHOLD',
-      'privacyMode': 'HOUSEHOLD_VISIBLE',
-      'transactionDate': '2026-11-30',
-    });
-  });
+      final [row] = await rows();
+      expect(row.localId, reference);
+      expect(row.kind, 'EXPENSE');
+      expect(row.direction, 'DEBIT');
+      expect(row.walletId, 'cw1');
+      expect(row.walletName, 'Kartu BNI');
+      expect(row.amount, '1500000');
+      expect(row.syncState, 'PENDING');
+      final [mutation] = await queue();
+      expect(mutation.operation, 'post_credit_purchase');
+      expect(mutation.syncStatus, 'PENDING_SYNC');
+      expect(params(mutation)['payload'], {
+        'clientReferenceId': reference,
+        'accountId': 'a1',
+        'categoryId': 'c1',
+        'principal': '1500000',
+        'financingCost': '0',
+        'tenor': 3,
+        'description': 'Laptop',
+        'scope': 'HOUSEHOLD',
+        'privacyMode': 'HOUSEHOLD_VISIBLE',
+        'transactionDate': '2026-11-30',
+      });
+    },
+  );
 
   test('private credit purchase uses the private privacy mode', () async {
     await writer.recordCreditPurchase(
-      account: creditAccount,
+      account: const CreditAccountOption(
+        id: 'a3',
+        walletId: 'cw3',
+        accountType: 'CREDIT_CARD',
+        scope: 'PRIVATE',
+        accountName: 'Kartu Pribadi',
+        remainingLimit: '5000000',
+        outstanding: '0',
+        statementDay: 25,
+        dueDay: 10,
+      ),
       categoryId: 'c1',
       principal: '100000',
       financingCost: '5000',
@@ -169,6 +182,42 @@ void main() {
     final payload = params(mutation)['payload'] as Map;
     expect(payload['privacyMode'], 'PRIVATE_SUMMARY');
     expect(payload['financingCost'], '5000');
+  });
+
+  test('credit purchase uses the scope the account forces', () async {
+    const paylater = CreditAccountOption(
+      id: 'a2',
+      walletId: 'cw2',
+      accountType: 'PAYLATER',
+      scope: 'PRIVATE',
+      accountName: 'PayLater X',
+      remainingLimit: '5000000',
+      outstanding: '0',
+      statementDay: 25,
+      dueDay: 10,
+    );
+    for (final (account, passed) in [
+      (paylater, 'HOUSEHOLD'),
+      (creditAccount, 'PRIVATE'),
+    ]) {
+      await writer.recordCreditPurchase(
+        account: account,
+        categoryId: 'c1',
+        principal: '100000',
+        financingCost: '0',
+        tenor: 1,
+        description: '',
+        scope: passed,
+        transactionDate: now,
+      );
+    }
+    final mutations = await queue();
+    expect(mutations.map((m) => (params(m)['payload'] as Map)['scope']), [
+      'PRIVATE',
+      'HOUSEHOLD',
+    ]);
+    final scopes = (await rows()).map((r) => r.scope).toSet();
+    expect(scopes, {'PRIVATE', 'HOUSEHOLD'});
   });
 
   test('canResubmit needs a known wallet unless it is a transfer', () async {
