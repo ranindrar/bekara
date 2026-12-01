@@ -275,7 +275,7 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 - "Tinggalkan keluarga ini" hanya muncul selama keluarga belum punya transaksi, dan pemilik tidak bisa meninggalkan pasangan yang masih bergabung (`leave_household`, aturan yang sama dicek di server). Tujuannya agar pasangan yang tidak sengaja membuat keluarga sendiri bisa keluar lalu memasukkan kode undangan.
 - Sebelum keluar, aplikasi menolak bila ada transaksi akun ini yang belum terkirim. Setelah keluar, cache lokal dihapus; antrean akun lain di HP tetap disimpan.
 - `accept_invitation` kini mengaktifkan lagi keanggotaan lama bila orang yang pernah keluar diundang kembali ke keluarga yang sama.
-- Migration `202612010006_household_members.sql` **belum dideploy** ke production.
+- Migration `202612010006_household_members.sql` dideploy ke production 2 Desember 2026 (backup `Bekara-backups/2026-12-02-pre-members-edit`).
 - Verifikasi: 484 flutter test, 294 pgTAP (14 file) lokal, `flutter analyze` bersih.
 
 ## Perapian sebelum dipakai berdua — 1 Desember 2026 (branch `fix/polish`)
@@ -295,5 +295,5 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 - Ubah memakai form Catat: nominal, tanggal, kategori, dompet, keterangan; alasan opsional. Hapus = nominal 0 dengan konfirmasi.
 - Server (`correct_transaction` v2, migration `202612010007_edit_transaction.sql`): reversal di tanggal asli, pengganti di tanggal baru, pemilik tetap (`created_by` = pengubah), dompet/kategori baru divalidasi seperti `post_transaction`, lampiran dipindah ke pengganti, `before_value` di audit log, `BILL_PAYMENT` ditolak (dulu hanya membalik satu sisi), begitu juga pembelian kartu kredit/paylater dan biaya kreditnya (`VALIDATION_ERROR: credit`; cicilan dan tagihannya tidak ikut berubah). App menyembunyikan Ubah/Hapus untuk transaksi di dompet kredit.
 - Payload app 0.1.0 tetap diterima. **Urutan rilis: migration dulu, baru APK** — alasan kosong ditolak server lama.
-- Migration `202612010007` **belum dideploy** ke production.
+- Migration `202612010007` dideploy ke production 2 Desember 2026 bersama `202612010006`.
 - Verifikasi: 506 flutter test, 318 pgTAP (15 file) lokal, `flutter analyze` bersih.
