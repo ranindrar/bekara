@@ -92,6 +92,11 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
           );
       return null;
     } catch (error) {
+      // Data di server sudah berubah: muat ulang daftar supaya versi terbaru
+      // terpakai saat pengguna membuka kategori itu lagi.
+      if ('$error'.contains('NOT_FOUND_OR_VERSION_CONFLICT')) {
+        unawaited(_load());
+      }
       return FinanceValidation.friendlyError(error);
     }
   }

@@ -304,6 +304,36 @@ void main() {
     expect(find.text('Nama kategori sudah dipakai.'), findsOneWidget);
   });
 
+  testWidgets('rename version conflict reloads the list', (t) async {
+    final fake = _FakeFinance()
+      ..updateError = const PostgrestException(
+        message: 'NOT_FOUND_OR_VERSION_CONFLICT',
+      );
+    await _pump(t, fake, _FakeSync());
+    expect(fake.loads, 1);
+    await t.tap(find.text('Makanan'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Nama'), 'Belanja');
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+    expect(find.text('Data sudah berubah. Muat ulang lalu coba lagi.'),
+        findsOneWidget);
+    expect(fake.loads, 2);
+  });
+
+  testWidgets('show again version conflict reloads the list', (t) async {
+    final fake = _FakeFinance()
+      ..updateError = const PostgrestException(
+        message: 'NOT_FOUND_OR_VERSION_CONFLICT',
+      );
+    await _pump(t, fake, _FakeSync());
+    await t.tap(find.text('Hiburan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Tampilkan lagi'));
+    await t.pumpAndSettle();
+    expect(fake.loads, 2);
+  });
+
   testWidgets('show again sends active true', (t) async {
     final fake = _FakeFinance();
     final sync = _FakeSync();
