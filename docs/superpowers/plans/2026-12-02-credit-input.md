@@ -11,7 +11,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-02-credit-input-design.md` · Mockup: branch `docs/credit-unified-mockup`, `docs/mockup/js/sheets/transaksi.js` (sheet `catat`).
 
 ## Global Constraints
-- Worktree `D:\Project\Bekara-credit-input`, branch `feat/credit-input` (dari `feat/edit-transaction`). Commit lokal saja, **jangan push, jangan deploy** ke production.
+- Worktree `D:\Project\Bekara-credit-input`, branch `feat/credit-input` (dari main lokal 6a61b04). Selesai → merge ke main lokal. Commit lokal saja, **jangan push, jangan deploy** ke production.
 - Flutter: `C:\Development\flutter\bin\flutter.bat`. pgTAP lokal: `npx supabase test db` (Docker Desktop harus jalan).
 - Semua teks UI berbahasa Indonesia, persis seperti di bawah.
 - Tanpa perubahan RPC kredit. Satu migrasi saja: `supabase/migrations/202612020002_credit_household_name.sql`.
