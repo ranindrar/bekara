@@ -109,7 +109,7 @@ Form pencatatan muncul sebagai *bottom sheet*. Sheet tidak bisa ditutup saat dat
 - Transaksi asli **tidak dihapus**. Server membalik transaksi lama di tanggal aslinya dan membuat pengganti, jadi riwayatnya tetap ada. Daftar hanya menampilkan **satu baris** berlabel *Dikoreksi*; nilai lama ada di **Lihat riwayat**.
 - **Lampiran ikut pindah** ke transaksi yang sudah diubah.
 - **Siapa yang boleh mengubah**: pemilik transaksi, atau siapa saja untuk transaksi Keluarga. Pemilik tidak berpindah. Pasangan tidak bisa mengganti dompet transaksi milik orang lain.
-- **Yang bisa diubah**: pemasukan dan pengeluaran. Transfer dan pembayaran tagihan kredit tidak bisa.
+- **Yang bisa diubah**: pemasukan dan pengeluaran. Transfer, pembayaran tagihan kredit, dan pembelian dengan kartu kredit/paylater tidak bisa (ubah lewat menu Kredit).
 - **Syarat**: transaksi sudah tersinkron ke server.
 
 ### Transaksi gagal
