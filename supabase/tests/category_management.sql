@@ -3,7 +3,7 @@ create extension if not exists pgtap;
 set local role postgres;
 set local search_path = extensions, public;
 
-select plan(45);
+select plan(48);
 
 -- O owns "Rumah Kategori" with partner P; S has a household of her own.
 insert into auth.users(id, email, raw_user_meta_data, is_sso_user, is_anonymous, created_at, updated_at)
@@ -100,6 +100,20 @@ select set_config('request.jwt.claim.sub', '72000000-0000-0000-0000-000000000003
 select throws_ok(format($test$ select public.update_category(%L, 3, '{"name":"Punya S"}') $test$,
   (select id from ids where name = 'makanan')),
   'P0001', 'NOT_FOUND_OR_VERSION_CONFLICT', 'other household cannot edit');
+-- S's household has no "Biaya kredit" yet; the name is still reserved.
+select is((select count(*)::int from public.categories
+  where household_id = '72000000-0000-0000-0000-000000000011' and lower(name) = 'biaya kredit'), 0,
+  'household of S has no Biaya kredit');
+select throws_ok(format($test$ select public.update_category(%L, 1, '{"name":"Biaya Kredit"}') $test$,
+  (select id from public.categories where household_id = '72000000-0000-0000-0000-000000000011'
+    and name = 'Hiburan')),
+  'P0001', 'CATEGORY_NAME_TAKEN', 'rename cannot take the reserved name Biaya kredit');
+-- Keep the two checks independent: drop any row a wrongly accepted rename left behind.
+delete from public.categories
+where household_id = '72000000-0000-0000-0000-000000000011' and lower(name) = 'biaya kredit';
+select throws_ok($test$ select public.create_category(
+  '{"name":" biaya KREDIT ","direction":"EXPENSE","scope":"HOUSEHOLD","necessityType":"FINANCIAL"}') $test$,
+  'P0001', 'CATEGORY_NAME_TAKEN', 'create cannot take the reserved name Biaya kredit');
 
 -- Locks, duplicates.
 select set_config('request.jwt.claim.sub', '72000000-0000-0000-0000-000000000001', true);

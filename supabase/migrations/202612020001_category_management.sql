@@ -26,7 +26,8 @@ begin
 end;
 $$;
 
--- Lookup stays by name: a locked "Biaya kredit" can no longer be renamed or hidden.
+-- Lookup stays by name: every "Biaya kredit" is locked (cannot be renamed or hidden), and
+-- create_category / update_category reserve the name, so the only source of such rows is here.
 create or replace function public.credit_finance_category(
   target_household uuid, target_owner uuid, target_scope public.transaction_scope
 )
@@ -50,14 +51,16 @@ end;
 $$;
 
 -- Duplicate names (same household and direction, trimmed, any case) are refused against every
--- category the caller can see, active or hidden.
+-- category the caller can see, active or hidden. The EXPENSE name "Biaya kredit" is reserved for
+-- credit_finance_category (it always creates that row locked), so members can never create or
+-- rename into it, even before the household has one.
 create or replace function public.create_category(payload jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare actor uuid := auth.uid(); household uuid := public.my_active_household_id(); created public.categories;
 begin
   if household is null then raise exception 'FORBIDDEN'; end if;
   if char_length(btrim(payload->>'name')) not between 1 and 80 then raise exception 'VALIDATION_ERROR'; end if;
-  if exists (
+  if (payload->>'direction' = 'EXPENSE' and lower(btrim(payload->>'name')) = 'biaya kredit') or exists (
     select 1 from public.categories c
     where c.household_id = household and c.direction = payload->>'direction'
       and (c.scope = 'HOUSEHOLD' or c.owner_id = actor)
@@ -122,12 +125,12 @@ begin
     new_active := (patch->>'active')::boolean;
   end if;
 
-  if patch ? 'name' and exists (
+  if patch ? 'name' and ((old_record.direction = 'EXPENSE' and lower(new_name) = 'biaya kredit') or exists (
     select 1 from public.categories c
     where c.household_id = old_record.household_id and c.direction = old_record.direction
       and c.id <> old_record.id and (c.scope = 'HOUSEHOLD' or c.owner_id = actor)
       and lower(btrim(c.name)) = lower(new_name)
-  ) then raise exception 'CATEGORY_NAME_TAKEN'; end if;
+  )) then raise exception 'CATEGORY_NAME_TAKEN'; end if;
 
   if not new_active then
     select string_agg(o.name, ', ' order by o.name) into in_use
