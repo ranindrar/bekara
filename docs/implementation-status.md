@@ -268,3 +268,12 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 | Debug APK | PASS | Build dengan `config/local.json` berhasil |
 | Smoke emulator | PENDING | Emulator bersama tidak merender UI (layar hitam, frame 1–4 detik); belum diuji: saran setelah catat, mode pesawat, preview import, ganti akun |
 | Deploy remote `202611290001` | PENDING | Menunggu persetujuan pengguna |
+
+## Anggota keluarga & tinggalkan keluarga kosong — 1 Desember 2026 (branch `feat/household-members`)
+
+- Profil → Keluarga menampilkan anggota aktif (nama, peran, tanggal bergabung, penanda "kamu") dan undangan yang masih menunggu, lewat RPC `list_household_members`.
+- "Tinggalkan keluarga ini" hanya muncul selama keluarga belum punya transaksi, dan pemilik tidak bisa meninggalkan pasangan yang masih bergabung (`leave_household`, aturan yang sama dicek di server). Tujuannya agar pasangan yang tidak sengaja membuat keluarga sendiri bisa keluar lalu memasukkan kode undangan.
+- Sebelum keluar, aplikasi menolak bila ada transaksi akun ini yang belum terkirim. Setelah keluar, cache lokal dihapus; antrean akun lain di HP tetap disimpan.
+- `accept_invitation` kini mengaktifkan lagi keanggotaan lama bila orang yang pernah keluar diundang kembali ke keluarga yang sama.
+- Migration `202612010006_household_members.sql` **belum dideploy** ke production.
+- Verifikasi: 484 flutter test, 294 pgTAP (14 file) lokal, `flutter analyze` bersih.
