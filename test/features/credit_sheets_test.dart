@@ -303,6 +303,7 @@ void main() {
     await t.pumpAndSettle();
     expect(fake.payCalls, 1);
     expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Pembayaran dicatat.'), findsOneWidget);
   });
 
   testWidgets('private purchase has no privacy choice and is a summary', (

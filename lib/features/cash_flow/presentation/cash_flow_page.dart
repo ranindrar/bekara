@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme.dart';
-import '../../../core/backup/backup_service.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../finance/presentation/sync_status_line.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -264,16 +263,6 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                             subtitle: Text(
                               '${period['startDate']} – ${period['endDate']}',
                             ),
-                            trailing: PopupMenuButton<String>(
-                              onSelected: (action) =>
-                                  _periodAction(period, action),
-                              itemBuilder: (_) => [
-                                const PopupMenuItem(
-                                  value: 'report',
-                                  child: Text('Lihat laporan koreksi'),
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                       ),
@@ -291,7 +280,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       ),
                       title: Text(budget['category'] as String),
                       subtitle: Text(
-                        '${formatRupiah(budget['spent'])} dari ${formatRupiah(budget['amount'])} · ${budget['status']}',
+                        '${formatRupiah(budget['spent'])} dari ${formatRupiah(budget['amount'])} · ${statusLabel(budget['status'])}',
                       ),
                       trailing: Text(
                         'Sisa\n${formatRupiah(budget['remaining'])}',
@@ -335,7 +324,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                             ),
                             title: Text(item['name'] as String),
                             subtitle: Text(
-                              '${item['dueDate']} · ${item['frequency']} · ${item['status']}',
+                              '${item['dueDate']} · ${statusLabel(item['frequency'])} · ${statusLabel(item['status'])}',
                             ),
                             trailing: MoneyText(
                               item['actualAmount'] ?? item['estimatedAmount'],
@@ -359,10 +348,12 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     ref.read(cashFlowDataProvider.future);
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  /// Runs [action], reloads Cash Flow and confirms with [success].
+  Future<void> _run(Future<void> Function() action, {String? success}) async {
     try {
       await action();
       _refresh();
+      if (success != null) _message(success);
     } catch (error) {
       _message(FinanceValidation.friendlyError(error));
     }
@@ -433,27 +424,6 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     }
     _refresh();
     return null;
-  }
-
-  Future<void> _periodAction(Map<String, dynamic> period, String action) async {
-    final service = ref.read(cashFlowServiceProvider);
-    if (action == 'report') {
-      final report = await service.periodReport(period['id'] as String);
-      if (!mounted) return;
-      final restore = await BekaraSheet.show<bool>(
-        context,
-        title: 'Laporan setelah penutupan',
-        cancelLabel: 'Tutup',
-        primaryLabel: 'Restore cache',
-        onPrimary: () => true,
-        builder: (_) => SelectableText(
-          'Total saat ditutup:\n${report['closedSummary'] ?? 'Belum ditutup'}\n\n'
-          'Kondisi saat ini:\n${report['currentSummary']}\n\n'
-          'Koreksi setelah ditutup:\n${report['corrections']}',
-        ),
-      );
-      if (restore == true && mounted) await _showRestoreDialog();
-    }
   }
 
   Future<void> _showStartDayDialog() async {
@@ -627,6 +597,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
       () => ref
           .read(cashFlowServiceProvider)
           .releaseLockedFund(fund['id'] as String, fund['version'] as int),
+      success: 'Dana dilepas.',
     );
   }
 
@@ -862,6 +833,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
               occurrenceId: item['occurrenceId'] as String,
               action: 'SKIP',
             ),
+        success: 'Tagihan dilewati.',
       );
     } else if (action == 'reschedule' && mounted) {
       final selected = await showDatePicker(
@@ -879,38 +851,10 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                 action: 'RESCHEDULE',
                 rescheduledDate: selected,
               ),
+          success: 'Tagihan dijadwal ulang.',
         );
       }
     }
-  }
-
-  Future<void> _showRestoreDialog() async {
-    final source = TextEditingController();
-    await _formSheet(
-      title: 'Restore cache dari JSON',
-      primaryLabel: 'Restore',
-      controllers: [source],
-      submit: () async {
-        // Seperti sebelumnya: isian kosong = tidak melakukan apa pun.
-        if (source.text.trim().isEmpty) return null;
-        return _attempt(
-          () => BackupService(
-            ref.read(appDatabaseProvider),
-          ).restoreLocalBackup(source.text),
-        );
-      },
-      fields: (context, setSheetState) => [
-        TextField(
-          controller: source,
-          minLines: 5,
-          maxLines: 12,
-          decoration: const InputDecoration(
-            labelText: 'Backup JSON',
-            helperText: 'Checksum dan versi schema akan diverifikasi.',
-          ),
-        ),
-      ],
-    );
   }
 }
 
@@ -927,6 +871,6 @@ class _ForecastCard extends StatelessWidget {
         'Saldo kas ${formatRupiah(forecast['cashBalance'])} · '
         'terkunci −${formatRupiah(forecast['lockedFunds'])} · '
         'rutin −${formatRupiah(forecast['routineNeeds'])} · '
-        '${forecast['health']?.toString() ?? '—'}',
+        '${statusLabel(forecast['health'])}',
   );
 }

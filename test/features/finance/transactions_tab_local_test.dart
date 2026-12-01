@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:bekara/core/database/app_database.dart';
+import 'package:bekara/features/finance/presentation/filter_providers.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -310,5 +313,35 @@ void main() {
     expect(find.text('Belum terkirim'), findsOneWidget);
     final queue = await db.select(db.pendingMutations).get();
     expect(queue.single.operation, 'correct_transaction');
+  });
+
+  localTestWidgets('correction keeps the original transaction date', (t) async {
+    await seedLocal(
+      db,
+      rows: [
+        testRow('s1', description: 'Bensin', date: DateTime(2026, 11, 26)),
+      ],
+    );
+    await pumpLocalHome(
+      t,
+      db,
+      overrides: [
+        filterClockProvider.overrideWithValue(() => DateTime(2026, 11, 28)),
+      ],
+    );
+    await openTransactions(t);
+    await t.longPress(find.text('Bensin'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, '50000'), '45000');
+    await t.enterText(
+      find.widgetWithText(TextField, 'Alasan koreksi'),
+      'Salah nominal',
+    );
+    await t.tap(find.text('Simpan koreksi'));
+    await t.pumpAndSettle();
+
+    final queue = await db.select(db.pendingMutations).get();
+    expect(queue.single.payloadJson, contains('"correctionDate":"2026-11-26"'));
+    expect(jsonDecode(queue.single.payloadJson), isA<Map>());
   });
 }

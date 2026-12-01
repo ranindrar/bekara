@@ -150,7 +150,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                 child: ListTile(
                   leading: const IconTile(Icons.notifications_active_outlined),
                   title: Text(
-                    '${notification['eventType']} · ${notification['accountName']}',
+                    '${statusLabel(notification['eventType'])} · ${notification['accountName']}',
                   ),
                   subtitle: Text(
                     '${notification['dueDate']} · ${formatRupiah(notification['outstanding'])}',
@@ -271,7 +271,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
             const SizedBox(height: 8),
             Text(
               'Sisa limit ${formatRupiah(account['remainingLimit'])}'
-              '${active ? '' : ' · ${account['status']}'}',
+              '${active ? '' : ' · ${statusLabel(account['status'])}'}',
               style: TextStyle(fontSize: 12, color: p.muted),
             ),
             if (overLimit)
@@ -812,6 +812,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
             description: description.text,
             paymentDate: DateTime.now(),
           );
+          _message('Pembayaran dicatat.');
         });
       },
       fields: (context, setSheetState) {
@@ -913,7 +914,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                       bills,
                       (x) => '${x['periodStart']}–${x['periodEnd']}',
                       (x) =>
-                          '${x['status']} · ${formatRupiah(x['outstanding'])}',
+                          '${statusLabel(x['status'])} · ${formatRupiah(x['outstanding'])}',
                     ),
                     installments.isEmpty
                         ? const Center(child: Text('Belum ada data.'))
@@ -926,7 +927,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                                   '${item['description'] ?? 'Cicilan'} #${item['installmentNumber']}',
                                 ),
                                 subtitle: Text(
-                                  '${item['dueDate']} · ${formatRupiah(item['remaining'])} · ${item['scope']}',
+                                  '${item['dueDate']} · ${formatRupiah(item['remaining'])} · ${statusLabel(item['scope'])}',
                                 ),
                                 trailing:
                                     num.tryParse('${item['remaining']}') == 0

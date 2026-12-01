@@ -60,7 +60,7 @@ class SettingsTab extends StatelessWidget {
           Icons.account_balance_wallet_outlined,
           'Dompet',
           onWallets,
-          subtitle: 'Tambah, rekonsiliasi, visibilitas untuk pasangan',
+          subtitle: 'Tambah dompet dan cocokkan saldo',
         ),
         _entry(Icons.category_outlined, 'Kategori', onCategory),
         if (onInvitePartner case final invite?)

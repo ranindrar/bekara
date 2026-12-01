@@ -63,10 +63,7 @@ void main() {
       find.text('Tagihan kredit, tagihan rutin, pengingat catat'),
       findsOneWidget,
     );
-    expect(
-      find.text('Tambah, rekonsiliasi, visibilitas untuk pasangan'),
-      findsOneWidget,
-    );
+    expect(find.text('Tambah dompet dan cocokkan saldo'), findsOneWidget);
 
     for (final s in order) {
       await t.tap(find.text(s));

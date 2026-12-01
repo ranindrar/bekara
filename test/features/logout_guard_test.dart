@@ -33,7 +33,11 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<void> pending(String reference, String owner) => db
+  Future<void> pending(
+    String reference,
+    String owner, {
+    String status = 'PENDING_SYNC',
+  }) => db
       .into(db.pendingMutations)
       .insert(
         PendingMutationsCompanion.insert(
@@ -41,6 +45,7 @@ void main() {
           operation: 'post_transaction',
           payloadJson: '{"params":{}}',
           ownerUserId: Value(owner),
+          syncStatus: Value(status),
         ),
       );
 
@@ -86,6 +91,48 @@ void main() {
     expect(
       t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       1,
+    );
+    expect(auth.signOuts, 0);
+  });
+
+  localTestWidgets('refused changes ask to fix them, not to reconnect', (
+    t,
+  ) async {
+    await seedLocal(db);
+    await pending('r1', 'me', status: 'SYNC_FAILED');
+    await pumpLocalHome(
+      t,
+      db,
+      overrides: [authServiceProvider.overrideWithValue(auth)],
+    );
+    await tapKeluar(t);
+    expect(
+      find.text(
+        'Ada 1 perubahan ditolak server. Ubah atau buang dulu di tab '
+        'Transaksi.',
+      ),
+      findsOneWidget,
+    );
+    expect(auth.signOuts, 0);
+  });
+
+  localTestWidgets('waiting and refused changes are both named', (t) async {
+    await seedLocal(db);
+    await pending('r1', 'me');
+    await pending('r2', 'me', status: 'CONFLICT');
+    await pumpLocalHome(
+      t,
+      db,
+      overrides: [authServiceProvider.overrideWithValue(auth)],
+    );
+    await tapKeluar(t);
+    expect(
+      find.text(
+        'Ada 1 transaksi belum terkirim dan 1 perubahan ditolak server. '
+        'Sambungkan internet, lalu ubah atau buang yang ditolak di tab '
+        'Transaksi.',
+      ),
+      findsOneWidget,
     );
     expect(auth.signOuts, 0);
   });

@@ -50,9 +50,58 @@ final localDataOwnerProvider = FutureProvider<void>((ref) async {
 
 /// Changes of [userId] not accepted by the server yet (waiting or refused).
 Future<int> unsentCountFor(AppDatabase db, String userId) async =>
-    (await (db.select(
-      db.pendingMutations,
-    )..where((row) => row.ownerUserId.equals(userId))).get()).length;
+    (await unsentFor(db, userId)).total;
+
+/// [userId]'s changes the server does not have: still [waiting] to be sent,
+/// or [refused] for good (only the user can fix or drop those).
+class UnsentChanges {
+  const UnsentChanges({required this.waiting, required this.refused});
+
+  final int waiting;
+  final int refused;
+
+  int get total => waiting + refused;
+
+  /// Why signing out is refused. [locked]: said on the lock screen, where
+  /// the app has to be unlocked first.
+  String signOutMessage({bool locked = false}) {
+    if (refused == 0) {
+      return locked
+          ? 'Ada $waiting transaksi belum terkirim. Buka kunci dan sambungkan '
+                'internet dulu agar tidak hilang.'
+          : 'Ada $waiting transaksi belum terkirim. Sambungkan internet dulu '
+                'agar tidak hilang.';
+    }
+    if (waiting == 0) {
+      return locked
+          ? 'Ada $refused perubahan ditolak server. Buka kunci, lalu ubah atau '
+                'buang dulu di tab Transaksi.'
+          : 'Ada $refused perubahan ditolak server. Ubah atau buang dulu di '
+                'tab Transaksi.';
+    }
+    final both =
+        'Ada $waiting transaksi belum terkirim dan $refused perubahan '
+        'ditolak server.';
+    return locked
+        ? '$both Buka kunci, sambungkan internet, lalu ubah atau buang yang '
+              'ditolak di tab Transaksi.'
+        : '$both Sambungkan internet, lalu ubah atau buang yang ditolak di '
+              'tab Transaksi.';
+  }
+}
+
+/// Queue statuses the server refused for good (see the sync engine).
+const _refusedStatuses = ['SYNC_FAILED', 'CONFLICT'];
+
+Future<UnsentChanges> unsentFor(AppDatabase db, String userId) async {
+  final rows = await (db.select(
+    db.pendingMutations,
+  )..where((row) => row.ownerUserId.equals(userId))).get();
+  final refused = rows
+      .where((row) => _refusedStatuses.contains(row.syncStatus))
+      .length;
+  return UnsentChanges(waiting: rows.length - refused, refused: refused);
+}
 
 Expression<bool> _foreign(PendingMutations row, String userId) =>
     row.ownerUserId.equals(userId).not() & row.ownerUserId.equals('').not();

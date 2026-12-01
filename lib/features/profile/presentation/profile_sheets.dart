@@ -271,14 +271,10 @@ Future<void> confirmLeaveHousehold(BuildContext context, WidgetRef ref) async {
 
   final database = ref.read(appDatabaseProvider);
   final userId = ref.read(authServiceProvider)?.currentUserId;
-  final unsent = userId == null ? 0 : await unsentCountFor(database, userId);
+  final unsent = userId == null ? null : await unsentFor(database, userId);
   if (!context.mounted) return;
-  if (unsent > 0) {
-    _snack(
-      context,
-      'Ada $unsent transaksi belum terkirim. Sambungkan internet dulu, lalu '
-      'coba lagi.',
-    );
+  if (unsent != null && unsent.total > 0) {
+    _snack(context, unsent.signOutMessage());
     return;
   }
 
