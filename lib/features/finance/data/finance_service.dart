@@ -17,6 +17,35 @@ class FinanceService {
   Future<List<Map<String, dynamic>>> wallets() => _list('list_wallets');
   Future<List<Map<String, dynamic>>> categories([String? direction]) =>
       _list('list_categories', {'category_direction': direction});
+  Future<List<Map<String, dynamic>>> allCategories() =>
+      _list('list_all_categories');
+  Future<void> updateCategory({
+    required String id,
+    required int expectedVersion,
+    String? name,
+    String? necessityType,
+    bool? active,
+  }) async {
+    final patch = <String, dynamic>{
+      if (name != null)
+        'name': FinanceValidation.requiredText(
+          name,
+          'Nama kategori',
+          minLength: 2,
+        ),
+      'necessityType': ?necessityType,
+      'active': ?active,
+    };
+    await client.rpc(
+      'update_category',
+      params: {
+        'category_id': id,
+        'expected_version': expectedVersion,
+        'patch': patch,
+      },
+    );
+  }
+
   Future<List<Map<String, dynamic>>> descriptionHints() =>
       _list('my_description_hints');
   Future<void> createWallet({

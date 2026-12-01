@@ -1,3 +1,5 @@
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
 class FinanceValidation {
   const FinanceValidation._();
 
@@ -38,6 +40,25 @@ class FinanceValidation {
     final message = error.toString().toUpperCase();
     if (error is FormatException) {
       return error.message.toString();
+    }
+    if (message.contains('CATEGORY_LOCKED')) {
+      return 'Kategori ini dipakai fitur lain dan tidak bisa diubah.';
+    }
+    if (message.contains('CATEGORY_NAME_TAKEN')) {
+      return 'Nama kategori sudah dipakai.';
+    }
+    if (message.contains('CATEGORY_IN_USE')) {
+      const marker = 'CATEGORY_IN_USE: ';
+      final raw = error is PostgrestException
+          ? error.message
+          : error.toString();
+      final index = raw.indexOf(marker);
+      final names = index < 0
+          ? ''
+          : raw.substring(index + marker.length).trim();
+      return names.isEmpty
+          ? 'Kategori dipakai di tagihan rutin. Ganti kategorinya dulu.'
+          : 'Dipakai di tagihan rutin: $names. Ganti kategorinya dulu.';
     }
     if (message.contains('WALLET_INACTIVE')) return 'Dompet sudah tidak aktif.';
     if (message.contains('TRANSFER_SAME_WALLET')) {

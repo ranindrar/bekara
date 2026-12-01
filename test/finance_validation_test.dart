@@ -1,5 +1,6 @@
 import 'package:bekara/features/finance/domain/finance_validation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   group('nominal validation', () {
@@ -29,6 +30,30 @@ void main() {
       expect(
         FinanceValidation.friendlyError(Exception('VERSION_CONFLICT')),
         contains('berubah'),
+      );
+    });
+
+    test('maps category management errors', () {
+      expect(
+        FinanceValidation.friendlyError(Exception('CATEGORY_LOCKED')),
+        'Kategori ini dipakai fitur lain dan tidak bisa diubah.',
+      );
+      expect(
+        FinanceValidation.friendlyError(Exception('CATEGORY_NAME_TAKEN')),
+        'Nama kategori sudah dipakai.',
+      );
+      expect(
+        FinanceValidation.friendlyError(
+          const PostgrestException(
+            message: 'CATEGORY_IN_USE: Listrik, wifi rumah',
+            code: 'P0001',
+          ),
+        ),
+        'Dipakai di tagihan rutin: Listrik, wifi rumah. Ganti kategorinya dulu.',
+      );
+      expect(
+        FinanceValidation.friendlyError(Exception('VALIDATION_ERROR')),
+        'Data belum valid. Periksa kembali input Anda.',
       );
     });
 
