@@ -82,8 +82,9 @@ class CreditService {
 
   Future<List<Map<String, dynamic>>> bills(
     String accountId,
-    String householdId,
-  ) async {
+    String householdId, {
+    bool cacheFallback = true,
+  }) async {
     try {
       final rows = await _list('list_credit_bills', {'account_id': accountId});
       for (final bill in rows) {
@@ -104,7 +105,8 @@ class CreditService {
       }
       return rows;
     } catch (error) {
-      if (!looksOffline(error)) rethrow;
+      // Callers that must not act on stale data (bill payment) opt out.
+      if (!cacheFallback || !looksOffline(error)) rethrow;
       final cached =
           await (database.select(database.localCreditBills)
                 ..where((row) => row.creditAccountId.equals(accountId))
@@ -293,12 +295,13 @@ class CreditService {
     required String amount,
     required String description,
     required DateTime paymentDate,
+    String? clientReferenceId,
   }) async => Map<String, dynamic>.from(
     await client.rpc(
           'pay_credit_bill',
           params: {
             'payload': {
-              'clientReferenceId': _uuid.v4(),
+              'clientReferenceId': clientReferenceId ?? _uuid.v4(),
               'accountId': accountId,
               'sourceWalletId': sourceWalletId,
               'amount': FinanceValidation.normalizeAmount(amount),

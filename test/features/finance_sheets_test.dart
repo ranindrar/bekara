@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/core/database/app_database.dart';
 import 'package:bekara/core/database/local_data_owner.dart';
 import 'package:bekara/core/providers/core_providers.dart';
 import 'package:bekara/core/sync/sync_providers.dart';
+import 'package:bekara/core/sync/sync_engine.dart';
+import 'package:bekara/core/sync/sync_transport.dart';
 import 'package:bekara/features/auth/presentation/auth_controller.dart';
 import 'package:bekara/features/credit/data/credit_service.dart';
 import 'package:bekara/features/credit/domain/credit_account_option.dart';
@@ -15,6 +19,7 @@ import 'package:bekara/features/finance/domain/transaction_folding.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
 import 'package:bekara/features/finance/presentation/local_finance_providers.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -155,15 +160,19 @@ class _FakeCredit implements CreditService {
   final List<CreditAccountOption> accounts;
   final List<Map<String, dynamic>> billList;
   final Object? billsError;
-  final Object? payError;
+  Object? payError;
+  var payErrorOnce = false;
+  final payRefs = <String?>[];
   final List<Map<String, dynamic>>? dashboardAccounts;
   final billPayments = <Map<String, Object?>>[];
+  var dashboardCalls = 0;
 
   @override
   Future<List<Map<String, dynamic>>> bills(
     String accountId,
-    String householdId,
-  ) async {
+    String householdId, {
+    bool cacheFallback = true,
+  }) async {
     if (billsError != null) throw billsError!;
     return billList;
   }
@@ -175,8 +184,14 @@ class _FakeCredit implements CreditService {
     required String amount,
     required String description,
     required DateTime paymentDate,
+    String? clientReferenceId,
   }) async {
-    if (payError != null) throw payError!;
+    payRefs.add(clientReferenceId);
+    if (payError != null) {
+      final error = payError!;
+      if (payErrorOnce) payError = null;
+      throw error;
+    }
     billPayments.add({
       'accountId': accountId,
       'sourceWalletId': sourceWalletId,
@@ -196,6 +211,7 @@ class _FakeCredit implements CreditService {
 
   @override
   Future<Map<String, dynamic>> dashboard(String householdId) async {
+    dashboardCalls++;
     final rows = dashboardAccounts;
     if (rows == null) throw StateError('offline');
     return {
@@ -304,8 +320,10 @@ Widget _host(
   List<LocalTransaction> transactions = const [],
   List<CreditAccountOption> cards = const [],
   _FakeCredit? creditFake,
+  List<Override> extraOverrides = const [],
 ]) => ProviderScope(
   overrides: [
+    ...extraOverrides,
     creditServiceProvider.overrideWithValue(creditFake ?? _FakeCredit(cards)),
     supabaseClientProvider.overrideWithValue(_FakeClient()),
     currentUserIdProvider.overrideWith(() => FixedUserId('me')),
@@ -1012,6 +1030,46 @@ void main() {
       expect(credit.billPayments, isEmpty);
     });
 
+    testWidgets('retried pay bill reuses the reference until it changes', (
+      t,
+    ) async {
+      final credit = _FakeCredit(
+        cards,
+        billList: bills,
+        payError: Exception('ClientException: Connection closed'),
+      )..payErrorOnce = true;
+      await openPay(t, credit);
+      await t.tap(find.text('Bayar'));
+      await t.pumpAndSettle();
+      expect(find.text(offlineText), findsOneWidget);
+
+      await t.tap(find.text('Bayar'));
+      await t.pumpAndSettle();
+      expect(credit.payRefs, hasLength(2));
+      expect(credit.payRefs[0], isNotNull);
+      expect(credit.payRefs[1], credit.payRefs[0]);
+      expect(credit.billPayments, hasLength(1));
+    });
+
+    testWidgets('changing the amount before a retry starts a new reference', (
+      t,
+    ) async {
+      final credit = _FakeCredit(
+        cards,
+        billList: bills,
+        payError: Exception('ClientException: Connection closed'),
+      )..payErrorOnce = true;
+      await openPay(t, credit);
+      await t.tap(find.text('Bayar'));
+      await t.pumpAndSettle();
+
+      await t.enterText(find.widgetWithText(TextField, '1.250.000'), '500000');
+      await t.tap(find.text('Bayar'));
+      await t.pumpAndSettle();
+      expect(credit.payRefs, hasLength(2));
+      expect(credit.payRefs[1], isNot(credit.payRefs[0]));
+    });
+
     testWidgets('overpayment shows the server message', (t) async {
       final credit = _FakeCredit(
         cards,
@@ -1159,6 +1217,67 @@ void main() {
       expect(find.textContaining('Kartu Belanja'), findsWidgets);
     });
 
+    testWidgets('Kredit tab reloads only after the sync push finished', (
+      t,
+    ) async {
+      t.view.physicalSize = const Size(800, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final sync = _GatedSync(db);
+      final credit = _FakeCredit(
+        [_card('a1', 'Kartu Belanja')],
+        dashboardAccounts: [
+          {
+            'id': 'a1',
+            'walletId': 'cw-a1',
+            'accountName': 'Kartu Belanja',
+            'providerName': 'BCA',
+            'accountType': 'CREDIT_CARD',
+            'scope': 'PRIVATE',
+            'status': 'ACTIVE',
+            'outstanding': '0',
+            'remainingLimit': '11725000',
+            'creditLimit': '11725000',
+            'statementDay': 20,
+            'dueDay': 5,
+            'version': 1,
+          },
+        ],
+      );
+      await t.pumpWidget(
+        _host(
+          _FakeFinance(),
+          null,
+          const [],
+          const [],
+          const [],
+          credit,
+          [syncEngineProvider.overrideWithValue(sync)],
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Kredit'),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.widgetWithText(FilledButton, 'Belanja'));
+      await t.tap(find.widgetWithText(FilledButton, 'Belanja'));
+      await t.pumpAndSettle();
+      Navigator.of(t.element(find.text('Catat transaksi'))).pop();
+      await t.pumpAndSettle();
+
+      expect(sync.requests, greaterThan(0));
+      final before = credit.dashboardCalls;
+      sync.gate.complete();
+      await t.pumpAndSettle();
+      expect(credit.dashboardCalls, before + 1);
+    });
+
     testWidgets('cards without debt are not offered', (t) async {
       await t.pumpWidget(
         _host(_FakeFinance(), null, const [], const [], [
@@ -1176,4 +1295,24 @@ void main() {
       );
     });
   });
+}
+
+class _NoTransport implements SyncTransport {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A sync engine whose push finishes only when the test says so.
+class _GatedSync extends SyncEngine {
+  _GatedSync(AppDatabase db)
+    : super(db: db, transport: _NoTransport(), scope: () async => null);
+
+  final gate = Completer<void>();
+  var requests = 0;
+
+  @override
+  Future<void> requestSync() {
+    requests++;
+    return gate.future;
+  }
 }

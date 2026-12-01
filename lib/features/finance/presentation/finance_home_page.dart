@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 import '../../app_update/presentation/about_update_page.dart';
 import '../../../app/security/app_lock_controller.dart';
 import '../../../app/theme.dart';
@@ -318,15 +319,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                   CreditPage(
                     householdId: widget.contextData.householdId!,
                     onChanged: _refresh,
-                    onRecordPurchase: (id) => _showTransactionDialog(
-                      _currentWallets(),
-                      creditWalletId: id,
-                    ),
-                    onPayBill: (id) => _showTransactionDialog(
-                      _currentWallets(),
-                      transfer: true,
-                      payCreditAccountId: id,
-                    ),
+                    onRecordPurchase: (id) =>
+                        _openCreditForm(creditWalletId: id),
+                    onPayBill: (id) => _openCreditForm(payCreditAccountId: id),
                   ),
                   SettingsTab(
                     profile: ProfileSummary(
@@ -460,6 +455,23 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     if (!confirmed) return;
     await discardOrphanFailed(ref.read(appDatabaseProvider), userId);
     _snack('Perubahan dibuang.');
+  }
+
+  /// Opens the shared form from the Kredit tab. A purchase is queued, so the
+  /// tab must not reload until the push finished: requestSync completes when
+  /// no sync is running any more (joining one already in flight) and never
+  /// throws.
+  Future<void> _openCreditForm({
+    String? creditWalletId,
+    String? payCreditAccountId,
+  }) async {
+    await _showTransactionDialog(
+      _currentWallets(),
+      transfer: payCreditAccountId != null,
+      creditWalletId: creditWalletId,
+      payCreditAccountId: payCreditAccountId,
+    );
+    await _sync();
   }
 
   /// Sends queued changes and pulls the latest data.
@@ -774,6 +786,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     final description = TextEditingController(text: source?.description ?? '');
     final baseLabel = edit == null ? 'Simpan' : 'Simpan perubahan';
     final primaryLabel = ValueNotifier<String>(baseLabel);
+    // Bill payment attempt: one clientReferenceId until the payment changes.
+    String? payAttemptKey;
+    String? payAttemptRef;
     // Transfer to a credit account: pay its bill (online only).
     CreditAccountOption? payCard;
     ({BigInt amount, String? dueDate})? printed;
@@ -882,7 +897,11 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     Future<void> loadBill(CreditAccountOption target) async {
       try {
         final result = printedBill(
-          await credit!.bills(target.id, householdId!),
+          await credit!.bills(
+            target.id,
+            householdId!,
+            cacheFallback: false,
+          ),
         );
         if (!sheetOpen || payCard?.id != target.id) return;
         void apply() {
@@ -1005,8 +1024,24 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         final paying = payCard;
         if (paying != null) {
           // Never queued: needs the server, and the bill allocates there.
+          // A retry after an ambiguous failure reuses the reference so the
+          // server dedupes; any changed field starts a new payment.
+          final attemptKey = [
+            paying.id,
+            walletId,
+            FinanceValidation.normalizeAmount(amount.text),
+            description.text.trim().isEmpty
+                ? creditPaymentDescription(paying)
+                : description.text.trim(),
+            DateFormat('yyyy-MM-dd').format(transactionDate),
+          ].join('|');
+          if (attemptKey != payAttemptKey) {
+            payAttemptKey = attemptKey;
+            payAttemptRef = const Uuid().v4();
+          }
           try {
             await credit!.payBill(
+              clientReferenceId: payAttemptRef,
               accountId: paying.id,
               sourceWalletId: walletId!,
               amount: amount.text,
@@ -1062,6 +1097,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             _sheetError(validation, _writeError(error));
             return null;
           }
+          // No hint recorded for card purchases: it would store a credit
+          // walletId, and applying it would send a credit wallet to
+          // post_transaction.
           _afterLocalWrite('Belanja kredit disimpan.');
           return true;
         }
@@ -1505,6 +1543,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       ),
     );
     sheetOpen = false;
+    primaryLabel.dispose();
   }
 
   /// The credit service, or null when it cannot be built (no client yet).

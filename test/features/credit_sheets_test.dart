@@ -67,6 +67,7 @@ class _FakeCredit implements CreditService {
     required String amount,
     required String description,
     required DateTime paymentDate,
+    String? clientReferenceId,
   }) async {
     payCalls++;
     return const {};
