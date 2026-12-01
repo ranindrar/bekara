@@ -101,12 +101,15 @@ Form pencatatan muncul sebagai *bottom sheet*. Sheet tidak bisa ditutup saat dat
   - **Reset**.
 - **Tanda status per baris**: *Belum terkirim*, *Gagal: <alasan>*, *Dikoreksi*, *Dibatalkan*.
 
-### Koreksi & pembatalan (tekan lama pada transaksi)
-- Ubah **nominal** dan/atau **keterangan**, dengan **alasan koreksi** wajib diisi. Isi nominal **0** untuk membatalkan transaksi.
-- Transaksi asli **tidak dihapus**. Sistem membuat pembalik (*reversal*) dan pengganti sehingga semuanya bisa diaudit.
-- Daftar hanya menampilkan **satu baris** dengan nilai terbaru. Ketuk baris itu untuk melihat riwayat: nilai lama, nilai sekarang, dan alasan.
-- **Siapa yang boleh mengoreksi**: pemilik transaksi, atau siapa saja untuk transaksi Keluarga.
-- **Yang bisa dikoreksi**: pemasukan, pengeluaran, dan pembayaran tagihan.
+### Ubah & hapus transaksi (ketuk transaksi)
+- Ketuk transaksi untuk membuka menu **Ubah · Lampiran · Lihat riwayat · Hapus transaksi**. Tekan lama langsung membuka Ubah.
+- **Ubah** membuka form yang sama dengan Catat, terisi nilai lama. Yang bisa diubah: **nominal, tanggal, kategori, dompet, keterangan**. Jenis dan cakupan (Keluarga/Pribadi) tetap. **Alasan opsional**.
+- Pindah tanggal ikut memindah laporan, anggaran, dan periode ke tanggal baru.
+- **Hapus transaksi** meminta konfirmasi (alasan opsional). Transaksi tetap tampil dicoret dan tidak dihitung.
+- Transaksi asli **tidak dihapus**. Server membalik transaksi lama di tanggal aslinya dan membuat pengganti, jadi riwayatnya tetap ada. Daftar hanya menampilkan **satu baris** berlabel *Dikoreksi*; nilai lama ada di **Lihat riwayat**.
+- **Lampiran ikut pindah** ke transaksi yang sudah diubah.
+- **Siapa yang boleh mengubah**: pemilik transaksi, atau siapa saja untuk transaksi Keluarga. Pemilik tidak berpindah. Pasangan tidak bisa mengganti dompet transaksi milik orang lain.
+- **Yang bisa diubah**: pemasukan dan pengeluaran. Transfer, pembayaran tagihan kredit, dan pembelian dengan kartu kredit/paylater tidak bisa (ubah lewat menu Kredit).
 - **Syarat**: transaksi sudah tersinkron ke server.
 
 ### Transaksi gagal
@@ -350,10 +353,7 @@ Notifikasi dijadwalkan langsung oleh HP, tidak lewat server push.
 
 ## 22. Keterbatasan & hal yang belum beres
 
-- **Koreksi transaksi**:
-  - Hanya nominal dan keterangan yang bisa diubah.
-  - Transaksi pengganti tercatat dengan **tanggal hari ini**, bukan tanggal aslinya (bug yang sudah diketahui).
-  - Transfer belum bisa dikoreksi.
+- **Ubah transaksi**: transfer dan pembayaran tagihan kredit belum bisa diubah; pindah Keluarga ↔ Pribadi juga belum bisa.
 - **Pesan dan label teknis**: beberapa status masih tampil dalam bahasa Inggris (mis. `SAFE`, `WARNING`, `ISSUED`) di Cash Flow dan Kredit.
 - **Sisa fitur kunci periode yang sudah dihapus**: masih ada teks seperti "Belum ditutup" dan "Laporan setelah penutupan".
 - **Aksi tanpa umpan balik**: beberapa aksi berhasil tanpa pesan konfirmasi (salin CSV/JSON, lepas dana, lewati tagihan rutin, Bayar).

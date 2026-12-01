@@ -205,40 +205,44 @@ void main() {
     expect(rows.single.syncState, 'PENDING');
   });
 
-  localTestWidgets('corrected row shows "Dikoreksi" and tap opens history', (
-    t,
-  ) async {
-    await seedLocal(
-      db,
-      rows: [
-        testRow('s1', status: 'REVERSED', amount: '50000.00'),
-        testRow(
-          'r1',
-          kind: 'REVERSAL',
-          direction: 'CREDIT',
-          description: 'Salah nominal',
-          reversalOfId: 's1',
-        ),
-        testRow(
-          's2',
-          amount: '45000.00',
-          description: 'Belanja',
-          correctionOfId: 's1',
-        ),
-      ],
-    );
-    await pumpLocalHome(t, db);
-    await openTransactions(t);
+  localTestWidgets(
+    'corrected row shows "Dikoreksi"; Lihat riwayat opens history',
+    (t) async {
+      await seedLocal(
+        db,
+        wallets: [testWallet('w1', 'BCA')],
+        rows: [
+          testRow('s1', status: 'REVERSED', amount: '50000.00'),
+          testRow(
+            'r1',
+            kind: 'REVERSAL',
+            direction: 'CREDIT',
+            description: 'Salah nominal',
+            reversalOfId: 's1',
+          ),
+          testRow(
+            's2',
+            amount: '45000.00',
+            description: 'Belanja',
+            correctionOfId: 's1',
+          ),
+        ],
+      );
+      await pumpLocalHome(t, db);
+      await openTransactions(t);
 
-    expect(find.text('Dikoreksi'), findsOneWidget);
-    expect(find.text('Belanja'), findsOneWidget);
-    await t.tap(find.text('Belanja'));
-    await t.pumpAndSettle();
+      expect(find.text('Dikoreksi'), findsOneWidget);
+      expect(find.text('Belanja'), findsOneWidget);
+      await t.tap(find.text('Belanja'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Lihat riwayat'));
+      await t.pumpAndSettle();
 
-    expect(find.text('Riwayat transaksi'), findsOneWidget);
-    expect(find.text('Nilai lama'), findsOneWidget);
-    expect(find.text('Alasan: Salah nominal'), findsOneWidget);
-  });
+      expect(find.text('Riwayat transaksi'), findsOneWidget);
+      expect(find.text('Nilai lama'), findsOneWidget);
+      expect(find.text('Alasan: Salah nominal'), findsOneWidget);
+    },
+  );
 
   localTestWidgets('cancelled row is struck through', (t) async {
     await seedLocal(
@@ -280,68 +284,240 @@ void main() {
     );
   });
 
-  localTestWidgets('long-press on a pending row asks to wait', (t) async {
+  localTestWidgets('tap on a pending row asks to wait', (t) async {
     await seedLocal(
       db,
+      wallets: [testWallet('w1', 'BCA')],
       rows: [testRow('ref-1', syncState: 'PENDING', description: 'Sayur')],
     );
     await pumpLocalHome(t, db);
     await openTransactions(t);
-    await t.longPress(find.text('Sayur'));
+    await t.tap(find.text('Sayur'));
     await t.pumpAndSettle();
     expect(find.text('Tunggu sampai transaksi terkirim'), findsOneWidget);
-    expect(find.text('Koreksi transaksi'), findsNothing);
+    expect(find.text('Ubah transaksi'), findsNothing);
   });
 
-  localTestWidgets('correction is saved locally as pending', (t) async {
-    await seedLocal(db, rows: [testRow('s1', description: 'Bensin')]);
-    await pumpLocalHome(t, db);
+  final novemberClock = filterClockProvider.overrideWithValue(
+    () => DateTime(2026, 11, 28),
+  );
+
+  Future<void> seedBensin({bool isOwner = true}) => seedLocal(
+    db,
+    wallets: [testWallet('w1', 'BCA'), testWallet('w2', 'Tabungan')],
+    categories: [testCategory('c1', 'Makanan')],
+    rows: [
+      testRow(
+        's1',
+        description: 'Bensin',
+        date: DateTime(2026, 11, 26),
+        isOwner: isOwner,
+      ),
+    ],
+  );
+
+  Future<void> openEdit(WidgetTester t) async {
+    await t.tap(find.text('Bensin'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ubah'));
+    await t.pumpAndSettle();
+  }
+
+  localTestWidgets('tap opens actions; Ubah saves amount and date', (t) async {
+    await seedBensin();
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
     await openTransactions(t);
-    await t.longPress(find.text('Bensin'));
+    await t.tap(find.text('Bensin'));
+    await t.pumpAndSettle();
+    expect(find.text('Ubah'), findsOneWidget);
+    expect(find.text('Lampiran'), findsOneWidget);
+    expect(find.text('Hapus transaksi'), findsOneWidget);
+    expect(find.text('Lihat riwayat'), findsNothing);
+    await t.tap(find.text('Ubah'));
     await t.pumpAndSettle();
 
-    expect(find.widgetWithText(TextField, '50000'), findsOneWidget);
+    expect(find.text('Ubah transaksi'), findsOneWidget);
+    expect(find.text('Alasan (opsional)'), findsOneWidget);
+    expect(find.text('Nilai lama tetap tersimpan di riwayat.'), findsOneWidget);
     await t.enterText(find.widgetWithText(TextField, '50000'), '45000');
-    await t.enterText(
-      find.widgetWithText(TextField, 'Alasan koreksi'),
-      'Salah nominal',
-    );
-    await t.tap(find.text('Simpan koreksi'));
+    await t.ensureVisible(find.text('Tanggal transaksi'));
+    await t.tap(find.text('Tanggal transaksi'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('25'));
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan perubahan'));
     await t.pumpAndSettle();
 
+    expect(find.text('Perubahan disimpan.'), findsOneWidget);
     expect(find.text('Dikoreksi'), findsOneWidget);
     expect(find.text('Belum terkirim'), findsOneWidget);
     final queue = await db.select(db.pendingMutations).get();
     expect(queue.single.operation, 'correct_transaction');
+    final payload =
+        (jsonDecode(queue.single.payloadJson) as Map)['params']['payload']
+            as Map;
+    expect(payload['transactionDate'], '2026-11-25');
+    expect(payload['correctedAmount'], '45000');
+    expect(payload['reason'], '');
   });
 
-  localTestWidgets('correction keeps the original transaction date', (t) async {
-    await seedLocal(
-      db,
-      rows: [
-        testRow('s1', description: 'Bensin', date: DateTime(2026, 11, 26)),
-      ],
-    );
-    await pumpLocalHome(
-      t,
-      db,
-      overrides: [
-        filterClockProvider.overrideWithValue(() => DateTime(2026, 11, 28)),
-      ],
-    );
+  localTestWidgets('long-press goes straight to Ubah', (t) async {
+    await seedBensin();
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
     await openTransactions(t);
     await t.longPress(find.text('Bensin'));
     await t.pumpAndSettle();
-    await t.enterText(find.widgetWithText(TextField, '50000'), '45000');
-    await t.enterText(
-      find.widgetWithText(TextField, 'Alasan koreksi'),
-      'Salah nominal',
+    expect(find.text('Ubah transaksi'), findsOneWidget);
+  });
+
+  localTestWidgets('edit form hides kind and scope choices', (t) async {
+    await seedBensin();
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await openEdit(t);
+    expect(find.text('Pemasukan'), findsNothing);
+    expect(find.text('Transfer'), findsNothing);
+    expect(find.text('Siapa yang boleh melihat?'), findsNothing);
+  });
+
+  localTestWidgets("partner's household row: wallet is read-only", (t) async {
+    await seedBensin(isOwner: false);
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await openEdit(t);
+    expect(find.text('Ubah transaksi'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is DropdownButtonFormField<String> &&
+            widget.key == const ValueKey('wallet-false-w1'),
+      ),
+      findsNothing,
     );
-    await t.tap(find.text('Simpan koreksi'));
+    expect(
+      find.text('Hanya pemilik transaksi yang bisa mengganti dompet.'),
+      findsOneWidget,
+    );
+  });
+
+  localTestWidgets('Hapus transaksi asks, then deletes', (t) async {
+    await seedBensin();
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await t.tap(find.text('Bensin'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Hapus transaksi'));
+    await t.pumpAndSettle();
+    expect(find.text('Hapus transaksi?'), findsOneWidget);
+    await t.tap(find.text('Hapus'));
     await t.pumpAndSettle();
 
+    expect(find.text('Transaksi dihapus.'), findsOneWidget);
     final queue = await db.select(db.pendingMutations).get();
-    expect(queue.single.payloadJson, contains('"correctionDate":"2026-11-26"'));
-    expect(jsonDecode(queue.single.payloadJson), isA<Map>());
+    final payload =
+        (jsonDecode(queue.single.payloadJson) as Map)['params']['payload']
+            as Map;
+    expect(payload['correctedAmount'], '0');
+  });
+
+  localTestWidgets('transfer row has no Ubah', (t) async {
+    await seedLocal(
+      db,
+      rows: [
+        testRow(
+          't1',
+          kind: 'TRANSFER',
+          description: 'Pindah dana',
+          categoryName: null,
+          counterpartWalletName: 'Tabungan',
+          date: DateTime(2026, 11, 26),
+        ),
+      ],
+    );
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await t.tap(find.text('Pindah dana'));
+    await t.pumpAndSettle();
+    expect(find.text('Ubah'), findsNothing);
+    expect(find.text('Hapus transaksi'), findsNothing);
+  });
+
+  localTestWidgets('corrected row offers Lihat riwayat', (t) async {
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [testCategory('c1', 'Makanan')],
+      rows: [
+        testRow(
+          's1',
+          status: 'REVERSED',
+          description: 'Bensin lama',
+          date: DateTime(2026, 11, 26),
+        ),
+        testRow(
+          's2',
+          description: 'Bensin',
+          correctionOfId: 's1',
+          date: DateTime(2026, 11, 26),
+        ),
+      ],
+    );
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await t.tap(find.text('Bensin'));
+    await t.pumpAndSettle();
+    expect(find.text('Lihat riwayat'), findsOneWidget);
+    expect(find.text('Ubah'), findsOneWidget);
+  });
+
+  localTestWidgets('credit purchase has no Ubah or Hapus', (t) async {
+    // Credit wallets are not in list_wallets: the row's wallet is unknown.
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [testCategory('c1', 'Makanan')],
+      rows: [
+        testRow(
+          'k1',
+          description: 'Kulkas cicilan',
+          walletId: 'cc1',
+          walletName: 'Kartu Adi',
+          date: DateTime(2026, 11, 26),
+        ),
+      ],
+    );
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await t.tap(find.text('Kulkas cicilan'));
+    await t.pumpAndSettle();
+    expect(find.text('Ubah'), findsNothing);
+    expect(find.text('Hapus transaksi'), findsNothing);
+    await t.longPress(find.text('Kulkas cicilan'), warnIfMissed: false);
+    await t.pumpAndSettle();
+    expect(find.text('Ubah transaksi'), findsNothing);
+  });
+
+  localTestWidgets('pending edit still opens its history', (t) async {
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [testCategory('c1', 'Makanan')],
+      rows: [
+        testRow('s1', description: 'Bensin lama', date: DateTime(2026, 11, 26)),
+        testRow(
+          'ref-1',
+          syncState: 'PENDING',
+          description: 'Bensin',
+          correctionOfId: 's1',
+          date: DateTime(2026, 11, 26),
+        ),
+      ],
+    );
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await t.tap(find.text('Bensin'));
+    await t.pumpAndSettle();
+    expect(find.text('Riwayat transaksi'), findsOneWidget);
   });
 }

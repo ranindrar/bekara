@@ -327,12 +327,14 @@ void main() {
               updatedAt: DateTime.utc(2026, 12, 1),
             ),
           );
-      await writer.recordCorrection(
+      await writer.recordEdit(
         serverTransactionId: 's0',
-        correctedAmount: '45',
+        amount: '45',
+        transactionDate: DateTime(2026, 12, 1),
+        walletId: 'w1',
+        categoryId: 'c1',
         description: '',
         reason: 'salah ketik',
-        correctionDate: DateTime(2026, 12, 1),
       );
       // The partner's correction arrived first: the server refuses ours.
       transport.failNextPush = Exception('VALIDATION_ERROR');

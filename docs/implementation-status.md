@@ -288,3 +288,12 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 - Subtitle Dompet di Pengaturan tidak lagi menyebut visibilitas.
 - Konfirmasi untuk aksi yang tadinya diam: Bayar tagihan, lewati/jadwal ulang tagihan rutin, lepas dana, salin CSV/JSON.
 - Verifikasi: 491 flutter test, `flutter analyze` bersih.
+
+## Ubah transaksi — 2 Desember 2026 (branch `feat/edit-transaction`)
+
+- Ketuk transaksi Pemasukan/Pengeluaran membuka menu Ubah · Lampiran · Lihat riwayat · Hapus transaksi; tekan lama langsung ke Ubah. Menggantikan "Koreksi transaksi".
+- Ubah memakai form Catat: nominal, tanggal, kategori, dompet, keterangan; alasan opsional. Hapus = nominal 0 dengan konfirmasi.
+- Server (`correct_transaction` v2, migration `202612010007_edit_transaction.sql`): reversal di tanggal asli, pengganti di tanggal baru, pemilik tetap (`created_by` = pengubah), dompet/kategori baru divalidasi seperti `post_transaction`, lampiran dipindah ke pengganti, `before_value` di audit log, `BILL_PAYMENT` ditolak (dulu hanya membalik satu sisi), begitu juga pembelian kartu kredit/paylater dan biaya kreditnya (`VALIDATION_ERROR: credit`; cicilan dan tagihannya tidak ikut berubah). App menyembunyikan Ubah/Hapus untuk transaksi di dompet kredit.
+- Payload app 0.1.0 tetap diterima. **Urutan rilis: migration dulu, baru APK** — alasan kosong ditolak server lama.
+- Migration `202612010007` **belum dideploy** ke production.
+- Verifikasi: 506 flutter test, 318 pgTAP (15 file) lokal, `flutter analyze` bersih.

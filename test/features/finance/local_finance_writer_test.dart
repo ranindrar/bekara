@@ -199,16 +199,28 @@ void main() {
     });
   });
 
-  test('correction of PENDING row throws', () async {
+  Future<void> edit({
+    String id = 's1',
+    String amount = '45.000',
+    DateTime? date,
+    String walletId = 'w1',
+    String categoryId = 'c1',
+    String description = 'Bensin motor',
+    String reason = '',
+  }) => writer.recordEdit(
+    serverTransactionId: id,
+    amount: amount,
+    transactionDate: date ?? DateTime(2026, 11, 19),
+    walletId: walletId,
+    categoryId: categoryId,
+    description: description,
+    reason: reason,
+  );
+
+  test('edit of PENDING row throws', () async {
     final reference = await expense();
     await expectLater(
-      writer.recordCorrection(
-        serverTransactionId: reference,
-        correctedAmount: '1000',
-        description: 'x',
-        reason: 'Salah ketik',
-        correctionDate: now,
-      ),
+      edit(id: reference),
       throwsA(
         isA<StateError>().having(
           (error) => error.message,
@@ -220,16 +232,18 @@ void main() {
     expect(await queue(), hasLength(1));
   });
 
-  test('correction marks original pending with new amount', () async {
+  test('edit writes a pending replacement with the new values', () async {
     await insertSynced('s1');
+    await db
+        .into(db.localCategories)
+        .insert(
+          LocalCategoriesCompanion.insert(
+            id: 'c2',
+            payloadJson: jsonEncode({'id': 'c2', 'name': 'Transportasi'}),
+          ),
+        );
 
-    await writer.recordCorrection(
-      serverTransactionId: 's1',
-      correctedAmount: '45.000',
-      description: 'Bensin motor',
-      reason: 'Salah nominal',
-      correctionDate: now,
-    );
+    await edit(walletId: 'w2', categoryId: 'c2');
 
     final [marker, original] = await rows();
     expect(original.localId, 's1');
@@ -241,9 +255,18 @@ void main() {
     expect(marker.correctionOfId, 's1');
     expect(marker.amount, '45000');
     expect(marker.description, 'Bensin motor');
-    expect(marker.walletId, 'w1');
-    expect(marker.categoryName, 'Makanan');
-    expect(marker.transactionDate, DateTime(2026, 11, 20));
+    expect(marker.transactionDate, DateTime(2026, 11, 19));
+    expect(marker.walletId, 'w2');
+    expect(marker.walletName, 'Tabungan');
+    expect(marker.categoryId, 'c2');
+    expect(marker.categoryName, 'Transportasi');
+    expect(marker.isOwner, isTrue);
+  });
+
+  test('edit payload carries transactionDate and correctionDate', () async {
+    await insertSynced('s1');
+
+    await edit(reason: ' Salah nominal ');
 
     final [mutation] = await queue();
     expect(mutation.operation, 'correct_transaction');
@@ -254,7 +277,70 @@ void main() {
         'correctedAmount': '45000',
         'reason': 'Salah nominal',
         'description': 'Bensin motor',
-        'correctionDate': '2026-12-01',
+        'transactionDate': '2026-11-19',
+        'correctionDate': '2026-11-19',
+        'clientReferenceId': 'ref-1',
+        'walletId': 'w1',
+        'categoryId': 'c1',
+      },
+    });
+  });
+
+  test('edit with an empty reason queues an empty reason', () async {
+    await insertSynced('s1');
+    await edit();
+    expect(params((await queue()).single)['payload']['reason'], '');
+  });
+
+  test('edit with a 2-character reason throws', () async {
+    await insertSynced('s1');
+    await expectLater(edit(reason: 'ab'), throwsA(anything));
+    expect(await queue(), isEmpty);
+  });
+
+  test('edit with amount 0 throws', () async {
+    await insertSynced('s1');
+    await expectLater(edit(amount: '0'), throwsA(anything));
+    expect(await queue(), isEmpty);
+  });
+
+  test("edit of a partner's household row keeps isOwner false", () async {
+    await insertSynced('s1', owner: 'u2');
+    await edit();
+    final marker = (await rows()).firstWhere((row) => row.localId == 'ref-1');
+    expect(marker.isOwner, isFalse);
+    expect(marker.ownerUserId, me);
+  });
+
+  test('editing a transfer or bill payment throws', () async {
+    await insertSynced('t1', kind: 'TRANSFER');
+    await insertSynced('b1', kind: 'BILL_PAYMENT');
+    await expectLater(edit(id: 't1'), throwsStateError);
+    await expectLater(edit(id: 'b1'), throwsStateError);
+    expect(await queue(), isEmpty);
+  });
+
+  test('delete queues amount 0 on the original date', () async {
+    await insertSynced('s1');
+
+    await writer.recordDelete(serverTransactionId: 's1');
+
+    final [marker, _] = await rows();
+    expect(marker.kind, 'REVERSAL');
+    expect(marker.reversalOfId, 's1');
+    expect(marker.correctionOfId, isNull);
+    expect(marker.direction, 'CREDIT');
+    expect(marker.description, isNull);
+    final [mutation] = await queue();
+    expect(mutation.operation, 'correct_transaction');
+    expect(params(mutation), {
+      'payload': {
+        'transactionId': 's1',
+        'correctedAmount': '0',
+        'reason': '',
+        'description': '',
+        'transactionDate': '2026-11-20',
+        'correctionDate': '2026-11-20',
         'clientReferenceId': 'ref-1',
         'walletId': '',
         'categoryId': '',
@@ -262,37 +348,10 @@ void main() {
     });
   });
 
-  test('correction to zero is a pending cancellation', () async {
+  test('second edit waits for the first', () async {
     await insertSynced('s1');
-
-    await writer.recordCorrection(
-      serverTransactionId: 's1',
-      correctedAmount: '0',
-      description: '',
-      reason: 'Tidak jadi',
-      correctionDate: now,
-    );
-
-    final [marker, _] = await rows();
-    expect(marker.kind, 'REVERSAL');
-    expect(marker.reversalOfId, 's1');
-    expect(marker.correctionOfId, isNull);
-    expect(marker.direction, 'CREDIT');
-    expect(marker.description, 'Tidak jadi');
-    expect((await queue()).single.operation, 'correct_transaction');
-  });
-
-  test('second correction waits for the first', () async {
-    await insertSynced('s1');
-    Future<void> correct() => writer.recordCorrection(
-      serverTransactionId: 's1',
-      correctedAmount: '1000',
-      description: '',
-      reason: 'Salah nominal',
-      correctionDate: now,
-    );
-    await correct();
-    await expectLater(correct(), throwsStateError);
+    await edit();
+    await expectLater(edit(), throwsStateError);
     expect(await queue(), hasLength(1));
 
     // Refused: the user must discard it first (it stays on the original).
@@ -300,7 +359,7 @@ void main() {
           ..where((row) => row.localId.equals('ref-1')))
         .write(const LocalTransactionsCompanion(syncState: Value('FAILED')));
     await expectLater(
-      correct(),
+      edit(),
       throwsA(
         isA<StateError>().having(
           (error) => error.message,
@@ -311,18 +370,9 @@ void main() {
     );
   });
 
-  test('correction of a reversed row is refused', () async {
+  test('edit of a reversed row is refused', () async {
     await insertSynced('s1', status: 'REVERSED');
-    await expectLater(
-      writer.recordCorrection(
-        serverTransactionId: 's1',
-        correctedAmount: '1000',
-        description: '',
-        reason: 'Salah nominal',
-        correctionDate: now,
-      ),
-      throwsStateError,
-    );
+    await expectLater(edit(), throwsStateError);
   });
 
   test('reversal writes a pending REVERSAL row', () async {
