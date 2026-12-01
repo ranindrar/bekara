@@ -25,6 +25,8 @@ import '../../settings/presentation/security_settings_page.dart';
 import '../../settings/presentation/settings_tab.dart';
 import '../../settings/presentation/theme_settings_page.dart';
 import '../../attachments/data/attachment_service.dart';
+import '../../credit/data/credit_service.dart';
+import '../../credit/domain/credit_account_option.dart';
 import '../../credit/presentation/credit_page.dart';
 import '../../household/domain/household_context.dart';
 import '../../household/presentation/invite_partner_sheet.dart';
@@ -39,6 +41,7 @@ import '../data/finance_service.dart';
 import '../data/local_finance_writer.dart';
 import '../domain/description_hints.dart';
 import '../domain/transaction_folding.dart';
+import 'credit_purchase_fields.dart';
 import 'failed_transaction_sheet.dart';
 import 'filter_providers.dart';
 import 'hint_suggestion_chip.dart';
@@ -679,6 +682,13 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     /// A confirmed transaction to change (Ubah transaksi): kind and scope
     /// stay, saving queues an edit of it.
     LocalTransaction? edit,
+
+    /// Opens Pengeluaran with this credit account's wallet already chosen.
+    String? creditWalletId,
+
+    /// Pay this credit account's bill (handled in a later change).
+    // ignore: unused_element_parameter
+    String? payCreditAccountId,
   }) async {
     final userId = ref.read(currentUserIdProvider);
     if (userId == null) {
@@ -720,11 +730,37 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     } catch (_) {
       AppLogger.info('Description hints unavailable', name: 'bekara.hints');
     }
+    // Cards only for a new Pengeluaran; from the last sync, refreshed below.
+    final householdId = widget.contextData.householdId;
+    final creditAllowed =
+        edit == null && resubmit == null && householdId != null;
+    final credit = creditAllowed ? _creditServiceOrNull() : null;
+    var cards = const <CreditAccountOption>[];
+    if (credit != null) {
+      try {
+        cards = await credit.cachedAccounts(householdId!);
+      } catch (_) {
+        AppLogger.info('Credit cache unavailable', name: 'bekara.credit');
+      }
+    }
     if (!mounted) return;
     final source = resubmit ?? edit;
     final amount = TextEditingController(
       text: source == null ? '' : editableAmount(source.amount),
     );
+    final creditFee = TextEditingController(text: '0');
+    var tenor = 1;
+    CreditAccountOption? card;
+    CreditAccountOption? cardFor(String? value) {
+      for (final option in cards) {
+        if (value != null &&
+            (creditCardValue(option) == value || option.walletId == value)) {
+          return option;
+        }
+      }
+      return null;
+    }
+
     final description = TextEditingController(text: source?.description ?? '');
     final reason = TextEditingController();
     var transactionDate = source?.transactionDate ?? DateTime.now();
@@ -759,6 +795,8 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
               : transactionWallets,
         );
     String? destinationId = resubmit?.counterpartWalletId;
+    if (!transfer && kind == 'EXPENSE') card = cardFor(creditWalletId);
+    if (card?.lockedScope != null) scope = card!.lockedScope!;
     // Pesan validasi inline; juga dipakai untuk galat service.
     final validation = SheetError();
     final offeredCategories = TransactionSelection.categories(
@@ -786,7 +824,39 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         walletId = TransactionSelection.firstId(nextWallets);
       }
       destinationId = null;
+      if (transfer) card = null;
       validation.message = null;
+    }
+
+    // A card forces its scope; the category list follows the scope.
+    void selectCard(CreditAccountOption? next) {
+      card = next;
+      final locked = next?.lockedScope;
+      if (locked != null && locked != scope) {
+        scope = locked;
+        categoryId = TransactionSelection.firstId(
+          TransactionSelection.categories(allCategories, kind, scope),
+        );
+      }
+    }
+
+    var sheetOpen = true;
+    StateSetter? refreshSheet;
+    if (credit != null) {
+      // Refresh in the background; offline or failing keeps the cache.
+      unawaited(() async {
+        try {
+          await credit.dashboard(householdId!);
+          final fresh = await credit.cachedAccounts(householdId);
+          if (!sheetOpen || !mounted) return;
+          refreshSheet?.call(() {
+            cards = fresh;
+            if (card != null) selectCard(cardFor(creditCardValue(card!)));
+          });
+        } catch (_) {
+          AppLogger.info('Credit refresh skipped', name: 'bekara.credit');
+        }
+      }());
     }
 
     await BekaraSheet.show<bool>(
@@ -808,7 +878,14 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         } on FormatException catch (exception) {
           error = exception.message.toString();
         }
-        if (error == null && walletId == null) {
+        if (error == null && card != null) {
+          try {
+            FinanceValidation.normalizeAmount(creditFee.text, allowZero: true);
+          } on FormatException catch (exception) {
+            error = exception.message.toString();
+          }
+        }
+        if (error == null && card == null && walletId == null) {
           error = 'Pilih dompet yang dapat digunakan.';
         } else if (error == null && transfer) {
           if (destinationId == null) {
@@ -848,6 +925,25 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
             return null;
           }
           _afterLocalWrite('Perubahan disimpan.');
+          return true;
+        }
+        if (card != null) {
+          try {
+            await writer.recordCreditPurchase(
+              account: card!,
+              categoryId: categoryId!,
+              principal: amount.text,
+              financingCost: creditFee.text,
+              tenor: tenor,
+              description: description.text,
+              scope: scope,
+              transactionDate: transactionDate,
+            );
+          } catch (error) {
+            _sheetError(validation, _writeError(error));
+            return null;
+          }
+          _afterLocalWrite('Belanja kredit disimpan.');
           return true;
         }
         try {
@@ -913,10 +1009,13 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         return true;
       },
       builder: (_) => DisposeWith(
-        controllers: [amount, description, reason],
+        controllers: [amount, description, reason, creditFee],
         child: StatefulBuilder(
           builder: (context, setSheetState) {
             validation.bind(context, setSheetState);
+            refreshSheet = setSheetState;
+            final cardsOffered =
+                !transfer && kind == 'EXPENSE' && creditAllowed;
             final suggestion = transfer || edit != null
                 ? null
                 : DescriptionHints.suggest(
@@ -981,6 +1080,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                           if (transfer) setTransfer(false);
                           if (value != kind) {
                             kind = value;
+                            if (kind != 'EXPENSE' && card != null) {
+                              card = null;
+                              walletId = TransactionSelection.firstId(
+                                transactionWallets,
+                              );
+                            }
                             categoryId = TransactionSelection.firstId(
                               TransactionSelection.categories(
                                 allCategories,
@@ -1008,27 +1113,44 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       )
                     else if (selectableWallets.isNotEmpty)
                       DropdownButtonFormField<String>(
-                        key: ValueKey('wallet-$transfer-$walletId'),
-                        initialValue: walletId,
+                        key: ValueKey(
+                          'wallet-$transfer-$walletId-${card?.id}-${cards.length}',
+                        ),
+                        initialValue: cardsOffered && card != null
+                            ? creditCardValue(card!)
+                            : walletId,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Dompet'),
-                        items: selectableWallets
-                            .map(
-                              (wallet) => DropdownMenuItem(
-                                value: wallet['id'] as String,
-                                child: Text(
-                                  (wallet['availableBalance'] ??
-                                              wallet['balance']) ==
-                                          null
-                                      ? '${wallet['name']}'
-                                      : '${wallet['name']} - ${formatRupiah(wallet['availableBalance'] ?? wallet['balance'])} tersedia',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                        decoration: InputDecoration(
+                          labelText: transfer
+                              ? 'Dari dompet'
+                              : kind == 'EXPENSE'
+                              ? 'Bayar pakai'
+                              : 'Dompet',
+                        ),
+                        items: [
+                          ...selectableWallets.map(
+                            (wallet) => DropdownMenuItem(
+                              value: wallet['id'] as String,
+                              child: Text(
+                                (wallet['availableBalance'] ??
+                                            wallet['balance']) ==
+                                        null
+                                    ? '${wallet['name']}'
+                                    : '${wallet['name']} - ${formatRupiah(wallet['availableBalance'] ?? wallet['balance'])} tersedia',
+                                overflow: TextOverflow.ellipsis,
                               ),
-                            )
-                            .toList(),
+                            ),
+                          ),
+                          if (cardsOffered) ...creditCardItems(context, cards),
+                        ],
                         onChanged: (value) => setSheetState(() {
-                          walletId = value;
+                          final picked = cardsOffered ? cardFor(value) : null;
+                          if (picked != null) {
+                            selectCard(picked);
+                          } else {
+                            card = null;
+                            walletId = value;
+                          }
                           destinationId = null;
                           validation.message = null;
                         }),
@@ -1116,6 +1238,16 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       onChanged: (_) =>
                           setSheetState(() => validation.message = null),
                     ),
+                    if (cardsOffered && card != null)
+                      CreditPurchaseFields(
+                        card: card!,
+                        amount: amount,
+                        fee: creditFee,
+                        tenor: tenor,
+                        onTenorChanged: (value) =>
+                            setSheetState(() => tenor = value),
+                        onChanged: () => setSheetState(() {}),
+                      ),
                     TextField(
                       controller: description,
                       decoration: const InputDecoration(
@@ -1131,6 +1263,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                           scope = suggestion.scope;
                           if (suggestion.walletId != null) {
                             walletId = suggestion.walletId;
+                            card = null;
                           }
                           validation.message = null;
                         }),
@@ -1174,17 +1307,19 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     'Siapa yang boleh melihat?',
                     children: [
                       ChoiceCards<String>(
-                        options: const [
-                          ChoiceOption(
-                            value: 'HOUSEHOLD',
-                            label: 'Keluarga',
-                            icon: Icons.family_restroom,
-                          ),
-                          ChoiceOption(
-                            value: 'PRIVATE',
-                            label: 'Pribadi',
-                            icon: Icons.visibility_off_outlined,
-                          ),
+                        options: [
+                          if (card?.lockedScope != 'PRIVATE')
+                            const ChoiceOption(
+                              value: 'HOUSEHOLD',
+                              label: 'Keluarga',
+                              icon: Icons.family_restroom,
+                            ),
+                          if (card?.lockedScope != 'HOUSEHOLD')
+                            const ChoiceOption(
+                              value: 'PRIVATE',
+                              label: 'Pribadi',
+                              icon: Icons.visibility_off_outlined,
+                            ),
                         ],
                         value: scope,
                         onChanged: (value) => setSheetState(() {
@@ -1199,6 +1334,11 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                           validation.message = null;
                         }),
                       ),
+                      if (card != null && creditScopeHint(card!) != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: HintBox(creditScopeHint(card!)!),
+                        ),
                       if (scope == 'PRIVATE')
                         const Padding(
                           padding: EdgeInsets.only(top: 8),
@@ -1213,6 +1353,16 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         ),
       ),
     );
+    sheetOpen = false;
+  }
+
+  /// The credit service, or null when it cannot be built (no client yet).
+  CreditService? _creditServiceOrNull() {
+    try {
+      return ref.read(creditServiceProvider);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Item dropdown tujuan transfer dengan judul kelompok yang tidak bisa

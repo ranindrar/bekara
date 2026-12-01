@@ -23,6 +23,7 @@ import '../../importer/data/import_service.dart';
 import '../../importer/domain/csv_import_parser.dart';
 import '../data/credit_service.dart';
 import '../domain/credit_account_option.dart';
+import 'installment_preview.dart';
 import '../../finance/presentation/local_finance_providers.dart';
 
 final creditServiceProvider = Provider<CreditService>(
@@ -739,7 +740,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
             onChanged: (value) => setSheetState(() => tenor = value!),
           ),
         ),
-        _InstallmentPreview(
+        InstallmentPreview(
           principal: principal.text,
           fee: fee.text,
           tenor: tenor,
@@ -1406,37 +1407,4 @@ class _LabeledField extends StatelessWidget {
       ),
     );
   }
-}
-
-class _InstallmentPreview extends StatelessWidget {
-  const _InstallmentPreview({
-    required this.principal,
-    required this.fee,
-    required this.tenor,
-  });
-
-  final String principal;
-  final String fee;
-  final int tenor;
-
-  @override
-  Widget build(BuildContext context) {
-    final principalValue = _inputNumber(principal);
-    final feeValue = _inputNumber(fee);
-    if (principalValue <= 0 || feeValue < 0) return const SizedBox.shrink();
-    final total = principalValue + feeValue;
-    final principalRegular = (principalValue * 100 ~/ tenor) / 100;
-    final feeRegular = (feeValue * 100 ~/ tenor) / 100;
-    final regular = principalRegular + feeRegular;
-    final last = total - (regular * (tenor - 1));
-    return HintBox(
-      'Total ${formatRupiah(total)} · $tenor cicilan · '
-      '${formatRupiah(regular)}${tenor == 1 ? '' : ', terakhir ${formatRupiah(last)}'}',
-    );
-  }
-}
-
-num _inputNumber(String value) {
-  final normalized = value.trim().replaceAll('.', '').replaceAll(',', '.');
-  return num.tryParse(normalized) ?? -1;
 }

@@ -4,6 +4,9 @@ import 'package:bekara/core/database/local_data_owner.dart';
 import 'package:bekara/core/providers/core_providers.dart';
 import 'package:bekara/core/sync/sync_providers.dart';
 import 'package:bekara/features/auth/presentation/auth_controller.dart';
+import 'package:bekara/features/credit/data/credit_service.dart';
+import 'package:bekara/features/credit/domain/credit_account_option.dart';
+import 'package:bekara/features/credit/presentation/credit_page.dart';
 import 'package:bekara/features/finance/data/description_hint_store.dart';
 import 'package:bekara/features/finance/data/finance_service.dart';
 import 'package:bekara/features/finance/data/local_finance_writer.dart';
@@ -56,6 +59,29 @@ class _FakeFinance implements FinanceService, LocalFinanceWriter {
   int postCalls = 0;
   String? lastScope;
   String? lastPrivacy;
+  String? lastWalletId;
+  final creditPurchases = <Map<String, Object?>>[];
+
+  @override
+  Future<String> recordCreditPurchase({
+    required CreditAccountOption account,
+    required String categoryId,
+    required String principal,
+    required String financingCost,
+    required int tenor,
+    required String description,
+    required String scope,
+    required DateTime transactionDate,
+  }) async {
+    creditPurchases.add({
+      'accountId': account.id,
+      'principal': principal,
+      'financingCost': financingCost,
+      'tenor': tenor,
+      'scope': scope,
+    });
+    return 'credit-ref';
+  }
 
   @override
   Future<void> createWallet({
@@ -105,6 +131,7 @@ class _FakeFinance implements FinanceService, LocalFinanceWriter {
     required DateTime transactionDate,
   }) async {
     postCalls++;
+    lastWalletId = walletId;
     lastScope = scope;
     lastPrivacy = privacyMode;
     return 'ref-$postCalls';
@@ -113,6 +140,41 @@ class _FakeFinance implements FinanceService, LocalFinanceWriter {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+/// Credit accounts as the last sync cached them; the refresh fails (offline).
+class _FakeCredit implements CreditService {
+  _FakeCredit(this.accounts);
+  final List<CreditAccountOption> accounts;
+
+  @override
+  Future<List<CreditAccountOption>> cachedAccounts(String householdId) async =>
+      accounts;
+
+  @override
+  Future<Map<String, dynamic>> dashboard(String householdId) async =>
+      throw StateError('offline');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+CreditAccountOption _card(
+  String id,
+  String name, {
+  String type = 'CREDIT_CARD',
+  String scope = 'PRIVATE',
+  String remaining = '11725000',
+}) => CreditAccountOption(
+  id: id,
+  walletId: 'cw-$id',
+  accountType: type,
+  scope: scope,
+  accountName: name,
+  remainingLimit: remaining,
+  outstanding: '0',
+  statementDay: 20,
+  dueDay: 5,
+);
 
 class _FakeHintStore implements DescriptionHintStore {
   _FakeHintStore([this.hints = const [], this.failRecord = false]);
@@ -187,8 +249,10 @@ Widget _host(
   _FakeHintStore? hints,
   List<Map<String, dynamic>> extraWallets = const [],
   List<LocalTransaction> transactions = const [],
+  List<CreditAccountOption> cards = const [],
 ]) => ProviderScope(
   overrides: [
+    creditServiceProvider.overrideWithValue(_FakeCredit(cards)),
     supabaseClientProvider.overrideWithValue(_FakeClient()),
     currentUserIdProvider.overrideWith(() => FixedUserId('me')),
     localDataOwnerProvider.overrideWith((ref) async {}),
@@ -588,5 +652,140 @@ void main() {
     expect(fake.postCalls, 1);
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('Transaksi disimpan.'), findsOneWidget);
+  });
+  group('spend with a credit card', () {
+    const cardItem = 'Kartu Belanja · sisa limit Rp 11.725.000';
+    Future<void> pickWallet(WidgetTester t, String label) async {
+      await t.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Bayar pakai'),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text(label).last);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> save(WidgetTester t) async {
+      await t.ensureVisible(find.text('Simpan'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Simpan'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('credit cards listed only for Pengeluaran', (t) async {
+      await t.pumpWidget(
+        _host(_FakeFinance(), null, const [], const [], [
+          _card('a1', 'Kartu Belanja'),
+        ]),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+
+      await t.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Bayar pakai'),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Kartu kredit & PayLater'), findsOneWidget);
+      expect(find.text(cardItem), findsOneWidget);
+      await t.tap(find.text('BCA - Rp 100.000 tersedia').last);
+      await t.pumpAndSettle();
+
+      await t.tap(find.text('Pemasukan'));
+      await t.pumpAndSettle();
+      await t.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Dompet'),
+      );
+      await t.pumpAndSettle();
+      expect(find.text(cardItem), findsNothing);
+    });
+
+    testWidgets('paylater locks scope to Pribadi', (t) async {
+      await t.pumpWidget(
+        _host(_FakeFinance(), null, const [], const [], [
+          _card('p1', 'PayLater X', type: 'PAYLATER', remaining: '500000'),
+        ]),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await pickWallet(t, 'PayLater X · sisa limit Rp 500.000');
+
+      expect(find.text('Keluarga'), findsNothing);
+      expect(find.text('PayLater selalu tercatat Pribadi.'), findsOneWidget);
+      expect(find.text('Sisa limit PayLater X'), findsOneWidget);
+    });
+
+    testWidgets('over limit shows the warning', (t) async {
+      await t.pumpWidget(
+        _host(_FakeFinance(), null, const [], const [], [
+          _card('a1', 'Kartu Belanja', remaining: '100000'),
+        ]),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await pickWallet(t, 'Kartu Belanja · sisa limit Rp 100.000');
+      await t.enterText(find.widgetWithText(TextField, 'Nominal'), '250000');
+      await t.pumpAndSettle();
+
+      expect(find.textContaining('Melebihi sisa limit.'), findsOneWidget);
+    });
+
+    testWidgets('switching kind resets card wallet', (t) async {
+      final fake = _FakeFinance();
+      await t.pumpWidget(
+        _host(fake, null, const [], const [], [_card('a1', 'Kartu Belanja')]),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await pickWallet(t, cardItem);
+      await t.tap(find.text('Pemasukan'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Pengeluaran'));
+      await t.pumpAndSettle();
+      expect(find.text('Sisa limit Kartu Belanja'), findsNothing);
+      await t.enterText(find.widgetWithText(TextField, 'Nominal'), '50000');
+      await save(t);
+
+      expect(fake.creditPurchases, isEmpty);
+      expect(fake.lastWalletId, 'w1');
+    });
+
+    testWidgets('card purchase queues post_credit_purchase', (t) async {
+      final fake = _FakeFinance();
+      await t.pumpWidget(
+        _host(fake, null, const [], const [], [_card('a1', 'Kartu Belanja')]),
+      );
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await pickWallet(t, cardItem);
+      await t.enterText(find.widgetWithText(TextField, 'Nominal'), '300000');
+      await t.tap(find.widgetWithText(DropdownButtonFormField<int>, 'Cicilan'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('3 bulan').last);
+      await t.pumpAndSettle();
+      await save(t);
+
+      expect(fake.postCalls, 0);
+      expect(fake.creditPurchases, hasLength(1));
+      expect(fake.creditPurchases.single['tenor'], 3);
+      expect(fake.creditPurchases.single['accountId'], 'a1');
+      expect(find.text('Belanja kredit disimpan.'), findsOneWidget);
+    });
+
+    testWidgets('empty credit cache shows no card group', (t) async {
+      final fake = _FakeFinance();
+      await t.pumpWidget(_host(fake));
+      await t.pumpAndSettle();
+      await _openTab(t, 'Transaksi');
+      await t.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Bayar pakai'),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Kartu kredit & PayLater'), findsNothing);
+      await t.tap(find.text('BCA - Rp 100.000 tersedia').last);
+      await t.pumpAndSettle();
+      await t.enterText(find.widgetWithText(TextField, 'Nominal'), '50000');
+      await save(t);
+
+      expect(fake.postCalls, 1);
+    });
   });
 }
