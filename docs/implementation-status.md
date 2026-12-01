@@ -297,3 +297,11 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 - Payload app 0.1.0 tetap diterima. **Urutan rilis: migration dulu, baru APK** — alasan kosong ditolak server lama.
 - Migration `202612010007` dideploy ke production 2 Desember 2026 bersama `202612010006`.
 - Verifikasi: 506 flutter test, 318 pgTAP (15 file) lokal, `flutter analyze` bersih.
+
+## Kelola kategori — 2 Desember 2026 (branch `feat/category-management`)
+
+- **Server:** migration `202612020001_category_management.sql` menambah RPC `update_category` (ganti nama, ubah sifat, sembunyikan, tampilkan lagi; concurrency lewat `version`), `list_all_categories` (aktif dan tersembunyi), serta kategori terkunci "Gaji" dan "Biaya kredit". Sembunyikan ditolak bila kategori masih dipakai tagihan rutin aktif. `list_categories` tidak diubah.
+- **HP:** Pengaturan → Kategori kini membuka layar "Kategori" (bagian Pengeluaran, Pemasukan, dan Tersembunyi bila ada). Ketuk kategori → sheet "Ubah kategori" (Nama, Sifat untuk pengeluaran, Simpan, Sembunyikan dengan konfirmasi). Ketuk kategori tersembunyi → "Tampilkan lagi". Kategori terkunci bergembok dengan keterangan "Dipakai fitur lain". Tombol "+" membuka sheet "Tambah kategori" yang sama seperti sebelumnya. Layar ini membaca server langsung; tanpa internet tampil "Daftar kategori butuh internet." dengan tombol "Coba lagi". Setelah berhasil, daftar dimuat ulang dan sinkronisasi diminta.
+- Migration `202612020001_category_management.sql` **belum dideploy** ke production.
+- Akhir review: kategori tersembunyi tetap muncul di filter Transaksi ("(tersembunyi)") dan punya slot sendiri di grafik Laporan; `archive_category` lama dicabut dari `authenticated`.
+- Verifikasi setelah merge dengan Ubah transaksi: lihat commit merge.

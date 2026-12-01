@@ -9,6 +9,7 @@ import '../../app_update/presentation/about_update_page.dart';
 import '../../../app/security/app_lock_controller.dart';
 import '../../../app/theme.dart';
 import '../../../ui/ui.dart';
+import 'categories_page.dart';
 import 'dashboard_tab.dart';
 
 import '../../../core/database/app_database.dart';
@@ -268,11 +269,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                               TransactionFilterBar(
                                 filter: txFilter,
                                 range: txRange,
-                                categories:
-                                    ref
-                                        .watch(localCategoriesProvider)
-                                        .valueOrNull ??
-                                    const [],
+                                categories: ref.watch(filterCategoriesProvider),
                                 wallets: serverWallets,
                                 onChanged: (value) =>
                                     ref
@@ -327,7 +324,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     ),
                     onProfile: _openProfile,
                     onWallets: _openWallets,
-                    onCategory: _showCategoryDialog,
+                    onCategory: _openCategories,
                     onTheme: _openTheme,
                     onSecurity: _openSecurity,
                     onNotifications: _openNotifications,
@@ -467,6 +464,11 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     ref.read(localWalletsProvider).valueOrNull ?? const [],
     ref.read(pendingBalanceDeltaProvider),
   );
+
+  /// Pengaturan → Kategori.
+  void _openCategories() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const CategoriesPage()));
 
   /// Pengaturan → Dompet: wallet list with add and reconcile (long-press).
   /// Every wallet is always visible to the partner.
@@ -666,96 +668,6 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     );
   }
 
-  Future<void> _showCategoryDialog() async {
-    final name = TextEditingController();
-    var direction = 'EXPENSE';
-    var scope = 'HOUSEHOLD';
-    final error = SheetError();
-    await BekaraSheet.show<bool>(
-      context,
-      title: 'Tambah kategori',
-      primaryLabel: 'Simpan',
-      onPrimary: () async {
-        // Sama seperti dialog lama: nama kosong menutup tanpa menyimpan.
-        if (name.text.trim().isEmpty) return true;
-        final failure = await _attempt(
-          () => ref
-              .read(financeServiceProvider)
-              .createCategory(
-                name: name.text,
-                direction: direction,
-                scope: scope,
-              ),
-        );
-        if (failure == null) return true;
-        _sheetError(error, failure);
-        return null;
-      },
-      builder: (_) => DisposeWith(
-        controllers: [name],
-        child: StatefulBuilder(
-          builder: (context, setSheetState) {
-            error.bind(context, setSheetState);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Nama'),
-                ),
-                FormSection(
-                  'Jenis',
-                  children: [
-                    ChoiceCards<String>(
-                      options: const [
-                        ChoiceOption(
-                          value: 'EXPENSE',
-                          label: 'Pengeluaran',
-                          icon: Icons.north_east,
-                        ),
-                        ChoiceOption(
-                          value: 'INCOME',
-                          label: 'Pemasukan',
-                          icon: Icons.south_west,
-                        ),
-                      ],
-                      value: direction,
-                      onChanged: (value) =>
-                          setSheetState(() => direction = value),
-                    ),
-                  ],
-                ),
-                FormSection(
-                  'Cakupan',
-                  children: [
-                    ChoiceCards<String>(
-                      options: const [
-                        ChoiceOption(
-                          value: 'HOUSEHOLD',
-                          label: 'Keluarga',
-                          icon: Icons.family_restroom,
-                        ),
-                        ChoiceOption(
-                          value: 'PRIVATE',
-                          label: 'Pribadi',
-                          icon: Icons.visibility_off_outlined,
-                        ),
-                      ],
-                      value: scope,
-                      onChanged: (value) => setSheetState(() => scope = value),
-                    ),
-                  ],
-                ),
-                SheetErrorText(error.message),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   Future<void> _showTransactionDialog(
     List<Map<String, dynamic>> wallets, {
     bool transfer = false,
@@ -849,11 +761,20 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     String? destinationId = resubmit?.counterpartWalletId;
     // Pesan validasi inline; juga dipakai untuk galat service.
     final validation = SheetError();
+    final offeredCategories = TransactionSelection.categories(
+      allCategories,
+      kind,
+      scope,
+    );
+    // Kategori transaksi yang ditolak atau diubah bisa sudah disembunyikan;
+    // mulai dari kategori bawaan agar dropdown tidak memegang nilai di luar
+    // pilihannya.
     String? categoryId =
-        source?.categoryId ??
-        TransactionSelection.firstId(
-          TransactionSelection.categories(allCategories, kind, scope),
-        );
+        offeredCategories.any(
+          (category) => category['id'] == source?.categoryId,
+        )
+        ? source!.categoryId
+        : TransactionSelection.firstId(offeredCategories);
 
     // Logika yang dulu ada di switch "Transfer internal".
     void setTransfer(bool value) {

@@ -114,4 +114,62 @@ void main() {
     await pick(t, const Key('filter-scope'), 'Pribadi');
     expect(find.text('Tidak ada transaksi untuk filter ini.'), findsOneWidget);
   });
+
+  localTestWidgets('hidden category from transactions is offered last', (
+    t,
+  ) async {
+    // c1 "Makanan" is hidden: only transactions still carry it.
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [testCategory('c2', 'Sayur')],
+      rows: [
+        testRow('a', description: 'Bakso', date: DateTime(2026, 11, 10)),
+        testRow(
+          'b',
+          description: 'Bayam',
+          categoryName: 'Sayur',
+          date: DateTime(2026, 11, 12),
+        ).copyWith(categoryId: const Value('c2')),
+      ],
+    );
+    await pumpLocalHome(
+      t,
+      db,
+      overrides: [
+        filterClockProvider.overrideWithValue(() => DateTime(2026, 11, 20)),
+      ],
+    );
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Transaksi'),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('filter-category')));
+    await t.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    final active = find.descendant(of: sheet, matching: find.text('Sayur'));
+    final hidden = find.descendant(
+      of: sheet,
+      matching: find.text('Makanan (tersembunyi)'),
+    );
+    expect(hidden, findsOneWidget);
+    expect(t.getTopLeft(active).dy, lessThan(t.getTopLeft(hidden).dy));
+
+    await t.tap(hidden);
+    await t.pumpAndSettle();
+    expect(find.text('1 transaksi'), findsOneWidget);
+    expect(find.text('Bakso'), findsOneWidget);
+    expect(find.text('Bayam'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('filter-category')),
+        matching: find.text('Makanan'),
+      ),
+      findsOneWidget,
+    );
+  });
 }
