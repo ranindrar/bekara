@@ -3,7 +3,7 @@ create extension if not exists pgtap;
 set local role postgres;
 set local search_path = extensions, public;
 
-select plan(22);
+select plan(24);
 
 -- Household H: Adi (owner) and Bela (partner). Household X: a stranger.
 insert into auth.users(id, email, raw_user_meta_data, is_sso_user, is_anonymous, created_at, updated_at)
@@ -199,6 +199,30 @@ select throws_ok($q$select public.correct_transaction(jsonb_build_object(
   'clientReferenceId', '72000000-0000-0000-0000-000000000010',
   'transactionId', '73000000-0000-0000-0000-000000000001', 'correctedAmount', '5'))$q$,
   'P0001', 'VALIDATION_ERROR', 'bill payments cannot be edited here');
+
+-- ---------- Credit purchases are refused ----------
+select public.create_credit_account(jsonb_build_object(
+  'clientReferenceId', '74000000-0000-0000-0000-000000000001',
+  'accountType', 'CREDIT_CARD', 'scope', 'HOUSEHOLD', 'providerName', 'KartuAdi',
+  'accountName', 'Kartu Adi', 'creditLimit', '5000',
+  'openingLiability', '0', 'statementDay', '8', 'dueDay', '20'));
+select public.post_credit_purchase(jsonb_build_object(
+  'clientReferenceId', '74000000-0000-0000-0000-000000000002',
+  'accountId', (select id from public.credit_accounts where provider_name = 'KartuAdi'),
+  'categoryId', (select id from ids where name = 'food'),
+  'principal', '300', 'financingCost', '30', 'tenor', 3,
+  'description', 'Kulkas cicilan', 'transactionDate', '2026-11-30',
+  'scope', 'HOUSEHOLD', 'privacyMode', 'HOUSEHOLD_VISIBLE'));
+select throws_ok(format($q$select public.correct_transaction(jsonb_build_object(
+  'clientReferenceId', '72000000-0000-0000-0000-000000000012', 'transactionId', %L,
+  'correctedAmount', '250', 'walletId', '70000000-0000-0000-0000-000000000020'))$q$,
+  (select purchase_aggregate_id from public.credit_purchases where description = 'Kulkas cicilan')),
+  'P0001', 'VALIDATION_ERROR: credit', 'a credit purchase cannot be edited or moved to cash');
+select throws_ok(format($q$select public.correct_transaction(jsonb_build_object(
+  'clientReferenceId', '72000000-0000-0000-0000-000000000013', 'transactionId', %L,
+  'correctedAmount', '0'))$q$,
+  (select fee_aggregate_id from public.credit_purchases where description = 'Kulkas cicilan')),
+  'P0001', 'VALIDATION_ERROR: credit', 'its financing fee cannot be deleted here');
 
 -- ---------- Legacy 0.1.0 payload ----------
 select lives_ok(format($q$select public.correct_transaction(jsonb_build_object(

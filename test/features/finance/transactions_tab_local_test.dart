@@ -210,6 +210,7 @@ void main() {
     (t) async {
       await seedLocal(
         db,
+        wallets: [testWallet('w1', 'BCA')],
         rows: [
           testRow('s1', status: 'REVERSED', amount: '50000.00'),
           testRow(
@@ -286,6 +287,7 @@ void main() {
   localTestWidgets('tap on a pending row asks to wait', (t) async {
     await seedLocal(
       db,
+      wallets: [testWallet('w1', 'BCA')],
       rows: [testRow('ref-1', syncState: 'PENDING', description: 'Sayur')],
     );
     await pumpLocalHome(t, db);
@@ -467,5 +469,55 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Lihat riwayat'), findsOneWidget);
     expect(find.text('Ubah'), findsOneWidget);
+  });
+
+  localTestWidgets('credit purchase has no Ubah or Hapus', (t) async {
+    // Credit wallets are not in list_wallets: the row's wallet is unknown.
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [testCategory('c1', 'Makanan')],
+      rows: [
+        testRow(
+          'k1',
+          description: 'Kulkas cicilan',
+          walletId: 'cc1',
+          walletName: 'Kartu Adi',
+          date: DateTime(2026, 11, 26),
+        ),
+      ],
+    );
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await t.tap(find.text('Kulkas cicilan'));
+    await t.pumpAndSettle();
+    expect(find.text('Ubah'), findsNothing);
+    expect(find.text('Hapus transaksi'), findsNothing);
+    await t.longPress(find.text('Kulkas cicilan'), warnIfMissed: false);
+    await t.pumpAndSettle();
+    expect(find.text('Ubah transaksi'), findsNothing);
+  });
+
+  localTestWidgets('pending edit still opens its history', (t) async {
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [testCategory('c1', 'Makanan')],
+      rows: [
+        testRow('s1', description: 'Bensin lama', date: DateTime(2026, 11, 26)),
+        testRow(
+          'ref-1',
+          syncState: 'PENDING',
+          description: 'Bensin',
+          correctionOfId: 's1',
+          date: DateTime(2026, 11, 26),
+        ),
+      ],
+    );
+    await pumpLocalHome(t, db, overrides: [novemberClock]);
+    await openTransactions(t);
+    await t.tap(find.text('Bensin'));
+    await t.pumpAndSettle();
+    expect(find.text('Riwayat transaksi'), findsOneWidget);
   });
 }

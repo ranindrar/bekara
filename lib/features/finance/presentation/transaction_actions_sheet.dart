@@ -7,10 +7,17 @@ enum TransactionAction { edit, attachments, history, delete }
 
 /// Whether Ubah/Hapus are offered for [item]: a counted Pemasukan or
 /// Pengeluaran that this user may change (their own, or a household one),
-/// with no refused change waiting to be discarded.
-bool canEditTransaction(DisplayTransaction item) {
+/// with no refused change waiting to be discarded. Its wallet must be one of
+/// [walletIds] (the cached `list_wallets`): credit card/paylater purchases
+/// sit on wallets that list leaves out, and they have installments and
+/// bills that an edit would not follow.
+bool canEditTransaction(
+  DisplayTransaction item, {
+  required Set<String> walletIds,
+}) {
   final row = item.row;
   return item.state != DisplayState.cancelled &&
+      walletIds.contains(row.walletId) &&
       item.failedChange == null &&
       row.status == 'POSTED' &&
       const {'INCOME', 'EXPENSE'}.contains(row.kind) &&

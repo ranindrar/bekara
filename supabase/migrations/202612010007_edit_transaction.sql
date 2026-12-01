@@ -8,7 +8,8 @@
 --   original owner); unchanged ones are accepted even if now inactive.
 -- - Attachments move to the replacement.
 -- - Only INCOME/EXPENSE: a BILL_PAYMENT has two entries and credit
---   allocations, which this function cannot undo.
+--   allocations, which this function cannot undo; credit purchases and their
+--   fee are refused for the same reason.
 
 create or replace function public.correct_transaction(payload jsonb)
 returns jsonb language plpgsql security definer set search_path = '', extensions as $$
@@ -43,6 +44,15 @@ begin
   if original.owner_id <> actor and original.scope <> 'HOUSEHOLD' then raise exception 'FORBIDDEN'; end if;
   if original.status <> 'POSTED' or original.kind not in ('INCOME', 'EXPENSE') then
     raise exception 'VALIDATION_ERROR';
+  end if;
+  -- Credit purchases (and their financing fee) live on a credit wallet with
+  -- installments and bills attached; changing only the ledger would leave
+  -- those behind. They are changed from Kredit (refund) instead.
+  if exists (select 1 from public.ledger_entries e join public.wallets w on w.id = e.wallet_id
+      where e.aggregate_id = original.id and w.wallet_type in ('CREDIT_CARD', 'PAYLATER'))
+    or exists (select 1 from public.credit_purchases c
+      where c.purchase_aggregate_id = original.id or c.fee_aggregate_id = original.id) then
+    raise exception 'VALIDATION_ERROR: credit';
   end if;
   select * into original_entry from public.ledger_entries where aggregate_id = original.id limit 1;
   new_date := coalesce(new_date, original.transaction_date);

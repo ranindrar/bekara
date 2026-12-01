@@ -1421,8 +1421,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       return;
     }
     final serverId = row.serverId;
-    if (canEditTransaction(item)) {
-      if (serverId == null || row.syncState != 'SYNCED') {
+    final synced = serverId != null && row.syncState == 'SYNCED';
+    if (canEditTransaction(item, walletIds: _knownWalletIds()) &&
+        (synced || item.state == DisplayState.normal)) {
+      if (!synced) {
         _snack(LocalFinanceWriter.waitForSync);
         return;
       }
@@ -1464,8 +1466,13 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   }
 
   /// Ubah transaksi (also the long-press shortcut).
+  /// Ids of the cached wallets (credit wallets are not among them).
+  Set<String> _knownWalletIds() => {
+    for (final wallet in _currentWallets()) wallet['id'] as String,
+  };
+
   Future<void> _editTransaction(DisplayTransaction item) async {
-    if (!canEditTransaction(item)) return;
+    if (!canEditTransaction(item, walletIds: _knownWalletIds())) return;
     final row = item.row;
     if (row.serverId == null || row.syncState != 'SYNCED') {
       _snack(LocalFinanceWriter.waitForSync);
