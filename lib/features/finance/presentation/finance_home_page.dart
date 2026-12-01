@@ -1401,14 +1401,14 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
         try {
           await ref
               .read(localFinanceWriterProvider)
-              .recordCorrection(
+              .recordEdit(
                 serverTransactionId: serverId,
-                correctedAmount: amount.text,
+                amount: amount.text,
                 reason: reason.text,
                 description: description.text,
-                // The fix belongs to the day of the original, so reports
-                // and periods keep it where it happened.
-                correctionDate: row.transactionDate,
+                transactionDate: row.transactionDate,
+                walletId: row.walletId ?? '',
+                categoryId: row.categoryId ?? '',
               );
         } catch (failure) {
           _sheetError(error, _writeError(failure));

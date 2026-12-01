@@ -199,6 +199,23 @@ void main() {
       );
     });
 
+    test('edited row is placed on its new date', () {
+      final rows = foldForDisplay([
+        tx('a', date: DateTime(2026, 11, 30)),
+        tx('b', date: DateTime(2026, 12, 1)),
+        tx(
+          'e',
+          fromServer: false,
+          syncState: 'PENDING',
+          correctionOfId: 'a',
+          date: DateTime(2026, 12, 2),
+        ),
+      ]);
+      expect(ids(rows), ['e', 'b']);
+      expect(rows.first.state, DisplayState.corrected);
+      expect(rows.first.row.transactionDate, DateTime(2026, 12, 2));
+    });
+
     test('sorted by date then updatedAt, newest first', () {
       final rows = foldForDisplay([
         tx('old', date: DateTime(2026, 11, 1)),
@@ -259,6 +276,21 @@ void main() {
         ),
       ]);
       expect(delta, {'w1': BigInt.from(25)});
+    });
+
+    test('pending edit moves money between wallets', () {
+      final delta = pendingBalanceDelta([
+        tx('a', amount: '50000.00', walletId: 'w1'),
+        tx(
+          'e',
+          amount: '45000',
+          walletId: 'w2',
+          fromServer: false,
+          syncState: 'PENDING',
+          correctionOfId: 'a',
+        ),
+      ]);
+      expect(delta, {'w1': BigInt.from(50000), 'w2': BigInt.from(-45000)});
     });
 
     test('pending cancellation gives the amount back', () {

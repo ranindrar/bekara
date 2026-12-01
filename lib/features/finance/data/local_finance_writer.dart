@@ -143,74 +143,139 @@ class LocalFinanceWriter {
     });
   }
 
-  /// Queues `correct_transaction` for a row the server already has. A
-  /// [correctedAmount] of 0 cancels it (the server only reverses it).
-  Future<void> recordCorrection({
+  /// Queues `correct_transaction` as an edit of a row the server already has:
+  /// new amount, date, wallet, category and description. The original stays
+  /// as it is until the server answers; the replacement row shows the new
+  /// values meanwhile. [reason] is optional (at least 3 characters when
+  /// given).
+  Future<void> recordEdit({
     required String serverTransactionId,
-    required String correctedAmount,
+    required String amount,
+    required DateTime transactionDate,
+    required String walletId,
+    required String categoryId,
     required String description,
-    required String reason,
-    required DateTime correctionDate,
+    String reason = '',
   }) async {
-    final amount = FinanceValidation.normalizeAmount(
-      correctedAmount,
-      allowZero: true,
-    );
-    final why = FinanceValidation.requiredText(reason, 'Alasan', minLength: 3);
+    final normalized = FinanceValidation.normalizeAmount(amount);
+    final why = _optionalReason(reason);
     final text = description.trim();
     return db.transaction(() async {
       final owner = _owner();
-      final original = await _confirmedOriginal(serverTransactionId);
-      if (!original.isOwner && original.scope != 'HOUSEHOLD') {
-        throw StateError('Transaksi ini tidak bisa dikoreksi');
-      }
-      if (!const {
-        'INCOME',
-        'EXPENSE',
-        'BILL_PAYMENT',
-      }.contains(original.kind)) {
-        throw StateError('Jenis transaksi ini tidak bisa dikoreksi');
-      }
+      final original = await _editableOriginal(serverTransactionId);
       final reference = _newReference();
-      final cancel = num.parse(amount) == 0;
+      final day = DateTime(
+        transactionDate.year,
+        transactionDate.month,
+        transactionDate.day,
+      );
       await db
           .into(db.localTransactions)
           .insert(
-            cancel
-                ? _reversalMarker(reference, owner, original, why)
-                : original
-                      .copyWith(
-                        localId: reference,
-                        serverId: const Value(null),
-                        clientReferenceId: Value(reference),
-                        ownerUserId: owner,
-                        isOwner: true,
-                        amount: amount,
-                        description: Value(
-                          text.isEmpty ? original.description : text,
-                        ),
-                        reversalOfId: const Value(null),
-                        correctionOfId: Value(serverTransactionId),
-                        syncState: 'PENDING',
-                        errorMessage: const Value(null),
-                        serverVersion: 0,
-                        updatedAt: _clock().toUtc(),
-                      )
-                      .toCompanion(true),
+            original
+                .copyWith(
+                  localId: reference,
+                  serverId: const Value(null),
+                  clientReferenceId: Value(reference),
+                  ownerUserId: owner,
+                  transactionDate: day,
+                  amount: normalized,
+                  description: Value(
+                    text.isEmpty ? original.description : text,
+                  ),
+                  walletId: Value(walletId),
+                  walletName: Value(
+                    walletId == original.walletId
+                        ? original.walletName
+                        : await _walletName(walletId) ?? original.walletName,
+                  ),
+                  categoryId: Value(categoryId),
+                  categoryName: Value(
+                    categoryId == original.categoryId
+                        ? original.categoryName
+                        : await _categoryName(categoryId) ??
+                              original.categoryName,
+                  ),
+                  reversalOfId: const Value(null),
+                  correctionOfId: Value(serverTransactionId),
+                  syncState: 'PENDING',
+                  errorMessage: const Value(null),
+                  serverVersion: 0,
+                  updatedAt: _clock().toUtc(),
+                )
+                .toCompanion(true),
           );
       await _enqueue(reference, owner, 'correct_transaction', {
         'payload': {
           'transactionId': serverTransactionId,
-          'correctedAmount': amount,
+          'correctedAmount': normalized,
           'reason': why,
           'description': text,
-          'correctionDate': _day(correctionDate),
+          'transactionDate': _day(day),
+          'correctionDate': _day(day),
+          'clientReferenceId': reference,
+          'walletId': walletId,
+          'categoryId': categoryId,
+        },
+      });
+    });
+  }
+
+  /// Queues `correct_transaction` with amount 0: the server reverses the
+  /// transaction on its own date, without a replacement.
+  Future<void> recordDelete({
+    required String serverTransactionId,
+    String reason = '',
+  }) async {
+    final why = _optionalReason(reason);
+    return db.transaction(() async {
+      final owner = _owner();
+      final original = await _editableOriginal(serverTransactionId);
+      final reference = _newReference();
+      await db
+          .into(db.localTransactions)
+          .insert(
+            _reversalMarker(
+              reference,
+              owner,
+              original,
+              why,
+              date: original.transactionDate,
+            ),
+          );
+      await _enqueue(reference, owner, 'correct_transaction', {
+        'payload': {
+          'transactionId': serverTransactionId,
+          'correctedAmount': '0',
+          'reason': why,
+          'description': '',
+          'transactionDate': _day(original.transactionDate),
+          'correctionDate': _day(original.transactionDate),
           'clientReferenceId': reference,
           'walletId': '',
           'categoryId': '',
         },
       });
     });
+  }
+
+  String _optionalReason(String reason) {
+    final text = reason.trim();
+    if (text.isEmpty) return '';
+    return FinanceValidation.requiredText(text, 'Alasan', minLength: 3);
+  }
+
+  /// A confirmed Pemasukan/Pengeluaran this user may change: their own, or
+  /// any household one.
+  Future<LocalTransaction> _editableOriginal(String id) async {
+    final original = await _confirmedOriginal(id);
+    if (!original.isOwner && original.scope != 'HOUSEHOLD') {
+      throw StateError('Transaksi ini tidak bisa diubah');
+    }
+    if (!const {'INCOME', 'EXPENSE'}.contains(original.kind)) {
+      throw StateError('Transaksi ini tidak bisa diubah');
+    }
+    return original;
   }
 
   /// Queues `reverse_transaction` (cancellation without replacement).
@@ -353,14 +418,15 @@ class LocalFinanceWriter {
     String reference,
     String owner,
     LocalTransaction original,
-    String reason,
-  ) => _pendingRow(
+    String reason, {
+    DateTime? date,
+  }) => _pendingRow(
     reference,
     owner: owner,
     kind: 'REVERSAL',
     scope: original.scope,
     privacy: original.privacy,
-    transactionDate: _clock(),
+    transactionDate: date ?? _clock(),
     amount: original.amount,
     direction: switch (original.direction) {
       'CREDIT' => 'DEBIT',
