@@ -318,6 +318,15 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                   CreditPage(
                     householdId: widget.contextData.householdId!,
                     onChanged: _refresh,
+                    onRecordPurchase: (id) => _showTransactionDialog(
+                      _currentWallets(),
+                      creditWalletId: id,
+                    ),
+                    onPayBill: (id) => _showTransactionDialog(
+                      _currentWallets(),
+                      transfer: true,
+                      payCreditAccountId: id,
+                    ),
                   ),
                   SettingsTab(
                     profile: ProfileSummary(
@@ -1273,7 +1282,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                       ),
                     if (transfer &&
                         (destinations.isNotEmpty ||
-                            (creditAllowed && creditPayable(cards).isNotEmpty)))
+                            (creditAllowed &&
+                                creditPayItems(
+                                  context,
+                                  cards,
+                                  keep: destinationId,
+                                ).isNotEmpty)))
                       DropdownButtonFormField<String>(
                         key: ValueKey(
                           'destination-$walletId-$destinationId-${cards.length}',

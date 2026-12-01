@@ -95,6 +95,8 @@ class _FakeFinance implements FinanceService, LocalFinanceWriter {
   }
 
   @override
+  Future<List<Map<String, dynamic>>> wallets() async => const [];
+  @override
   Future<List<Map<String, dynamic>>> categories([String? direction]) async => [
     {
       'id': 'c1',
@@ -148,11 +150,13 @@ class _FakeCredit implements CreditService {
     this.billList = const [],
     this.billsError,
     this.payError,
+    this.dashboardAccounts,
   });
   final List<CreditAccountOption> accounts;
   final List<Map<String, dynamic>> billList;
   final Object? billsError;
   final Object? payError;
+  final List<Map<String, dynamic>>? dashboardAccounts;
   final billPayments = <Map<String, Object?>>[];
 
   @override
@@ -188,8 +192,18 @@ class _FakeCredit implements CreditService {
       accounts;
 
   @override
-  Future<Map<String, dynamic>> dashboard(String householdId) async =>
-      throw StateError('offline');
+  Future<List<Map<String, dynamic>>> notifications() async => const [];
+
+  @override
+  Future<Map<String, dynamic>> dashboard(String householdId) async {
+    final rows = dashboardAccounts;
+    if (rows == null) throw StateError('offline');
+    return {
+      'accounts': rows,
+      'forecast': {'personalDue': '0', 'householdReserve': '0'},
+      'nearestDue': null,
+    };
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -1045,6 +1059,104 @@ void main() {
         find.widgetWithText(TextField, 'Nominal'),
       );
       expect(field.controller!.text, isEmpty);
+    });
+
+    testWidgets('Bayar on the Kredit tab opens Transfer to that card', (
+      t,
+    ) async {
+      t.view.physicalSize = const Size(800, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      // A card with no debt: the kept card must still show in "Ke".
+      final paid = [_card('a1', 'Kartu Belanja')];
+      final credit = _FakeCredit(
+        paid,
+        dashboardAccounts: [
+          {
+            'id': 'a1',
+            'walletId': 'cw-a1',
+            'accountName': 'Kartu Belanja',
+            'providerName': 'BCA',
+            'accountType': 'CREDIT_CARD',
+            'scope': 'PRIVATE',
+            'status': 'ACTIVE',
+            'outstanding': '0',
+            'remainingLimit': '11725000',
+            'creditLimit': '11725000',
+            'statementDay': 20,
+            'dueDay': 5,
+            'version': 1,
+          },
+        ],
+      );
+      await t.pumpWidget(
+        _host(_FakeFinance(), null, const [], const [], paid, credit),
+      );
+      await t.pumpAndSettle();
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Kredit'),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.widgetWithText(OutlinedButton, 'Bayar'));
+      await t.tap(find.widgetWithText(OutlinedButton, 'Bayar'));
+      await t.pumpAndSettle();
+
+      expect(find.text('Catat transaksi'), findsOneWidget);
+      final ke = find.widgetWithText(DropdownButtonFormField<String>, 'Ke');
+      expect(ke, findsOneWidget);
+      expect(
+        find.descendant(of: ke, matching: find.textContaining('Kartu Belanja')),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(FilledButton, 'Bayar'), findsOneWidget);
+    });
+
+    testWidgets('Belanja on the Kredit tab preselects the card', (t) async {
+      t.view.physicalSize = const Size(800, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final cardsList = [_card('a1', 'Kartu Belanja')];
+      final credit = _FakeCredit(
+        cardsList,
+        dashboardAccounts: [
+          {
+            'id': 'a1',
+            'walletId': 'cw-a1',
+            'accountName': 'Kartu Belanja',
+            'providerName': 'BCA',
+            'accountType': 'CREDIT_CARD',
+            'scope': 'PRIVATE',
+            'status': 'ACTIVE',
+            'outstanding': '0',
+            'remainingLimit': '11725000',
+            'creditLimit': '11725000',
+            'statementDay': 20,
+            'dueDay': 5,
+            'version': 1,
+          },
+        ],
+      );
+      await t.pumpWidget(
+        _host(_FakeFinance(), null, const [], const [], cardsList, credit),
+      );
+      await t.pumpAndSettle();
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Kredit'),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.widgetWithText(FilledButton, 'Belanja'));
+      await t.tap(find.widgetWithText(FilledButton, 'Belanja'));
+      await t.pumpAndSettle();
+
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('Catat transaksi'), findsOneWidget);
+      expect(find.textContaining('Kartu Belanja'), findsWidgets);
     });
 
     testWidgets('cards without debt are not offered', (t) async {

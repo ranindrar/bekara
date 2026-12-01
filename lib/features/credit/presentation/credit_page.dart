@@ -22,9 +22,6 @@ import '../../finance/presentation/finance_home_page.dart'
 import '../../importer/data/import_service.dart';
 import '../../importer/domain/csv_import_parser.dart';
 import '../data/credit_service.dart';
-import '../domain/credit_account_option.dart';
-import 'installment_preview.dart';
-import '../../finance/presentation/local_finance_providers.dart';
 
 final creditServiceProvider = Provider<CreditService>(
   (ref) => CreditService(
@@ -38,10 +35,24 @@ const _cycleHint =
     'Lihat tanggal tutup & jatuh tempo di lembar tagihan kartu Anda.';
 
 class CreditPage extends ConsumerStatefulWidget {
-  const CreditPage({required this.householdId, this.onChanged, super.key});
+  const CreditPage({
+    required this.householdId,
+    this.onChanged,
+    this.onRecordPurchase,
+    this.onPayBill,
+    super.key,
+  });
 
   final String householdId;
   final VoidCallback? onChanged;
+
+  /// Opens the shared "Catat transaksi" form for a purchase on the credit
+  /// account with this wallet id. The page reloads once the future completes.
+  final Future<void> Function(String walletId)? onRecordPurchase;
+
+  /// Opens the shared form to pay the bill of the credit account with this id.
+  /// The page reloads once the future completes.
+  final Future<void> Function(String accountId)? onPayBill;
 
   @override
   ConsumerState<CreditPage> createState() => _CreditPageState();
@@ -288,11 +299,18 @@ class _CreditPageState extends ConsumerState<CreditPage> {
               runSpacing: 4,
               children: [
                 FilledButton.tonal(
-                  onPressed: active ? () => _showPurchase(account) : null,
+                  onPressed: active
+                      ? () => _openForm(
+                          widget.onRecordPurchase,
+                          '${account['walletId']}',
+                        )
+                      : null,
                   child: const Text('Belanja'),
                 ),
                 OutlinedButton(
-                  onPressed: active ? () => _showPayment(account) : null,
+                  onPressed: active
+                      ? () => _openForm(widget.onPayBill, '${account['id']}')
+                      : null,
                   child: const Text('Bayar'),
                 ),
                 TextButton(
@@ -647,237 +665,6 @@ class _CreditPageState extends ConsumerState<CreditPage> {
             onChanged: (value) => setSheetState(() => archive = value ?? false),
           ),
       ],
-    );
-  }
-
-  Future<void> _showPurchase(Map<String, dynamic> account) async {
-    final expenses = _categories
-        .where((c) => c['direction'] == 'EXPENSE')
-        .toList();
-    if (expenses.isEmpty) {
-      return _message('Tambahkan kategori pengeluaran terlebih dahulu.');
-    }
-    final principal = TextEditingController();
-    final fee = TextEditingController(text: '0');
-    final description = TextEditingController();
-    String? categoryId = expenses.first['id'] as String?;
-    final householdAccount = account['scope'] == 'HOUSEHOLD';
-    var scope = householdAccount ? 'HOUSEHOLD' : 'PRIVATE';
-    var tenor = 1;
-    var date = DateTime.now();
-    await _formSheet(
-      title: 'Belanja',
-      subtitle: '${account['accountName']}',
-      primaryLabel: 'Catat',
-      controllers: [principal, fee, description],
-      submit: () async {
-        // Sama seperti dialog lama: tanpa kategori, tutup tanpa menyimpan.
-        if (categoryId == null) return null;
-        return _attempt(() async {
-          await ref
-              .read(localFinanceWriterProvider)
-              .recordCreditPurchase(
-                account: CreditAccountOption.fromPayload(account),
-                categoryId: categoryId!,
-                principal: principal.text,
-                financingCost: fee.text,
-                tenor: tenor,
-                description: description.text,
-                scope: scope,
-                transactionDate: date,
-              );
-          _message('Pembelian disimpan dan menunggu sinkronisasi.');
-        });
-      },
-      fields: (context, setSheetState) => [
-        _gap(
-          TextField(
-            controller: principal,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Pokok'),
-            onChanged: (_) => setSheetState(() {}),
-          ),
-        ),
-        _gap(
-          TextField(
-            controller: fee,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Biaya pembiayaan diketahui',
-            ),
-            onChanged: (_) => setSheetState(() {}),
-          ),
-        ),
-        _gap(
-          TextField(
-            controller: description,
-            decoration: const InputDecoration(labelText: 'Deskripsi'),
-          ),
-        ),
-        _gap(
-          DropdownButtonFormField<String>(
-            initialValue: categoryId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Kategori'),
-            items: [
-              for (final c in expenses)
-                DropdownMenuItem(
-                  value: c['id'] as String,
-                  child: Text('${c['name']}'),
-                ),
-            ],
-            onChanged: (value) => categoryId = value,
-          ),
-        ),
-        _gap(
-          DropdownButtonFormField<int>(
-            initialValue: tenor,
-            decoration: const InputDecoration(labelText: 'Tenor'),
-            items: [
-              for (var i = 1; i <= 36; i++)
-                DropdownMenuItem(value: i, child: Text('$i bulan')),
-            ],
-            onChanged: (value) => setSheetState(() => tenor = value!),
-          ),
-        ),
-        InstallmentPreview(
-          principal: principal.text,
-          fee: fee.text,
-          tenor: tenor,
-        ),
-        FormSection(
-          'Cakupan transaksi',
-          children: [
-            ChoiceCards<String>(
-              options: [
-                if (!householdAccount)
-                  const ChoiceOption(
-                    value: 'PRIVATE',
-                    label: 'Pribadi',
-                    icon: Icons.person_outline,
-                  ),
-                const ChoiceOption(
-                  value: 'HOUSEHOLD',
-                  label: 'Keluarga',
-                  icon: Icons.family_restroom,
-                ),
-              ],
-              value: scope,
-              onChanged: (value) => setSheetState(() {
-                if (!householdAccount) scope = value;
-              }),
-            ),
-          ],
-        ),
-        if (scope == 'PRIVATE') const HintBox(privateSummaryNote),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Tanggal transaksi'),
-          subtitle: Text(DateFormat('dd MMM yyyy', 'id_ID').format(date)),
-          trailing: const Icon(Icons.calendar_month),
-          onTap: () async {
-            final picked = await showDatePicker(
-              context: context,
-              firstDate: DateTime(2000),
-              lastDate: DateTime.now(),
-              initialDate: date,
-            );
-            if (picked != null) setSheetState(() => date = picked);
-          },
-        ),
-      ],
-    );
-  }
-
-  Future<void> _showPayment(Map<String, dynamic> account) async {
-    if (_wallets.isEmpty) {
-      return _message('Tambahkan dompet kas untuk membayar tagihan.');
-    }
-    final amount = TextEditingController(text: '${account['outstanding']}');
-    final description = TextEditingController(
-      text: 'Pembayaran ${account['accountName']}',
-    );
-    String? walletId = _wallets.first['id'] as String?;
-    await _formSheet(
-      title: 'Bayar tagihan',
-      subtitle: '${account['accountName']} · memerlukan koneksi',
-      primaryLabel: 'Bayar',
-      controllers: [amount, description],
-      submit: () async {
-        // Sama seperti dialog lama: tanpa dompet, tutup tanpa membayar.
-        if (walletId == null) return null;
-        return _attempt(() async {
-          await _credit.payBill(
-            accountId: account['id'] as String,
-            sourceWalletId: walletId!,
-            amount: amount.text,
-            description: description.text,
-            paymentDate: DateTime.now(),
-          );
-          _message('Pembayaran dicatat.');
-        });
-      },
-      fields: (context, setSheetState) {
-        final p = context.palette;
-        return [
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              border: Border.all(color: p.track),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Sisa tagihan',
-                    style: TextStyle(fontSize: 12, color: p.muted),
-                  ),
-                ),
-                MoneyText(
-                  account['outstanding'],
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-          _gap(
-            TextField(
-              controller: amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Nominal bayar'),
-            ),
-          ),
-          _gap(
-            DropdownButtonFormField<String>(
-              initialValue: walletId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Bayar dari'),
-              items: [
-                for (final w in _wallets)
-                  DropdownMenuItem(
-                    value: w['id'] as String,
-                    child: Text(
-                      '${w['name']} · ${formatRupiah(w['balance'])}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (value) => walletId = value,
-            ),
-          ),
-          _gap(
-            TextField(
-              controller: description,
-              decoration: const InputDecoration(labelText: 'Keterangan'),
-            ),
-          ),
-          const HintBox(
-            'Pembayaran dialokasikan ke tagihan tertua, lalu proporsional per scope.',
-          ),
-        ];
-      },
     );
   }
 
@@ -1336,6 +1123,16 @@ class _CreditPageState extends ConsumerState<CreditPage> {
 
   Widget _gap(Widget child) =>
       Padding(padding: const EdgeInsets.only(bottom: 10), child: child);
+
+  /// Hands off to the shared form, then reloads what it may have changed.
+  Future<void> _openForm(
+    Future<void> Function(String id)? open,
+    String id,
+  ) async {
+    if (open == null) return;
+    await open(id);
+    if (mounted) await _load();
+  }
 
   Future<void> _run(Future<void> Function() action) async {
     try {

@@ -1,14 +1,10 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/features/credit/data/credit_service.dart';
 import 'package:bekara/features/credit/presentation/credit_page.dart';
 import 'package:bekara/features/finance/data/finance_service.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
-import 'package:bekara/features/finance/presentation/local_finance_providers.dart';
-import 'package:bekara/core/database/app_database.dart';
-import 'package:bekara/features/finance/data/local_finance_writer.dart';
-import 'package:drift/native.dart';
 import 'package:bekara/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -22,14 +18,18 @@ class _FakeCredit implements CreditService {
   Map<String, Object?>? created;
   Object? createError;
   int payCalls = 0;
+  int dashboardCalls = 0;
   List<Map<String, dynamic>> accounts = const [];
 
   @override
-  Future<Map<String, dynamic>> dashboard(String householdId) async => {
-    'accounts': accounts,
-    'forecast': {'personalDue': '0', 'householdReserve': '0'},
-    'nearestDue': null,
-  };
+  Future<Map<String, dynamic>> dashboard(String householdId) async {
+    dashboardCalls++;
+    return {
+      'accounts': accounts,
+      'forecast': {'personalDue': '0', 'householdReserve': '0'},
+      'nearestDue': null,
+    };
+  }
 
   @override
   Future<List<Map<String, dynamic>>> notifications() async => const [];
@@ -91,10 +91,9 @@ class _FakeFinance implements FinanceService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Widget _host(_FakeCredit fake, [LocalFinanceWriter? writer]) => ProviderScope(
+Widget _host(_FakeCredit fake) => ProviderScope(
   overrides: [
     creditServiceProvider.overrideWithValue(fake),
-    if (writer != null) localFinanceWriterProvider.overrideWithValue(writer),
     financeServiceProvider.overrideWithValue(_FakeFinance()),
   ],
   child: MaterialApp(
@@ -254,103 +253,85 @@ void main() {
     expect(find.text('Limit wajib diisi.'), findsOneWidget);
   });
 
-  testWidgets('pay bill uses a sheet and calls payBill once', (t) async {
-    final fake = _FakeCredit()
-      ..accounts = [
-        {
-          'id': 'a1',
-          'accountName': 'BCA Kartu',
-          'providerName': 'BCA',
-          'accountType': 'CREDIT_CARD',
-          'scope': 'HOUSEHOLD',
-          'status': 'ACTIVE',
-          'outstanding': '900000',
-          'remainingLimit': '4100000',
-          'creditLimit': '5000000',
-          'statementDay': 25,
-          'dueDay': 10,
-          'version': 1,
-        },
-      ];
-    await t.pumpWidget(_host(fake));
+  Map<String, dynamic> account() => {
+    'id': 'a1',
+    'walletId': 'cw1',
+    'accountName': 'BCA Kartu',
+    'providerName': 'BCA',
+    'accountType': 'CREDIT_CARD',
+    'scope': 'HOUSEHOLD',
+    'status': 'ACTIVE',
+    'outstanding': '900000',
+    'remainingLimit': '4100000',
+    'creditLimit': '5000000',
+    'statementDay': 25,
+    'dueDay': 10,
+    'version': 1,
+  };
+
+  Widget hostWith(
+    _FakeCredit fake, {
+    Future<void> Function(String)? onRecordPurchase,
+    Future<void> Function(String)? onPayBill,
+  }) => ProviderScope(
+    overrides: [
+      creditServiceProvider.overrideWithValue(fake),
+      financeServiceProvider.overrideWithValue(_FakeFinance()),
+    ],
+    child: MaterialApp(
+      theme: _theme(),
+      home: Scaffold(
+        body: CreditPage(
+          householdId: 'h1',
+          onRecordPurchase: onRecordPurchase,
+          onPayBill: onPayBill,
+        ),
+      ),
+    ),
+  );
+
+  testWidgets('Belanja and Bayar hand the account to the shared form', (
+    t,
+  ) async {
+    final fake = _FakeCredit()..accounts = [account()];
+    final purchases = <String>[];
+    final bills = <String>[];
+    await t.pumpWidget(
+      hostWith(
+        fake,
+        onRecordPurchase: (id) async => purchases.add(id),
+        onPayBill: (id) async => bills.add(id),
+      ),
+    );
     await t.pumpAndSettle();
 
-    expect(find.byIcon(Icons.credit_card), findsWidgets);
     expect(find.byType(HeroBalanceCard), findsOneWidget);
+    await t.ensureVisible(find.text('Belanja'));
+    await t.tap(find.text('Belanja'));
+    await t.pumpAndSettle();
+    expect(purchases, ['cw1']);
+    expect(find.byType(BottomSheet), findsNothing);
 
     await t.ensureVisible(find.text('Bayar'));
     await t.tap(find.text('Bayar'));
     await t.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.text('Bayar tagihan'), findsOneWidget);
-
-    await t.ensureVisible(find.widgetWithText(FilledButton, 'Bayar'));
-    await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(FilledButton, 'Bayar'));
-    await t.pumpAndSettle();
-    expect(fake.payCalls, 1);
+    expect(bills, ['a1']);
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('Pembayaran dicatat.'), findsOneWidget);
+    expect(fake.payCalls, 0);
   });
 
-  testWidgets('private purchase has no privacy choice and is a summary', (
-    t,
-  ) async {
-    final fake = _FakeCredit()
-      ..accounts = [
-        {
-          'id': 'a2',
-          'walletId': 'cw2',
-          'accountName': 'Kartu Rani',
-          'providerName': 'BNI',
-          'accountType': 'CREDIT_CARD',
-          'scope': 'PRIVATE',
-          'status': 'ACTIVE',
-          'outstanding': '0',
-          'remainingLimit': '5000000',
-          'creditLimit': '5000000',
-          'statementDay': 25,
-          'dueDay': 10,
-          'version': 1,
-        },
-      ];
-    await t.binding.setSurfaceSize(const Size(800, 1400));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    final db = AppDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-    await t.pumpWidget(
-      _host(
-        fake,
-        LocalFinanceWriter(db, currentUserId: () => 'u1'),
-      ),
-    );
+  testWidgets('dashboard reloads after the form closes', (t) async {
+    final fake = _FakeCredit()..accounts = [account()];
+    final form = Completer<void>();
+    await t.pumpWidget(hostWith(fake, onRecordPurchase: (_) => form.future));
     await t.pumpAndSettle();
-
-    await t.ensureVisible(find.text('Belanja').first);
-    await t.tap(find.widgetWithText(FilledButton, 'Belanja'));
+    final before = fake.dashboardCalls;
+    await t.ensureVisible(find.text('Belanja'));
+    await t.tap(find.text('Belanja'));
     await t.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.text('Detail pribadi'), findsNothing);
-    expect(find.text('Ringkasan pribadi'), findsNothing);
-    expect(
-      find.text(
-        'Pasangan tetap melihat nominal dan tanggal. Keterangan, kategori, dan dompet disembunyikan.',
-      ),
-      findsOneWidget,
-    );
-
-    await t.enterText(find.widgetWithText(TextField, 'Pokok'), '150000');
-    await t.ensureVisible(find.widgetWithText(FilledButton, 'Catat'));
+    expect(fake.dashboardCalls, before);
+    form.complete();
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(FilledButton, 'Catat'));
-    await t.pumpAndSettle();
-    final queued = await db.select(db.pendingMutations).get();
-    expect(queued.single.operation, 'post_credit_purchase');
-    final payload =
-        (jsonDecode(queued.single.payloadJson)['params'] as Map)['payload']
-            as Map;
-    expect(payload['scope'], 'PRIVATE');
-    expect(payload['privacyMode'], 'PRIVATE_SUMMARY');
+    expect(fake.dashboardCalls, before + 1);
   });
 }
