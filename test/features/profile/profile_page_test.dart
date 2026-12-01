@@ -387,8 +387,8 @@ void main() {
       expect(household.calls, isEmpty);
       expect(
         find.text(
-          'Ada 1 transaksi belum terkirim. Sambungkan internet dulu, lalu '
-          'coba lagi.',
+          'Ada 1 transaksi belum terkirim. Sambungkan internet dulu agar '
+          'tidak hilang.',
         ),
         findsOneWidget,
       );

@@ -397,10 +397,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   Future<void> _logout() async {
     final userId = ref.read(currentUserIdProvider);
     final unsent = userId == null
-        ? 0
-        : await unsentCountFor(ref.read(appDatabaseProvider), userId);
+        ? const UnsentChanges(waiting: 0, refused: 0)
+        : await unsentFor(ref.read(appDatabaseProvider), userId);
     if (!mounted) return;
-    if (unsent == 0) {
+    if (unsent.total == 0) {
       await ref.read(authServiceProvider)?.signOut();
       return;
     }
@@ -408,10 +408,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Belum bisa keluar'),
-        content: Text(
-          'Ada $unsent transaksi belum terkirim. Sambungkan internet dulu '
-          'agar tidak hilang.',
-        ),
+        content: Text(unsent.signOutMessage()),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -1409,7 +1406,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                 correctedAmount: amount.text,
                 reason: reason.text,
                 description: description.text,
-                correctionDate: DateTime.now(),
+                // The fix belongs to the day of the original, so reports
+                // and periods keep it where it happened.
+                correctionDate: row.transactionDate,
               );
         } catch (failure) {
           _sheetError(error, _writeError(failure));

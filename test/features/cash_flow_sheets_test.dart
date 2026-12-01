@@ -247,6 +247,35 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
   });
 
+  testWidgets('skipping an occurrence says so', (t) async {
+    final fake = _FakeCashFlow();
+    await t.pumpWidget(
+      _host(
+        fake,
+        obligations: [
+          {
+            'name': 'Listrik PLN',
+            'occurrenceId': 'o1',
+            'dueDate': '2026-12-05',
+            'frequency': 'MONTHLY',
+            'status': 'PENDING',
+            'estimatedAmount': '250000',
+            'actualAmount': null,
+          },
+        ],
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Listrik PLN'));
+    expect(find.text('2026-12-05 · Bulanan · Menunggu'), findsOneWidget);
+    await t.tap(find.text('Listrik PLN'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Lewati'));
+    await t.pumpAndSettle();
+    expect(fake.resolveCalls, 1);
+    expect(find.text('Tagihan dilewati.'), findsOneWidget);
+  });
+
   testWidgets('cash flow shows Laporan action and no Backup/CSV', (t) async {
     var reports = 0;
     await t.pumpWidget(
@@ -321,11 +350,10 @@ void main() {
     expect(find.text('Sinkronkan'), findsNothing);
     expect(find.textContaining('Sinkron otomatis'), findsOneWidget);
     expect(find.textContaining('Auto-lock'), findsNothing);
-    await t.tap(find.byType(PopupMenuButton<String>));
-    await t.pumpAndSettle();
-    expect(find.text('Tandai sudah direview'), findsNothing);
-    expect(find.text('Tutup dan kunci'), findsNothing);
-    expect(find.text('Lihat laporan koreksi'), findsOneWidget);
+    // Periods no longer close, so their old menu (review, lock, and the
+    // "after closing" correction report) is gone entirely.
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(find.text('Lihat laporan koreksi'), findsNothing);
   });
 
   testWidgets('section request scrolls to recurring', (t) async {

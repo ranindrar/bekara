@@ -230,6 +230,41 @@ void main() {
     expect(service.signOuts, 0);
   });
 
+  testWidgets('refused changes on the lock screen ask to fix them', (t) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db
+        .into(db.pendingMutations)
+        .insert(
+          PendingMutationsCompanion.insert(
+            clientReferenceId: 'r1',
+            operation: 'post_transaction',
+            payloadJson: '{"params":{}}',
+            ownerUserId: const Value('me'),
+            syncStatus: const Value('SYNC_FAILED'),
+          ),
+        );
+    final service = _FakeAuthService();
+    await _pump(
+      t,
+      initial: _locked,
+      auth: FakeAuthenticator(result: false),
+      authService: service,
+      database: db,
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keluar dari akun'));
+    await t.pumpAndSettle();
+    expect(service.signOuts, 0);
+    expect(
+      find.text(
+        'Ada 1 perubahan ditolak server. Buka kunci, lalu ubah atau buang '
+        'dulu di tab Transaksi.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('failed sign out keeps the lock', (t) async {
     final service = _FakeAuthService()..fail = true;
     await _pump(

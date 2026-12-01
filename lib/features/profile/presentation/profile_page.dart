@@ -101,8 +101,7 @@ class _ProfileBody extends ConsumerWidget {
               subtitle: _periodSubtitle(data, day),
               onTap: () => showHouseholdPeriodSheet(context, ref, day),
             ),
-          if (ref.watch(householdMembersProvider).valueOrNull?.canLeave ==
-              true)
+          if (ref.watch(householdMembersProvider).valueOrNull?.canLeave == true)
             _Row(
               icon: Icons.logout,
               title: 'Tinggalkan keluarga ini',

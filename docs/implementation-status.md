@@ -277,3 +277,14 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 - `accept_invitation` kini mengaktifkan lagi keanggotaan lama bila orang yang pernah keluar diundang kembali ke keluarga yang sama.
 - Migration `202612010006_household_members.sql` **belum dideploy** ke production.
 - Verifikasi: 484 flutter test, 294 pgTAP (14 file) lokal, `flutter analyze` bersih.
+
+## Perapian sebelum dipakai berdua — 1 Desember 2026 (branch `fix/polish`)
+
+- "Keluar dari akun" di layar kunci kini memakai pengecekan antrean yang sama dengan Keluar di Pengaturan.
+- Pesan "Belum bisa keluar" membedakan transaksi yang belum terkirim (sambungkan internet) dari perubahan yang ditolak server (ubah atau buang di tab Transaksi).
+- Koreksi transaksi memakai tanggal transaksi asli, bukan tanggal hari ini.
+- Status dari server (SAFE, OVERDUE, ISSUED, MONTHLY, PRIVATE, dll.) tampil dalam Bahasa Indonesia lewat `statusLabel`.
+- Menu periode "Lihat laporan koreksi" (sisa fitur kunci periode) dihapus, termasuk "Restore cache dari JSON" yang hanya bisa dibuka dari sana.
+- Subtitle Dompet di Pengaturan tidak lagi menyebut visibilitas.
+- Konfirmasi untuk aksi yang tadinya diam: Bayar tagihan, lewati/jadwal ulang tagihan rutin, lepas dana, salin CSV/JSON.
+- Verifikasi: 491 flutter test, `flutter analyze` bersih.

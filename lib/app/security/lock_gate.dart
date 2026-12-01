@@ -107,8 +107,8 @@ class LockScreen extends ConsumerStatefulWidget {
 class _LockScreenState extends ConsumerState<LockScreen> {
   bool _signingOut = false;
 
-  /// Unsent changes that blocked the last "Keluar dari akun" (0 = none).
-  int _unsent = 0;
+  /// Unsent changes that blocked the last "Keluar dari akun" (null = none).
+  UnsentChanges? _unsent;
 
   @override
   void initState() {
@@ -130,17 +130,17 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     // yet would be set aside on this phone. If they cannot be counted, stay
     // signed in rather than risk them.
     final userId = service.currentUserId;
-    int unsent;
+    UnsentChanges unsent;
     try {
       unsent = userId == null
-          ? 0
-          : await unsentCountFor(ref.read(appDatabaseProvider), userId);
+          ? const UnsentChanges(waiting: 0, refused: 0)
+          : await unsentFor(ref.read(appDatabaseProvider), userId);
     } on Object {
       if (mounted) setState(() => _signingOut = false);
       return;
     }
     if (!mounted) return;
-    if (unsent > 0) {
+    if (unsent.total > 0) {
       // The lock screen sits above the Navigator, so no dialog: the reason
       // is shown in place, next to "Buka kunci".
       setState(() {
@@ -207,7 +207,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                   onPressed: _signingOut ? null : _signOut,
                   child: const Text('Keluar dari akun'),
                 ),
-                if (_unsent > 0) ...[
+                if (_unsent case final unsent?) ...[
                   const SizedBox(height: 12),
                   Text(
                     'Belum bisa keluar',
@@ -219,8 +219,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Ada $_unsent transaksi belum terkirim. Buka kunci dan '
-                    'sambungkan internet dulu agar tidak hilang.',
+                    unsent.signOutMessage(locked: true),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: p.muted),
                   ),

@@ -27,6 +27,9 @@ Future<void> showBackupSheet(BuildContext context, WidgetRef ref) async {
     return;
   }
   if (!context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  void copied(String text) =>
+      messenger.showSnackBar(SnackBar(content: Text(text)));
   await BekaraSheet.show<void>(
     context,
     title: 'Backup dan export',
@@ -45,6 +48,7 @@ Future<void> showBackupSheet(BuildContext context, WidgetRef ref) async {
               child: OutlinedButton.icon(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: csv));
+                  copied('CSV disalin.');
                 },
                 icon: const Icon(Icons.table_chart_outlined),
                 label: const Text('Salin CSV'),
@@ -55,6 +59,7 @@ Future<void> showBackupSheet(BuildContext context, WidgetRef ref) async {
               child: FilledButton.tonalIcon(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: json));
+                  copied('Backup JSON disalin.');
                 },
                 icon: const Icon(Icons.data_object),
                 label: const Text('Salin JSON'),
