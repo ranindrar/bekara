@@ -3,6 +3,7 @@ import 'package:bekara/core/database/app_database.dart';
 import 'package:bekara/core/providers/core_providers.dart';
 import 'package:bekara/core/sync/sync_engine.dart';
 import 'package:bekara/features/cash_flow/presentation/cash_flow_page.dart';
+import 'package:bekara/features/finance/presentation/categories_page.dart';
 import 'package:bekara/features/finance/presentation/finance_home_page.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
 import 'package:bekara/features/household/presentation/household_gate.dart';
@@ -241,6 +242,19 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Saldo awal'), findsOneWidget);
+  });
+
+  localTestWidgets('Pengaturan → Kategori opens categories page', (t) async {
+    await _pumpHome(t);
+    await _openTab(t, 'Pengaturan');
+    await t.tap(find.text('Kategori'));
+    await t.pumpAndSettle();
+
+    expect(find.byType(CategoriesPage), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Kategori'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    // No server in this test: the list cannot load.
+    expect(find.text('Daftar kategori butuh internet.'), findsOneWidget);
   });
 
   localTestWidgets('long-press wallet opens reconcile sheet', (t) async {

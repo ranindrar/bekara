@@ -288,3 +288,10 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 - Subtitle Dompet di Pengaturan tidak lagi menyebut visibilitas.
 - Konfirmasi untuk aksi yang tadinya diam: Bayar tagihan, lewati/jadwal ulang tagihan rutin, lepas dana, salin CSV/JSON.
 - Verifikasi: 491 flutter test, `flutter analyze` bersih.
+
+## Kelola kategori — 2 Desember 2026 (branch `feat/category-management`)
+
+- **Server:** migration `202612020001_category_management.sql` menambah RPC `update_category` (ganti nama, ubah sifat, sembunyikan, tampilkan lagi; concurrency lewat `version`), `list_all_categories` (aktif dan tersembunyi), serta kategori terkunci "Gaji" dan "Biaya kredit". Sembunyikan ditolak bila kategori masih dipakai tagihan rutin aktif. `list_categories` tidak diubah.
+- **HP:** Pengaturan → Kategori kini membuka layar "Kategori" (bagian Pengeluaran, Pemasukan, dan Tersembunyi bila ada). Ketuk kategori → sheet "Ubah kategori" (Nama, Sifat untuk pengeluaran, Simpan, Sembunyikan dengan konfirmasi). Ketuk kategori tersembunyi → "Tampilkan lagi". Kategori terkunci bergembok dengan keterangan "Dipakai fitur lain". Tombol "+" membuka sheet "Tambah kategori" yang sama seperti sebelumnya. Layar ini membaca server langsung; tanpa internet tampil "Daftar kategori butuh internet." dengan tombol "Coba lagi". Setelah berhasil, daftar dimuat ulang dan sinkronisasi diminta.
+- Migration `202612020001_category_management.sql` **belum dideploy** ke production.
+- Verifikasi: 507 flutter test, 342 pgTAP (15 file) lokal, `flutter analyze` bersih.
