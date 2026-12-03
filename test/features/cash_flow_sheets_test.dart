@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bekara/app/theme.dart';
+import 'package:bekara/features/auth/presentation/auth_controller.dart';
 import 'package:bekara/features/cash_flow/data/cash_flow_service.dart';
 import 'package:bekara/features/cash_flow/presentation/cash_flow_page.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
@@ -10,6 +11,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+
+class _FakeUser extends CurrentUserIdNotifier {
+  @override
+  String? build() => 'u1';
+}
+
+final _wallets = <Map<String, dynamic>>[
+  {'id': 'w1', 'name': 'BCA', 'active': true, 'ownerId': 'u1'},
+  {'id': 'w2', 'name': 'Dana', 'active': true, 'ownerId': 'u1'},
+  {'id': 'w3', 'name': 'Dompet Istri', 'active': true, 'ownerId': 'u2'},
+];
 
 ThemeData _theme() => buildAppTheme(paletteFor(BekaraThemeId.jingga));
 
@@ -58,6 +70,8 @@ class _FakeCashFlow implements CashFlowService {
       'walletId': walletId,
       'categoryId': categoryId,
       'scope': scope,
+      'kind': kind,
+      'destinationWalletId': destinationWalletId,
       'frequency': frequency,
       'estimatedAmount': estimatedAmount,
     };
@@ -71,6 +85,7 @@ Map<String, dynamic> _data({
   List<Map<String, dynamic>> obligations = const [],
   List<Map<String, dynamic>> funds = const [],
   List<Map<String, dynamic>> periods = const [],
+  List<Map<String, dynamic>>? wallets,
 }) => {
   'periods': [...periods],
   'forecast': <String, dynamic>{
@@ -84,9 +99,11 @@ Map<String, dynamic> _data({
   },
   'funds': funds,
   'obligations': obligations,
-  'wallets': <Map<String, dynamic>>[
-    {'id': 'w1', 'name': 'BCA', 'availableBalance': '100000'},
-  ],
+  'wallets':
+      wallets ??
+      <Map<String, dynamic>>[
+        {'id': 'w1', 'name': 'BCA', 'availableBalance': '100000'},
+      ],
   'categories': <Map<String, dynamic>>[
     {'id': 'c1', 'name': 'Listrik'},
   ],
@@ -98,11 +115,13 @@ Map<String, dynamic> _data({
 Widget _host(
   _FakeCashFlow fake, {
   List<Map<String, dynamic>> obligations = const [],
+  List<Map<String, dynamic>>? wallets,
 }) => ProviderScope(
   overrides: [
+    currentUserIdProvider.overrideWith(_FakeUser.new),
     cashFlowServiceProvider.overrideWithValue(fake),
     cashFlowDataProvider.overrideWith(
-      (ref) async => _data(obligations: obligations),
+      (ref) async => _data(obligations: obligations, wallets: wallets),
     ),
   ],
   child: MaterialApp(
@@ -152,8 +171,149 @@ Future<void> _openObligation(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
+Future<void> _chooseTransfer(WidgetTester t) async {
+  await t.tap(find.text('Transfer'));
+  await t.pumpAndSettle();
+}
+
+Future<void> _save(WidgetTester t) async {
+  await t.ensureVisible(find.text('Simpan'));
+  await t.pumpAndSettle();
+  await t.tap(find.text('Simpan'));
+  await t.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
+
+  testWidgets('obligation sheet defaults to Pengeluaran and shows category', (
+    t,
+  ) async {
+    await t.pumpWidget(_host(_FakeCashFlow(), wallets: _wallets));
+    await t.pumpAndSettle();
+    await _openObligation(t);
+
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is ChoiceCards<String> &&
+            w.value == 'EXPENSE' &&
+            w.options.any((o) => o.label == 'Pengeluaran') &&
+            w.options.any((o) => o.label == 'Transfer'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Kategori'), findsOneWidget);
+    expect(find.text('UNTUK'), findsOneWidget);
+    expect(find.text('Ke dompet'), findsNothing);
+  });
+
+  testWidgets(
+    'choosing Transfer hides category and untuk-scope, shows Dompet tujuan and saves kind TRANSFER with destinationWalletId, categoryId null',
+    (t) async {
+      final fake = _FakeCashFlow();
+      await t.pumpWidget(_host(fake, wallets: _wallets));
+      await t.pumpAndSettle();
+      await _openObligation(t);
+      await _chooseTransfer(t);
+
+      expect(find.text('Kategori'), findsNothing);
+      expect(find.text('UNTUK'), findsNothing);
+      expect(find.text('Dari dompet'), findsOneWidget);
+      expect(find.text('Ke dompet'), findsOneWidget);
+      expect(
+        find.text('Pengingat transfer; transfer tercatat saat dibayar.'),
+        findsOneWidget,
+      );
+
+      await t.enterText(
+        find.widgetWithText(TextField, 'Nama tagihan'),
+        'Tabungan',
+      );
+      await t.enterText(find.widgetWithText(TextField, 'Estimasi'), '500000');
+      await _save(t);
+
+      expect(fake.obligation?['kind'], 'TRANSFER');
+      expect(fake.obligation?['walletId'], 'w1');
+      expect(fake.obligation?['destinationWalletId'], 'w2');
+      expect(fake.obligation?['categoryId'], isNull);
+      expect(fake.obligation?['scope'], 'HOUSEHOLD');
+    },
+  );
+
+  testWidgets('Transfer sheet lists partner wallets under Dompet pasangan', (
+    t,
+  ) async {
+    await t.pumpWidget(_host(_FakeCashFlow(), wallets: _wallets));
+    await t.pumpAndSettle();
+    await _openObligation(t);
+    await _chooseTransfer(t);
+
+    await t.tap(find.text('Dana'));
+    await t.pumpAndSettle();
+    expect(find.text('Dompetku'), findsOneWidget);
+    expect(find.text('Dompet pasangan'), findsOneWidget);
+    expect(find.text('Dompet Istri'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Transfer with the same source and destination is rejected with inline error',
+    (t) async {
+      final fake = _FakeCashFlow();
+      await t.pumpWidget(_host(fake, wallets: _wallets));
+      await t.pumpAndSettle();
+      await _openObligation(t);
+      await _chooseTransfer(t);
+      await t.enterText(
+        find.widgetWithText(TextField, 'Nama tagihan'),
+        'Tabungan',
+      );
+      await t.enterText(find.widgetWithText(TextField, 'Estimasi'), '500000');
+
+      // Pick BCA (w1) as destination; it equals the default source BCA.
+      await t.tap(find.text('Dana'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('BCA').last);
+      await t.pumpAndSettle();
+      await _save(t);
+
+      expect(fake.obligation, isNull);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('Dompet tujuan harus berbeda.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('baris daftar transfer menampilkan arrow dan dompet tujuan', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      _host(
+        _FakeCashFlow(),
+        wallets: _wallets,
+        obligations: [
+          {
+            'name': 'Tabungan',
+            'occurrenceId': 'o1',
+            'dueDate': '2026-12-05',
+            'frequency': 'MONTHLY',
+            'status': 'PENDING',
+            'estimatedAmount': '500000',
+            'actualAmount': null,
+            'kind': 'TRANSFER',
+            'destinationWallet': 'Dana',
+            'destinationWalletId': 'w2',
+            'category': null,
+          },
+        ],
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Tabungan'));
+    expect(
+      find.text('→ Dana · 2026-12-05 · Bulanan · Menunggu'),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('recurring obligation sheet uses choice cards for frequency', (
     t,

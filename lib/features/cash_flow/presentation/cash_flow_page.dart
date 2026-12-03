@@ -10,6 +10,7 @@ import '../../finance/data/finance_service.dart';
 import '../../finance/data/personal_period_store.dart';
 import '../../finance/presentation/filter_providers.dart';
 import '../../finance/domain/finance_validation.dart';
+import '../../finance/domain/transaction_selection.dart';
 import '../../../ui/ui.dart';
 import '../../household/domain/household_context.dart';
 import '../../notifications/data/recurring_occurrence_cache.dart';
@@ -325,7 +326,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                             ),
                             title: Text(item['name'] as String),
                             subtitle: Text(
-                              '${item['dueDate']} · ${statusLabel(item['frequency'])} · ${statusLabel(item['status'])}',
+                              '${item['kind'] == 'TRANSFER' ? '→ ${item['destinationWallet']} · ' : ''}${item['dueDate']} · ${statusLabel(item['frequency'])} · ${statusLabel(item['status'])}',
                             ),
                             trailing: MoneyText(
                               item['actualAmount'] ?? item['estimatedAmount'],
@@ -606,36 +607,138 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     final wallets = data['wallets'] as List<Map<String, dynamic>>;
     final categories = data['categories'] as List<Map<String, dynamic>>;
     if (wallets.isEmpty || categories.isEmpty) return;
+    final userId = ref.read(currentUserIdProvider) ?? '';
+    // Transfer sources are the user's own wallets only.
+    final ownWallets = TransactionSelection.transferSources(wallets, userId);
+    final groups = TransactionSelection.transferDestinationGroups(
+      wallets,
+      userId,
+      null,
+    );
+    var kind = 'EXPENSE';
     var walletId = wallets.first['id'] as String;
     var categoryId = categories.first['id'] as String;
+    String? destinationId;
     var frequency = 'MONTHLY';
     var scope = 'HOUSEHOLD';
     var dueDate = DateTime.now();
     final name = TextEditingController();
     final amount = TextEditingController();
+    bool isTransfer() => kind == 'TRANSFER';
+    List<DropdownMenuItem<String>> destinationItems() {
+      DropdownMenuItem<String> header(String key, String label) =>
+          DropdownMenuItem(
+            value: key,
+            enabled: false,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: context.palette.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+      DropdownMenuItem<String> item(Map<String, dynamic> wallet) =>
+          DropdownMenuItem(
+            value: wallet['id'] as String,
+            child: Text(
+              wallet['name'] as String,
+              overflow: TextOverflow.ellipsis,
+            ),
+          );
+      return [
+        if (groups.mine.isNotEmpty) ...[
+          header('group:mine', 'Dompetku'),
+          ...groups.mine.map(item),
+        ],
+        if (groups.partner.isNotEmpty) ...[
+          header('group:partner', 'Dompet pasangan'),
+          ...groups.partner.map(item),
+        ],
+      ];
+    }
+
     await _formSheet(
       title: 'Tambah tagihan rutin',
-      subtitle: 'Pengingat tagihan; pengeluaran tercatat saat dibayar.',
       primaryLabel: 'Simpan',
       controllers: [name, amount],
-      submit: () => _attempt(
-        () => ref
+      submit: () => _attempt(() {
+        final billName = FinanceValidation.requiredText(
+          name.text,
+          'Nama tagihan',
+          minLength: 2,
+        );
+        if (isTransfer()) {
+          if (destinationId == null) {
+            throw const FormatException('Pilih dompet tujuan.');
+          }
+          if (destinationId == walletId) {
+            throw const FormatException('Dompet tujuan harus berbeda.');
+          }
+        }
+        return ref
             .read(cashFlowServiceProvider)
             .saveObligation(
-              name: FinanceValidation.requiredText(
-                name.text,
-                'Nama tagihan',
-                minLength: 2,
-              ),
+              name: billName,
               walletId: walletId,
-              categoryId: categoryId,
-              scope: scope,
+              kind: kind,
+              categoryId: isTransfer() ? null : categoryId,
+              destinationWalletId: isTransfer() ? destinationId : null,
+              scope: isTransfer() ? 'HOUSEHOLD' : scope,
               frequency: frequency,
               estimatedAmount: FinanceValidation.normalizeAmount(amount.text),
               nextDueDate: dueDate,
-            ),
-      ),
+            );
+      }),
       fields: (context, setSheetState) => [
+        // The sheet subtitle is static, so the kind-dependent one lives here.
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            isTransfer()
+                ? 'Pengingat transfer; transfer tercatat saat dibayar.'
+                : 'Pengingat tagihan; pengeluaran tercatat saat dibayar.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: context.palette.muted),
+          ),
+        ),
+        FormSection(
+          'Jenis',
+          children: [
+            ChoiceCards<String>(
+              options: const [
+                ChoiceOption(
+                  value: 'EXPENSE',
+                  label: 'Pengeluaran',
+                  icon: Icons.receipt_long,
+                ),
+                ChoiceOption(
+                  value: 'TRANSFER',
+                  label: 'Transfer',
+                  icon: Icons.swap_horiz,
+                ),
+              ],
+              value: kind,
+              onChanged: (value) => setSheetState(() {
+                kind = value;
+                if (isTransfer()) {
+                  scope = 'HOUSEHOLD';
+                  if (!ownWallets.any((w) => w['id'] == walletId) &&
+                      ownWallets.isNotEmpty) {
+                    walletId = ownWallets.first['id'] as String;
+                  }
+                  destinationId ??= groups.mine
+                      .followedBy(groups.partner)
+                      .map((w) => w['id'] as String)
+                      .where((id) => id != walletId)
+                      .firstOrNull;
+                }
+              }),
+            ),
+          ],
+        ),
         FormSection(
           'Tagihan',
           children: [
@@ -672,23 +775,32 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
             ),
           ],
         ),
-        FormSection(
-          'Untuk',
-          children: [
-            ChoiceCards<String>(
-              options: _scopeOptions,
-              value: scope,
-              onChanged: (value) => setSheetState(() => scope = value),
-            ),
-          ],
-        ),
+        if (!isTransfer())
+          FormSection(
+            'Untuk',
+            children: [
+              ChoiceCards<String>(
+                options: _scopeOptions,
+                value: scope,
+                onChanged: (value) => setSheetState(() => scope = value),
+              ),
+            ],
+          ),
         FormSection(
           'Dibayar dari',
           children: [
             DropdownButtonFormField<String>(
-              initialValue: walletId,
-              decoration: const InputDecoration(labelText: 'Dompet'),
-              items: wallets
+              key: ValueKey('source-$kind'),
+              initialValue:
+                  (isTransfer() ? ownWallets : wallets).any(
+                    (w) => w['id'] == walletId,
+                  )
+                  ? walletId
+                  : null,
+              decoration: InputDecoration(
+                labelText: isTransfer() ? 'Dari dompet' : 'Dompet',
+              ),
+              items: (isTransfer() ? ownWallets : wallets)
                   .map(
                     (item) => DropdownMenuItem(
                       value: item['id'] as String,
@@ -696,22 +808,39 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                     ),
                   )
                   .toList(),
-              onChanged: (value) => walletId = value!,
+              onChanged: (value) => setSheetState(() => walletId = value!),
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: categoryId,
-              decoration: const InputDecoration(labelText: 'Kategori'),
-              items: categories
-                  .map(
-                    (item) => DropdownMenuItem(
-                      value: item['id'] as String,
-                      child: Text(item['name'] as String),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) => categoryId = value!,
-            ),
+            if (isTransfer())
+              if (groups.mine.isEmpty && groups.partner.isEmpty)
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.info_outline),
+                  title: Text('Tidak ada dompet tujuan yang tersedia.'),
+                )
+              else
+                DropdownButtonFormField<String>(
+                  initialValue: destinationId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Ke dompet'),
+                  items: destinationItems(),
+                  onChanged: (value) =>
+                      setSheetState(() => destinationId = value),
+                )
+            else
+              DropdownButtonFormField<String>(
+                initialValue: categoryId,
+                decoration: const InputDecoration(labelText: 'Kategori'),
+                items: categories
+                    .map(
+                      (item) => DropdownMenuItem(
+                        value: item['id'] as String,
+                        child: Text(item['name'] as String),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) => categoryId = value!,
+              ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.event),
