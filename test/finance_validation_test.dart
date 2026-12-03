@@ -21,6 +21,31 @@ void main() {
     });
   });
 
+  group('correction date guard', () {
+    test('rejects dates after tomorrow, accepts up to tomorrow', () {
+      final now = DateTime(2026, 12, 1, 23, 0);
+      expect(
+        () => FinanceValidation.ensureNotFarFuture(DateTime(2026, 12, 3), now),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'Tanggal tidak boleh lebih dari besok.',
+          ),
+        ),
+      );
+      FinanceValidation.ensureNotFarFuture(DateTime(2026, 12, 2, 18), now);
+      FinanceValidation.ensureNotFarFuture(DateTime(2026, 11, 1), now);
+    });
+
+    test('maps the server date error', () {
+      expect(
+        FinanceValidation.friendlyError(Exception('VALIDATION_ERROR: date')),
+        'Tanggal tidak boleh lebih dari besok.',
+      );
+    });
+  });
+
   group('safe error messages', () {
     test('maps authorization and concurrency errors', () {
       expect(

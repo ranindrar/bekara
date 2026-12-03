@@ -30,3 +30,9 @@
 - Laporan: `_TotalCard` jadi `BekaraCard`, `SegmentedPills` (menggantikan `SegmentedButton`), bagan dan legenda dalam `BekaraCard`, batang atas radius 9, persen legenda dalam `Pill`, nominal legenda `FittedBox`. `category_report.dart` dan logika tidak diubah; `palette.series` tetap.
 - Tes: 651 lulus (+7: kartu kredit, limit terlampaui, 4 tema pada 360px, Laporan 360px semua tema). `flutter analyze` bersih.
 - Deviasi: `ReportCategoryPage` tidak memakai `GroupedSection` (daftar memakai `TransactionRow` kartu hasil restyle Tugas 5); teks "Limit terlampaui" kini berupa pil (bukan baris teks merah); ikon di tombol segmen bagan dihapus.
+
+## Tugas 7: Penjaga tanggal koreksi
+- Migrasi `202612030003_correct_transaction_date_guard.sql` (salinan `correct_transaction` + tolak `new_date > current_date + 1` bila `corrected > 0` dengan `VALIDATION_ERROR: date`); pgTAP `edit_transaction.sql` plan 24 -> 31; klien: `FinanceValidation.ensureNotFarFuture` + pemetaan `VALIDATION_ERROR: date`, dipanggil `recordEdit`.
+- Verifikasi DB lokal (container `supabase_db_Bekara`, begin + migrasi + tes + rollback, DB lokal tidak diubah): `edit_transaction` 31/31, `period_unlock` 9/9, `sync_pull` 50/50 ok, 0 not ok.
+- Tes: 654 lulus (+3). `flutter analyze` bersih.
+- Deviasi: Docker Desktop dimulai manual (container sudah ada, `supabase start` tidak dijalankan). DB lokal baru sampai `202612020002`; migrasi `202612030001/2` tidak dipasang saat verifikasi (tidak dibutuhkan tes tersebut).
