@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bekara — mockup modern (gaya Cashew + Monekin, tema Jingga)</title>
+<style>
+:root{--bg:#FFF8EF;--card:#fff;--ink:#3A2A1E;--muted:#8A6F5B;--soft:#FFE6CC;--track:#F3E6D6;--accent:#E07A3F;--accent2:#F2A541;--accentInk:#9B5619;--number:#2D6A5F;--income:#2E7D5B;--expense:#C2571A;--error:#B3261E;--page:#EFE7DC}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);font:14px/1.4 system-ui,"Segoe UI",sans-serif;color:var(--ink);padding:24px}
+h1{font-size:20px;margin:0 0 4px}.lead{color:var(--muted);max-width:820px;margin:0 0 20px}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-bottom:30px}
+.col{width:320px}.cap{font-weight:700;margin:0 0 2px}.sub{color:var(--muted);font-size:12.5px;margin:0 0 10px;min-height:48px}
+.src{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accentInk);margin-right:4px}
+.phone{width:320px;height:660px;background:var(--bg);border-radius:30px;border:8px solid #2b2420;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.top{padding:14px 18px 6px;font-weight:800;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+.scroll{flex:1;overflow:auto;padding-bottom:70px}
+.nav{display:flex;border-top:1px solid var(--track);background:#fff}
+.nav div{flex:1;text-align:center;font-size:10px;padding:7px 0;color:var(--muted)}.nav .on{color:var(--accentInk);font-weight:700}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.card{background:var(--card);border-radius:20px;margin:0 14px 10px;padding:14px 16px;box-shadow:0 2px 8px #6b3d1a14}
+.hero{border-radius:24px;margin:2px 14px 10px;padding:16px;color:#fff;background:linear-gradient(135deg,#E07A3F,#F2A541);position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:#ffffff26}
+.hero small{opacity:.9;letter-spacing:.04em;font-size:11.5px;text-transform:uppercase;font-weight:700}
+.hero b{font-size:30px;display:block;margin:2px 0}.hero span{font-size:12.5px;opacity:.95}
+/* period bar (Cashew) */
+.pbar{position:relative;height:14px;background:var(--track);border-radius:99px;margin:26px 0 6px}
+.pbar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--number)}
+.today{position:absolute;top:-22px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:10.5px;padding:1px 7px;border-radius:7px}
+.today:after{content:"";position:absolute;left:50%;top:100%;margin-left:-3px;border:3px solid transparent;border-top-color:var(--ink)}
+.dates{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.two{display:flex;gap:10px;margin:0 14px 10px}.two .card{margin:0;flex:1;padding:12px 14px}
+.k{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
+.k .d{width:24px;height:24px;border-radius:8px;display:grid;place-items:center}
+.big{font-size:19px;font-weight:800;margin:6px 0 4px}
+.pill{display:inline-block;font-size:11px;border-radius:99px;padding:2px 8px;font-weight:700}
+.pg{background:#dff2e8;color:var(--income)}.pr{background:#fde4e1;color:var(--error)}.po{background:var(--soft);color:var(--accentInk)}
+.sh{display:flex;justify-content:space-between;align-items:center;padding:8px 18px 6px;font-weight:800;font-size:15px}.sh a{color:var(--accentInk);font-weight:600;font-size:12.5px}
+.b{display:flex;align-items:center;gap:12px;padding:8px 0}.b+.b{border-top:1px solid var(--track)}
+.ring{--p:60;--c:var(--number);width:44px;height:44px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--track) 0);display:grid;place-items:center;flex:none}
+.ring em{width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center;font-style:normal;font-size:17px}
+.b .t{flex:1;min-width:0}.b .t b{display:block}.b .t span{font-size:12px;color:var(--muted)}
+.b .a{text-align:right;font-weight:700}.b .a small{display:block;color:var(--muted);font-weight:500}
+.mini{height:6px;background:var(--track);border-radius:9px;margin-top:5px;overflow:hidden}.mini i{display:block;height:100%;border-radius:9px}
+/* floating period selector (Monekin) */
+.psel{position:absolute;left:14px;right:14px;bottom:62px;background:var(--ink);color:#fff;border-radius:99px;padding:11px 18px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:13.5px;box-shadow:0 6px 16px #0004}
+.psel small{opacity:.7;font-weight:500}
+.seg{display:flex;background:var(--track);border-radius:99px;margin:0 14px 10px;padding:3px}
+.seg div{flex:1;text-align:center;padding:6px;border-radius:99px;font-size:12.5px;color:var(--muted)}.seg .on{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 3px #0002}
+.acts{display:flex;gap:8px;margin:0 14px 10px;overflow:hidden}
+.act{flex:1;background:#fff;border-radius:16px;text-align:center;padding:10px 2px;font-size:11.5px;font-weight:600;color:var(--accentInk);box-shadow:0 2px 8px #6b3d1a14}
+.act .ic{width:34px;height:34px;border-radius:12px;background:var(--soft);margin:0 auto 4px;display:grid;place-items:center}
+.scrim{position:absolute;inset:0;background:#0007}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:26px 26px 0 0;padding:10px 0 16px}
+.grab{width:36px;height:4px;border-radius:9px;background:var(--track);margin:0 auto 10px}
+.pi{display:flex;align-items:center;gap:12px;padding:11px 18px}.pi+.pi{border-top:1px solid var(--track)}
+.pi .t{flex:1}.pi .t b{display:block}.pi .t span{font-size:12px;color:var(--muted)}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--track)}.radio.on{border:6px solid var(--accent)}
+.prof{display:flex;align-items:center;gap:14px;margin:0 14px 12px;padding:14px;border-radius:22px;background:linear-gradient(135deg,#FFE6CC,#fff);box-shadow:0 2px 8px #6b3d1a14}
+.av{width:50px;height:50px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:800;font-size:20px}
+.gh{padding:6px 20px 4px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.grp{margin:0 14px 10px;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 2px 8px #6b3d1a14}
+.li{display:flex;align-items:center;gap:12px;padding:11px 14px}.li+.li{border-top:1px solid var(--track)}
+.li .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none}
+.li .t{flex:1}.li .t b{display:block;font-weight:600}.li .t span{font-size:12px;color:var(--muted)}.li .chev{color:var(--muted)}
+.c1{background:#FFE6CC;color:#9B5619}.c2{background:#DDF0E6;color:#2D6A5F}.c3{background:#E6E8FF;color:#4a4fb0}.c4{background:#FFE0E6;color:#b0305a}.c5{background:#E8E2DA;color:#5a4636}
+.field{margin:0 14px 10px;border-radius:18px;background:#fff;padding:12px 16px;box-shadow:0 2px 8px #6b3d1a14}
+.field small{color:var(--muted)}.days{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.days i{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;font-style:normal;font-size:13px;background:var(--bg)}.days i.on{background:var(--accent);color:#fff;font-weight:800}
+.note{background:#fff7e6;border:1px solid #f2d9a6;border-radius:16px;margin:0 14px 10px;padding:9px 13px;font-size:12.5px;color:#7a5a12}
+.cta{margin:0 14px;background:var(--accent);color:#fff;text-align:center;padding:12px;border-radius:99px;font-weight:800}
+.rec{max-width:880px;background:#fff;border-radius:18px;padding:16px 22px;box-shadow:0 2px 8px #6b3d1a14}.rec h2{font-size:15px;margin:0 0 8px}.rec li{margin:4px 0}
+</style></head><body>
+<h1>Mockup modern · Cash Flow &amp; Pengaturan</h1>
+<p class="lead">Gaya terinspirasi <b>Cashew</b> (bar periode dengan penanda "Hari ini", cincin progres budget) dan <b>Monekin</b> (kartu pemasukan/pengeluaran berdampingan, pemilih periode melayang di bawah). Warna tetap tema Jingga Bekara. Data contoh saja.</p>
+
+<div class="row">
+<!-- 1 CASH FLOW -->
+<div class="col"><p class="cap">1 · Cash Flow</p>
+<p class="sub"><span class="src">Cashew</span>bar periode + "Hari ini" <span class="src">Monekin</span>kartu berdampingan, pemilih periode melayang</p>
+<div class="phone"><div class="top">Cash Flow</div>
+<div class="scroll">
+ <div class="seg"><div class="on">Keluarga</div><div>Pribadi</div></div>
+ <div class="hero"><small>Batas aman harian</small><b>Rp 182.000</b><span>Sisa Rp 3.822.000 untuk 21 hari lagi</span></div>
+ <div class="card"><div style="display:flex;justify-content:space-between"><b>Periode ini</b><span class="pill po">Hari ke-10 dari 31</span></div>
+  <div class="pbar"><i style="width:68%"></i><span class="today" style="left:32%">Hari ini</span></div>
+  <div class="dates"><span>25 Okt</span><span>24 Nov</span></div>
+  <div style="margin-top:8px;font-size:12.5px;color:var(--muted)">Terpakai 68% budget, hari baru 32% berjalan.</div></div>
+ <div class="two">
+  <div class="card"><div class="k"><span class="d" style="background:#fde4e1;color:var(--error)"><svg viewBox="0 0 24 24" style="width:14px"><path d="M7 17L17 7M9 7h8v8"/></svg></span>Keluar</div><div class="big">Rp 6,1 jt</div><span class="pill pr">▲ 12% vs lalu</span></div>
+  <div class="card"><div class="k"><span class="d" style="background:#dff2e8;color:var(--income)"><svg viewBox="0 0 24 24" style="width:14px"><path d="M17 7L7 17M15 17H7V9"/></svg></span>Masuk</div><div class="big">Rp 17 jt</div><span class="pill pg">▲ 3% vs lalu</span></div>
+ </div>
+ <div class="acts">
+  <div class="act"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></div>Budget</div>
+  <div class="act"><div class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></div>Kunci dana</div>
+  <div class="act"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0114-5M20 4v4h-4M20 12a8 8 0 01-14 5M4 20v-4h4"/></svg></div>Tagihan</div>
+  <div class="act"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg></div>Laporan</div>
+ </div>
+ <div class="sh">Budget periode aktif <a>Kelola</a></div>
+ <div class="card">
+  <div class="b"><div class="ring" style="--p:62"><em>🍚</em></div><div class="t"><b>Makan</b><span>62% · 7 transaksi</span><div class="mini"><i style="width:62%;background:var(--number)"></i></div></div><div class="a">1,86 jt<small>/ 3 jt</small></div></div>
+  <div class="b"><div class="ring" style="--p:88;--c:var(--accent)"><em>🚗</em></div><div class="t"><b>Transport</b><span>88% · hampir habis</span><div class="mini"><i style="width:88%;background:var(--accent)"></i></div></div><div class="a">880 rb<small>/ 1 jt</small></div></div>
+  <div class="b"><div class="ring" style="--p:100;--c:var(--error)"><em>🛍️</em></div><div class="t"><b>Belanja</b><span style="color:var(--error)">Lewat Rp 84.000</span><div class="mini"><i style="width:100%;background:var(--error)"></i></div></div><div class="a" style="color:var(--error)">584 rb<small>/ 500 rb</small></div></div>
+ </div>
+ <div class="sh">Tagihan rutin <a>+ Tambah</a></div>
+ <div class="card"><div class="b"><div class="ring" style="--p:100"><em>⚡</em></div><div class="t"><b>Listrik</b><span>Jatuh tempo 3 Des · Bulanan</span></div><span class="pill po">3 hari</span></div></div>
+</div>
+<div class="psel"><span>25 Okt – 24 Nov 2026</span><small>Ganti ▾</small></div>
+<div class="nav"><div>Beranda</div><div>Transaksi</div><div class="on">Cash Flow</div><div>Kredit</div><div>Pengaturan</div></div></div></div>
+
+<!-- 2 PICKER -->
+<div class="col"><p class="cap">2 · Pilih periode</p>
+<p class="sub"><span class="src">Monekin</span>pemilih di bawah. Ganti periode = Budget, Masuk/Keluar ikut berubah. Pengganti daftar "Periode" lama.</p>
+<div class="phone"><div class="top">Cash Flow</div><div class="scroll"><div class="hero"><small>Batas aman harian</small><b>Rp 182.000</b></div><div class="card" style="height:120px"></div></div>
+<div class="scrim"></div>
+<div class="sheet"><div class="grab"></div><div style="padding:0 18px 8px;font-weight:800;font-size:17px">Pilih periode</div>
+ <div class="seg"><div class="on">Keluarga</div><div>Pribadi</div></div>
+ <div class="pi"><div class="t"><b>25 Okt – 24 Nov 2026</b><span>Periode ini · sisa 21 hari</span></div><span class="radio on"></span></div>
+ <div class="pi"><div class="t"><b>25 Sep – 24 Okt 2026</b><span>Keluar Rp 5,4 jt · Masuk Rp 16,5 jt</span></div><span class="radio"></span></div>
+ <div class="pi"><div class="t"><b>25 Agu – 24 Sep 2026</b><span>Keluar Rp 6,0 jt · Masuk Rp 16,5 jt</span></div><span class="radio"></span></div>
+ <div class="pi"><div class="t"><b>25 Jul – 24 Agu 2026</b><span>Keluar Rp 5,1 jt · Masuk Rp 16,0 jt</span></div><span class="radio"></span></div>
+ <div style="padding:8px 18px 4px;color:var(--accentInk);font-weight:700;font-size:13px">Ubah tanggal gajian di Pengaturan →</div>
+</div></div></div>
+
+<!-- 3 PENGATURAN -->
+<div class="col"><p class="cap">3 · Pengaturan</p>
+<p class="sub"><span class="src">Monekin</span>kartu profil + grup bersih, ikon berwarna per kelompok</p>
+<div class="phone"><div class="top">Pengaturan</div><div class="scroll">
+ <div class="prof"><div class="av">R</div><div style="flex:1"><b>Randy</b><div style="font-size:12px;color:var(--muted)">Keluarga Zayyan · Pemilik</div></div><span style="color:var(--muted)">›</span></div>
+ <div class="gh">Keuangan</div><div class="grp">
+  <div class="li"><div class="ic c1"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg></div><div class="t"><b>Dompet</b><span>5 dompet</span></div><span class="chev">›</span></div>
+  <div class="li"><div class="ic c1"><svg viewBox="0 0 24 24"><path d="M4 4h8l8 8-8 8-8-8z"/></svg></div><div class="t"><b>Kategori</b><span>18 kategori</span></div><span class="chev">›</span></div>
+  <div class="li" style="background:#FFF6EA"><div class="ic c1"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></div><div class="t"><b>Periode &amp; tanggal gajian</b><span>Mulai tanggal 25</span></div><span class="pill po">Baru</span></div>
+  <div class="li"><div class="ic c1"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10 20h4"/></svg></div><div class="t"><b>Pengingat</b><span>Tagihan · catat harian 20:00</span></div><span class="chev">›</span></div>
+ </div>
+ <div class="gh">Keluarga</div><div class="grp">
+  <div class="li"><div class="ic c2"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M17 11a3 3 0 100-6"/></svg></div><div class="t"><b>Anggota &amp; undangan</b><span>2 anggota</span></div><span class="chev">›</span></div>
+ </div>
+ <div class="gh">Tampilan &amp; keamanan</div><div class="grp">
+  <div class="li"><div class="ic c3"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg></div><div class="t"><b>Tema</b><span>Jingga</span></div><span class="chev">›</span></div>
+  <div class="li"><div class="ic c3"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></div><div class="t"><b>Kunci aplikasi</b><span>Aktif · 5 menit</span></div><span class="chev">›</span></div>
+ </div>
+ <div class="gh">Data</div><div class="grp">
+  <div class="li"><div class="ic c4"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div><div class="t"><b>Ekspor &amp; backup</b><span>CSV, JSON</span></div><span class="chev">›</span></div>
+  <div class="li"><div class="ic c4"><svg viewBox="0 0 24 24"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></div><div class="t"><b>Impor data</b></div><span class="chev">›</span></div>
+ </div>
+ <div class="gh">Lainnya</div><div class="grp">
+  <div class="li"><div class="ic c5"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/></svg></div><div class="t"><b>Tentang &amp; pembaruan</b><span>v0.2.1 (4)</span></div><span class="chev">›</span></div>
+  <div class="li" style="color:var(--error)"><div class="ic" style="background:#fde4e1;color:var(--error)"><svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h9"/></svg></div><div class="t"><b>Keluar</b></div></div>
+ </div>
+</div><div class="nav"><div>Beranda</div><div>Transaksi</div><div>Cash Flow</div><div>Kredit</div><div class="on">Pengaturan</div></div></div></div>
+
+<!-- 4 PERIODE & GAJIAN -->
+<div class="col"><p class="cap">4 · Periode &amp; tanggal gajian</p>
+<p class="sub"><span class="src">Cashew</span>pratinjau bar periode, pilih tanggal dengan chip. Satu pintu untuk keluarga &amp; pribadi.</p>
+<div class="phone"><div class="top">‹ Periode &amp; gajian</div><div class="scroll">
+ <div class="seg"><div class="on">Keluarga</div><div>Pribadi</div></div>
+ <div class="field"><small>Periode dimulai setiap tanggal</small>
+  <div class="days"><i>1</i><i>5</i><i>10</i><i>15</i><i>20</i><i class="on">25</i><i>26</i><i>27</i><i>28</i><i>29*</i><i>30*</i><i>31*</i></div>
+  <div style="font-size:11.5px;color:var(--muted);margin-top:6px">* menyesuaikan di bulan yang lebih pendek</div></div>
+ <div class="card"><b style="font-size:13px">Pratinjau</b>
+  <div class="pbar" style="margin-top:14px;height:10px"><i style="width:100%;background:var(--track)"></i></div>
+  <div class="dates"><span>Sekarang: 25 Okt – 24 Nov</span></div>
+  <div style="margin:8px 0 2px"><span class="pill pg">Berikutnya</span> <b>25 Nov – 24 Des</b></div></div>
+ <div class="note">Berlaku mulai periode berikutnya (25 Nov). Periode berjalan dan budget tidak berubah. Bisa diubah kedua pasangan.</div>
+ <div class="cta">Simpan</div>
+ <div style="padding:8px 20px;color:var(--muted);font-size:12px">Terakhir diubah oleh Asqa · 12 Nov</div>
+</div></div></div>
+</div>
+
+<div class="rec"><h2>Yang diambil dari referensi</h2><ol>
+<li><b>Cashew</b>: bar periode dengan penanda "Hari ini", cincin persentase di ikon budget (merah saat lewat), kalimat "sisa Rp X untuk N hari lagi".</li>
+<li><b>Monekin</b>: kartu Keluar/Masuk berdampingan dengan persentase vs periode lalu, pemilih periode melayang di bawah, kartu profil di Pengaturan.</li>
+<li>Hanya ide tata letak yang dipakai; kode dan aset kedua app (GPL) tidak disalin.</li>
+<li>Implementasi Flutter: cincin pakai <code>CircularProgressIndicator</code>/<code>CustomPaint</code>, tidak perlu paket baru.</li>
+</ol></div>
+</body></html>
