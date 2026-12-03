@@ -130,3 +130,41 @@ class GroupedRow extends StatelessWidget {
     );
   }
 }
+
+/// Kartu tanpa judul berisi baris-baris (mis. saklar) dengan pemisah tipis.
+/// Latar kartu memakai [Material] transparan agar riak `ListTile` tetap terlihat.
+class GroupedCard extends StatelessWidget {
+  const GroupedCard({
+    super.key,
+    required this.children,
+    this.margin = const EdgeInsets.fromLTRB(16, 6, 16, 6),
+  });
+
+  final List<Widget> children;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) rows.add(Divider(height: 1, thickness: 1, color: p.track));
+      rows.add(children[i]);
+    }
+    return Container(
+      margin: margin,
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(p.radiusCard),
+        boxShadow: p.shadowCard,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(p.radiusCard),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(children: rows),
+        ),
+      ),
+    );
+  }
+}

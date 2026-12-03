@@ -75,16 +75,21 @@ class _SecuritySettingsPageState extends ConsumerState<SecuritySettingsPage>
       appBar: AppBar(title: const Text('Keamanan')),
       body: ListView(
         children: [
-          SwitchListTile(
-            secondary: const IconTile(Icons.lock_outline),
-            title: const Text('Kunci aplikasi'),
-            subtitle: const Text(
-              'Pakai sidik jari, wajah, atau kunci layar HP',
-            ),
-            value: lock.enabled,
-            onChanged: canToggle
-                ? (on) => _save(() => controller.setEnabled(on))
-                : null,
+          GroupedCard(
+            margin: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            children: [
+              SwitchListTile(
+                secondary: const IconTile(Icons.lock_outline),
+                title: const Text('Kunci aplikasi'),
+                subtitle: const Text(
+                  'Pakai sidik jari, wajah, atau kunci layar HP',
+                ),
+                value: lock.enabled,
+                onChanged: canToggle
+                    ? (on) => _save(() => controller.setEnabled(on))
+                    : null,
+              ),
+            ],
           ),
           if (!lock.available && !lock.enabled)
             const Padding(

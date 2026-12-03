@@ -7,6 +7,7 @@ import '../../../app/theme.dart';
 import '../../../core/sync/sync_providers.dart';
 import '../../../ui/ui.dart';
 import '../../cash_flow/presentation/cash_flow_page.dart';
+import '../domain/category_tone.dart';
 import '../domain/finance_validation.dart';
 import 'finance_home_page.dart';
 
@@ -391,14 +392,27 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const SectionHeader('Pengeluaran'),
-          for (final c in expense) _tile(c, onTap: () => _edit(c)),
-          const SectionHeader('Pemasukan'),
-          for (final c in income) _tile(c, onTap: () => _edit(c)),
-          if (hidden.isNotEmpty) ...[
-            const SectionHeader('Tersembunyi'),
-            for (final c in hidden) _tile(c, onTap: () => _showAgain(c)),
-          ],
+          if (expense.isNotEmpty)
+            GroupedSection(
+              title: 'Pengeluaran',
+              children: [
+                for (final c in expense) _tile(c, onTap: () => _edit(c)),
+              ],
+            ),
+          if (income.isNotEmpty)
+            GroupedSection(
+              title: 'Pemasukan',
+              children: [
+                for (final c in income) _tile(c, onTap: () => _edit(c)),
+              ],
+            ),
+          if (hidden.isNotEmpty)
+            GroupedSection(
+              title: 'Tersembunyi',
+              children: [
+                for (final c in hidden) _tile(c, onTap: () => _showAgain(c)),
+              ],
+            ),
         ],
       ),
     );
@@ -407,26 +421,25 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
   Widget _tile(Map<String, dynamic> c, {required VoidCallback onTap}) {
     final p = context.palette;
     final locked = c['locked'] == true;
-    final String? subtitle;
-    if (locked) {
-      subtitle = 'Dipakai fitur lain';
-    } else {
-      final parts = [
-        if (c['direction'] == 'EXPENSE')
-          ?CategoriesPage.necessityLabels[c['necessityType']],
-        if (c['scope'] == 'PRIVATE') 'Pribadi',
-      ];
-      subtitle = parts.isEmpty ? null : parts.join(' · ');
-    }
-    return ListTile(
-      title: Text(
-        '${c['name']}',
-        style: TextStyle(fontWeight: FontWeight.w700, color: p.ink),
-      ),
-      subtitle: subtitle == null
+    final hidden = c['active'] == false;
+    final necessity = c['direction'] == 'EXPENSE'
+        ? CategoriesPage.necessityLabels[c['necessityType']]
+        : null;
+    final pills = [
+      if (!locked && necessity != null) Pill(necessity, kind: PillKind.accent),
+      if (!locked && c['scope'] == 'PRIVATE')
+        const Pill('Pribadi', kind: PillKind.neutral),
+    ];
+    return GroupedRow(
+      icon: c['direction'] == 'INCOME' ? Icons.south_west : Icons.sell_outlined,
+      tone: hidden ? ChipTone.neutral : toneForCategory('${c['name']}'),
+      title: '${c['name']}',
+      subtitle: locked ? 'Dipakai fitur lain' : null,
+      trailing: locked
+          ? Icon(Icons.lock_outline, color: p.muted)
+          : pills.isEmpty
           ? null
-          : Text(subtitle, style: TextStyle(color: p.muted, fontSize: 12)),
-      trailing: locked ? Icon(Icons.lock_outline, color: p.muted) : null,
+          : Wrap(spacing: 6, children: pills),
       onTap: locked ? null : onTap,
     );
   }

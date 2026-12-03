@@ -36,3 +36,8 @@
 - Verifikasi DB lokal (container `supabase_db_Bekara`, begin + migrasi + tes + rollback, DB lokal tidak diubah): `edit_transaction` 31/31, `period_unlock` 9/9, `sync_pull` 50/50 ok, 0 not ok.
 - Tes: 654 lulus (+3). `flutter analyze` bersih.
 - Deviasi: Docker Desktop dimulai manual (container sudah ada, `supabase start` tidak dijalankan). DB lokal baru sampai `202612020002`; migrasi `202612030001/2` tidak dipasang saat verifikasi (tidak dibutuhkan tes tersebut).
+
+## Tugas 8: Restyle halaman/sheet lain
+- Kategori: tiga `GroupedSection` (Pengeluaran/Pemasukan/Tersembunyi; bagian kosong tidak ditampilkan) dengan `GroupedRow` + `IconTile` bernada (`toneForCategory`) dan `Pill` Wajib/Fleksibel/Keuangan/Pribadi. Profil: `GroupedSection` Akun/Keluarga dengan `GroupedRow` (kelas `_Row`/`_SectionLabel` dihapus). Tema: kartu radius `radiusCard`, saklar mode dalam `GroupedCard`. Keamanan dan Notifikasi: saklar dalam `GroupedCard` (widget baru di `lib/ui/grouped_list.dart`). `BekaraSheet`: pegangan 42x5, judul 20.
+- Tes: 654 lulus. `flutter analyze` bersih. `Color(0x` di `lib/features`: hanya 4 hasil lama di `credit_page.dart` (Tugas 6), tidak bertambah.
+- Deviasi: tes kategori diubah karena judul kelompok kini kapital (`PENGELUARAN`) dan sifat/pribadi menjadi dua pil terpisah (bukan "Keuangan · Pribadi"); tes notifikasi memakai `scrollUntilVisible` (halaman lebih tinggi). Layar auth, OTP, about, bootstrap, aksi transaksi tidak diubah markup-nya: sudah memakai tema global (kolom/tombol/kartu/sheet) dan terlihat wajar; halaman Dompet/sheet catat-koreksi/bayar sekaligus ikut tema global dan `BekaraSheet`.

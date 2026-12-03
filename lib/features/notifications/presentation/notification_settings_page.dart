@@ -132,41 +132,53 @@ class _NotificationSettingsPageState
                 onOpenSettings: () => _scheduler.openSystemSettings(),
               ),
             const SectionHeader('Pengingat'),
-            SwitchListTile(
-              secondary: const IconTile(Icons.notifications_active_outlined),
-              title: const Text('Tagihan kredit H-1 · 08:00'),
-              subtitle: const Text(
-                'Sehari sebelum jatuh tempo kartu kredit / PayLater',
-              ),
-              value: value.creditBills,
-              onChanged: (on) => _save(() => controller.setCreditBills(on)),
-            ),
-            SwitchListTile(
-              secondary: const IconTile(Icons.notifications_active_outlined),
-              title: const Text('Tagihan rutin jatuh tempo · 08:00'),
-              subtitle: const Text('Pada hari tagihan rutin jatuh tempo'),
-              value: value.recurringBills,
-              onChanged: (on) => _save(() => controller.setRecurringBills(on)),
-            ),
-            SwitchListTile(
-              secondary: const IconTile(Icons.notifications_active_outlined),
-              title: const Text('Pengingat catat harian'),
-              subtitle: const Text(
-                'Kalau hari itu belum ada transaksi tercatat',
-              ),
-              value: value.dailyReminder,
-              onChanged: (on) => _save(() => controller.setDailyReminder(on)),
-            ),
-            if (value.dailyReminder)
-              ListTile(
-                contentPadding: const EdgeInsets.fromLTRB(72, 0, 24, 0),
-                title: const Text('Jam pengingat'),
-                trailing: Text(
-                  value.timeLabel,
-                  style: Theme.of(context).textTheme.titleMedium,
+            GroupedCard(
+              children: [
+                SwitchListTile(
+                  secondary: const IconTile(
+                    Icons.notifications_active_outlined,
+                  ),
+                  title: const Text('Tagihan kredit H-1 · 08:00'),
+                  subtitle: const Text(
+                    'Sehari sebelum jatuh tempo kartu kredit / PayLater',
+                  ),
+                  value: value.creditBills,
+                  onChanged: (on) => _save(() => controller.setCreditBills(on)),
                 ),
-                onTap: () => _pickTime(value),
-              ),
+                SwitchListTile(
+                  secondary: const IconTile(
+                    Icons.notifications_active_outlined,
+                  ),
+                  title: const Text('Tagihan rutin jatuh tempo · 08:00'),
+                  subtitle: const Text('Pada hari tagihan rutin jatuh tempo'),
+                  value: value.recurringBills,
+                  onChanged: (on) =>
+                      _save(() => controller.setRecurringBills(on)),
+                ),
+                SwitchListTile(
+                  secondary: const IconTile(
+                    Icons.notifications_active_outlined,
+                  ),
+                  title: const Text('Pengingat catat harian'),
+                  subtitle: const Text(
+                    'Kalau hari itu belum ada transaksi tercatat',
+                  ),
+                  value: value.dailyReminder,
+                  onChanged: (on) =>
+                      _save(() => controller.setDailyReminder(on)),
+                ),
+                if (value.dailyReminder)
+                  ListTile(
+                    contentPadding: const EdgeInsets.fromLTRB(72, 0, 24, 0),
+                    title: const Text('Jam pengingat'),
+                    trailing: Text(
+                      value.timeLabel,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    onTap: () => _pickTime(value),
+                  ),
+              ],
+            ),
             Padding(
               padding: const EdgeInsets.all(16),
               child: FilledButton.tonalIcon(
