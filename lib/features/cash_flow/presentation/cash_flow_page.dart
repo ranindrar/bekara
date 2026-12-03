@@ -14,6 +14,7 @@ import '../../../ui/ui.dart';
 import '../../household/domain/household_context.dart';
 import '../../notifications/data/recurring_occurrence_cache.dart';
 import '../data/cash_flow_service.dart';
+import '../domain/obligation_batch.dart';
 
 final cashFlowServiceProvider = Provider<CashFlowService>(
   (ref) => CashFlowService(ref.watch(supabaseClientProvider)!),
@@ -762,13 +763,20 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
         setPaying(true);
         final String? failure;
         try {
+          final actualAmount = FinanceValidation.normalizeAmount(amount.text);
+          final paidOn = DateTime.now();
           failure = await _attempt(
             () => ref
                 .read(cashFlowServiceProvider)
                 .confirmObligation(
                   occurrenceId: item['occurrenceId'] as String,
-                  actualAmount: FinanceValidation.normalizeAmount(amount.text),
-                  transactionDate: DateTime.now(),
+                  actualAmount: actualAmount,
+                  transactionDate: paidOn,
+                  clientReferenceId: ObligationBatch.referenceFor(
+                    occurrenceId: item['occurrenceId'] as String,
+                    date: paidOn,
+                    amount: actualAmount,
+                  ),
                 ),
           );
         } finally {

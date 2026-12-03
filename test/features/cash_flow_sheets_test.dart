@@ -25,6 +25,7 @@ class _FakeCashFlow implements CashFlowService {
     required String occurrenceId,
     required String actualAmount,
     required DateTime transactionDate,
+    required String clientReferenceId,
   }) async {
     confirmCalls++;
     await confirmGate?.future;
@@ -43,11 +44,13 @@ class _FakeCashFlow implements CashFlowService {
   Future<void> saveObligation({
     required String name,
     required String walletId,
-    required String categoryId,
     required String scope,
     required String frequency,
     required String estimatedAmount,
     required DateTime nextDueDate,
+    String kind = 'EXPENSE',
+    String? categoryId,
+    String? destinationWalletId,
   }) async {
     if (obligationError != null) throw obligationError!;
     obligation = {

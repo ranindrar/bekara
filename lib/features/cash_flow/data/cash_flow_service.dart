@@ -1,5 +1,4 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../finance/domain/privacy_rules.dart';
 
@@ -7,7 +6,6 @@ class CashFlowService {
   CashFlowService(this.client);
 
   final SupabaseClient client;
-  static const _uuid = Uuid();
 
   Future<List<Map<String, dynamic>>> periods() => _list('list_periods');
 
@@ -83,11 +81,13 @@ class CashFlowService {
   Future<void> saveObligation({
     required String name,
     required String walletId,
-    required String categoryId,
     required String scope,
     required String frequency,
     required String estimatedAmount,
     required DateTime nextDueDate,
+    String kind = 'EXPENSE',
+    String? categoryId,
+    String? destinationWalletId,
   }) async {
     await client.rpc(
       'upsert_recurring_obligation',
@@ -97,7 +97,9 @@ class CashFlowService {
           'expectedVersion': '',
           'name': name,
           'walletId': walletId,
+          'kind': kind,
           'categoryId': categoryId,
+          'destinationWalletId': destinationWalletId,
           'scope': scope,
           'privacyMode': privacyForScope(scope),
           'frequency': frequency,
@@ -112,6 +114,7 @@ class CashFlowService {
     required String occurrenceId,
     required String actualAmount,
     required DateTime transactionDate,
+    required String clientReferenceId,
   }) async {
     await client.rpc(
       'confirm_obligation_payment',
@@ -120,7 +123,7 @@ class CashFlowService {
           'occurrenceId': occurrenceId,
           'actualAmount': actualAmount,
           'transactionDate': _date(transactionDate),
-          'clientReferenceId': _uuid.v4(),
+          'clientReferenceId': clientReferenceId,
         },
       },
     );
