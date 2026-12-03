@@ -312,7 +312,10 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       onLongPress: () => _releaseFund(fund),
                     ),
                   ),
-                  ..._dueSection(obligations),
+                  ..._dueSection(
+                    obligations,
+                    data['wallets'] as List<Map<String, dynamic>>,
+                  ),
                   SectionHeader(
                     'Tagihan rutin',
                     key: _recurringKey,
@@ -881,12 +884,33 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     );
   }
 
-  List<Widget> _dueSection(List<Map<String, dynamic>> obligations) {
+  /// False when the item's source wallet belongs to the partner and is not
+  /// shared: the server would reject the payment.
+  bool _payableByMe(
+    Map<String, dynamic> item,
+    List<Map<String, dynamic>> wallets,
+    String? userId,
+  ) {
+    final wallet = wallets
+        .where((w) => w['id'] == item['walletId'])
+        .firstOrNull;
+    if (wallet == null) return false;
+    return wallet['ownerId'] == userId || wallet['isShared'] == true;
+  }
+
+  List<Widget> _dueSection(
+    List<Map<String, dynamic>> obligations,
+    List<Map<String, dynamic>> wallets,
+  ) {
     final due = ObligationBatch.due(obligations, DateTime.now());
     if (due.isEmpty) return const [];
     final online = ref.watch(cashFlowOnlineProvider).valueOrNull ?? true;
+    final userId = ref.watch(currentUserIdProvider);
+    bool mine(Map<String, dynamic> item) => _payableByMe(item, wallets, userId);
     final selected = due
-        .where((item) => !_unchecked.contains(item['occurrenceId']))
+        .where(
+          (item) => mine(item) && !_unchecked.contains(item['occurrenceId']),
+        )
         .toList();
     final total = selected.fold<num>(
       0,
@@ -900,14 +924,18 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
           children: [
             for (final item in due)
               CheckboxListTile(
-                value: !_unchecked.contains(item['occurrenceId']),
-                onChanged: (checked) => setState(() {
-                  final id = item['occurrenceId'] as String;
-                  checked == true ? _unchecked.remove(id) : _unchecked.add(id);
-                }),
+                value: mine(item) && !_unchecked.contains(item['occurrenceId']),
+                onChanged: !mine(item)
+                    ? null
+                    : (checked) => setState(() {
+                        final id = item['occurrenceId'] as String;
+                        checked == true
+                            ? _unchecked.remove(id)
+                            : _unchecked.add(id);
+                      }),
                 title: Text(item['name'] as String),
                 subtitle: Text(
-                  '${item['kind'] == 'TRANSFER' ? '→ ${item['destinationWallet']} · ' : ''}${item['dueDate']}',
+                  '${item['kind'] == 'TRANSFER' ? '→ ${item['destinationWallet']} · ' : ''}${item['dueDate']}${mine(item) ? '' : ' · Dibayar oleh pasangan'}',
                 ),
                 secondary: MoneyText(
                   item['estimatedAmount'],
@@ -941,7 +969,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     final amounts = {
       for (final item in dueItems)
         item['occurrenceId'] as String: TextEditingController(
-          text: item['estimatedAmount'].toString(),
+          text: editableAmount('${item['estimatedAmount']}'),
         ),
     };
     final included = {...ids};
@@ -969,6 +997,21 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
       } else {
         change();
       }
+    }
+
+    num runningTotal() {
+      num sum = 0;
+      for (final id in ids) {
+        if (!included.contains(id) || done.contains(id)) continue;
+        try {
+          sum += num.parse(
+            FinanceValidation.normalizeAmount(amounts[id]!.text),
+          );
+        } catch (_) {
+          // Invalid amounts are reported on submit; skip them in the total.
+        }
+      }
+      return sum;
     }
 
     await BekaraSheet.show<bool>(
@@ -1095,6 +1138,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                                     enabled:
                                         !paying && !ok && included.contains(id),
                                     keyboardType: TextInputType.number,
+                                    onChanged: (_) => setSheetState(() {}),
                                     decoration: InputDecoration(
                                       labelText: item['name'] as String,
                                       suffixIcon: ok
@@ -1122,6 +1166,10 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       );
                     },
                   ),
+                Text(
+                  'Total: ${formatRupiah(runningTotal())}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
                 SheetErrorText(error.message),
               ],
             );
@@ -1133,7 +1181,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
 
   Future<void> _resolveOccurrence(Map<String, dynamic> item) async {
     final amount = TextEditingController(
-      text: item['estimatedAmount'].toString(),
+      text: editableAmount('${item['estimatedAmount']}'),
     );
     final error = SheetError();
     // Selama 'Sudah dibayar' berjalan, Lewati/Jadwal ulang dinonaktifkan agar

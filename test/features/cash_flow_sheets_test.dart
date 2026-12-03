@@ -35,6 +35,7 @@ class _FakeCashFlow implements CashFlowService {
   int resolveCalls = 0;
   final confirms = <Map<String, Object?>>[];
   final failIds = <String>{};
+  Object? failError;
 
   /// When non-null, successful confirmations remove the row (server reload).
   List<Map<String, dynamic>>? liveRows;
@@ -54,6 +55,7 @@ class _FakeCashFlow implements CashFlowService {
       'ref': clientReferenceId,
     });
     await confirmGate?.future;
+    if (failError != null) throw failError!;
     if (failIds.contains(occurrenceId)) throw Exception('FORBIDDEN');
     liveRows?.removeWhere((o) => o['occurrenceId'] == occurrenceId);
   }
@@ -117,7 +119,12 @@ Map<String, dynamic> _data({
   'wallets':
       wallets ??
       <Map<String, dynamic>>[
-        {'id': 'w1', 'name': 'BCA', 'availableBalance': '100000'},
+        {
+          'id': 'w1',
+          'name': 'BCA',
+          'ownerId': 'u1',
+          'availableBalance': '100000',
+        },
       ],
   'categories': <Map<String, dynamic>>[
     {'id': 'c1', 'name': 'Listrik'},
@@ -155,26 +162,32 @@ Map<String, dynamic> _due(
   String amount, {
   String kind = 'EXPENSE',
   String? destination,
+  String walletId = 'w1',
 }) => {
   'name': name,
   'occurrenceId': id,
   'dueDate': '2020-01-05',
   'frequency': 'MONTHLY',
   'status': 'PENDING',
+  'walletId': walletId,
   'kind': kind,
   'destinationWallet': destination,
   'estimatedAmount': amount,
   'actualAmount': null,
 };
 
-Widget _liveHost(_FakeCashFlow fake, {bool online = true}) => ProviderScope(
+Widget _liveHost(
+  _FakeCashFlow fake, {
+  bool online = true,
+  List<Map<String, dynamic>>? wallets,
+}) => ProviderScope(
   overrides: [
     currentUserIdProvider.overrideWith(_FakeUser.new),
     cashFlowServiceProvider.overrideWithValue(fake),
     connectivityChangesProvider.overrideWithValue(Stream.value(online)),
     cashFlowDataProvider.overrideWith((ref) async {
       ref.watch(cashFlowRefreshProvider);
-      return _data(obligations: [...?fake.liveRows]);
+      return _data(obligations: [...?fake.liveRows], wallets: wallets);
     }),
   ],
   child: MaterialApp(
@@ -189,9 +202,9 @@ Widget _liveHost(_FakeCashFlow fake, {bool online = true}) => ProviderScope(
 
 _FakeCashFlow _threeDue() => _FakeCashFlow()
   ..liveRows = [
-    _due('o1', 'Listrik', '250000'),
-    _due('o2', 'Sekolah', '3000000'),
-    _due('o3', 'Tabungan', '850000', kind: 'TRANSFER', destination: 'Dana'),
+    _due('o1', 'Listrik', '250000.00'),
+    _due('o2', 'Sekolah', '3000000.00'),
+    _due('o3', 'Tabungan', '850000.00', kind: 'TRANSFER', destination: 'Dana'),
   ];
 
 String _payLabel(int n, num total) => 'Bayar $n pos · ${formatRupiah(total)}';
@@ -779,5 +792,98 @@ void main() {
     expect(fake.confirms.where((c) => c['id'] == 'o1'), hasLength(1));
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('Jatuh tempo'), findsNothing);
+  });
+
+  testWidgets('unedited prefilled server decimal amounts are sent as-is, not '
+      'scaled by 100', (t) async {
+    final fake = _threeDue();
+    await t.pumpWidget(_liveHost(fake));
+    await t.pumpAndSettle();
+    await _openPayAll(t, _payLabel(3, 4100000));
+    expect(find.text('Total: ${formatRupiah(4100000)}'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Bayar'));
+    await t.pumpAndSettle();
+    expect(fake.confirms.map((c) => c['amount']), [
+      '250000',
+      '3000000',
+      '850000',
+    ]);
+  });
+
+  testWidgets('single-item sheet sends an unedited server decimal amount '
+      'as-is', (t) async {
+    final fake = _FakeCashFlow();
+    await t.pumpWidget(
+      _host(
+        fake,
+        obligations: [
+          {..._due('o1', 'Listrik PLN', '500000.00'), 'dueDate': '2999-01-05'},
+        ],
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Listrik PLN'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Listrik PLN'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sudah dibayar'));
+    await t.pumpAndSettle();
+    expect(fake.confirms.single['amount'], '500000');
+  });
+
+  testWidgets('invalid amount on one item is rejected inline while a valid '
+      'sibling is still paid', (t) async {
+    final fake = _threeDue();
+    await t.pumpWidget(_liveHost(fake));
+    await t.pumpAndSettle();
+    await _openPayAll(t, _payLabel(3, 4100000));
+    await t.enterText(find.widgetWithText(TextField, 'Sekolah'), 'abc');
+    await t.pump();
+    await t.tap(find.widgetWithText(FilledButton, 'Bayar'));
+    await t.pumpAndSettle();
+
+    expect(find.text('Masukkan nominal yang valid.'), findsOneWidget);
+    expect(fake.confirms.map((c) => c['id']), ['o1', 'o3']);
+    expect(find.byType(BottomSheet), findsOneWidget);
+  });
+
+  testWidgets('partner-owned source item is shown disabled, unchecked and '
+      'not counted', (t) async {
+    final fake = _threeDue()
+      ..liveRows!.add(_due('o4', 'Cicilan Istri', '999000.00', walletId: 'w9'));
+    await t.pumpWidget(
+      _liveHost(
+        fake,
+        wallets: [
+          {'id': 'w1', 'name': 'BCA', 'ownerId': 'u1', 'availableBalance': '1'},
+          {
+            'id': 'w9',
+            'name': 'Mandiri Istri',
+            'ownerId': 'u2',
+            'isShared': false,
+            'availableBalance': '1',
+          },
+        ],
+      ),
+    );
+    await t.pumpAndSettle();
+    final tile = t.widget<CheckboxListTile>(
+      find.widgetWithText(CheckboxListTile, 'Cicilan Istri'),
+    );
+    expect(tile.value, isFalse);
+    expect(tile.onChanged, isNull);
+    expect(find.textContaining('Dibayar oleh pasangan'), findsOneWidget);
+    expect(find.text(_payLabel(3, 4100000)), findsOneWidget);
+  });
+
+  testWidgets('already-resolved occurrence shows a clear message', (t) async {
+    final fake = _threeDue()
+      ..failError = Exception('VALIDATION_ERROR: occurrence resolved');
+    await t.pumpWidget(_liveHost(fake));
+    await t.pumpAndSettle();
+    await _openPayAll(t, _payLabel(3, 4100000));
+    await t.tap(find.widgetWithText(FilledButton, 'Bayar'));
+    await t.pumpAndSettle();
+    expect(find.text('Pos ini sudah dibayar.'), findsWidgets);
   });
 }
