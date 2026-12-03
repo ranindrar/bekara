@@ -1,5 +1,13 @@
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+/// Amount text for an edit field ("185000.00" → "185000", "12.5" → "12,5").
+String editableAmount(String amount) {
+  final value = num.tryParse(amount);
+  if (value == null) return amount;
+  if (value == value.truncate()) return value.truncate().toString();
+  return value.toString().replaceAll('.', ',');
+}
+
 class FinanceValidation {
   const FinanceValidation._();
 
@@ -105,6 +113,9 @@ class FinanceValidation {
     }
     if (message.contains('NOT_FOUND: WALLET')) {
       return 'Dompet tidak ditemukan atau sudah tidak tersedia.';
+    }
+    if (message.contains('OCCURRENCE RESOLVED')) {
+      return 'Pos ini sudah dibayar.';
     }
     if (message.contains('VALIDATION_ERROR: CATEGORY')) {
       return 'Kategori tidak sesuai dengan jenis atau cakupan transaksi.';

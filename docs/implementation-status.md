@@ -313,3 +313,21 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
 - Tombol Belanja/Bayar di tab Kredit membuka form yang sama; sheet lama dihapus.
 - Migrasi `202612020002_credit_household_name.sql` (nama kartu Keluarga tampil untuk kedua anggota) **belum dideploy** ke production.
 - Spec: `docs/superpowers/specs/2026-12-02-credit-input-design.md`; plan: `docs/superpowers/plans/2026-12-02-credit-input.md`.
+
+## Bayar sekaligus + tagihan rutin transfer — kode selesai 3 Desember 2026 (branch `feat/bayar-sekaligus`)
+
+- **Server:** migration `202612030001_obligation_transfer.sql` — tagihan rutin boleh bertipe transfer (dompet sumber ke dompet tujuan, mis. ke Asqa) dan konfirmasi pembayaran tetap per tagihan (RPC `confirm_obligation_payment` menerima tipe transfer). Bayar sekaligus dijalankan di HP: konfirmasi per tagihan, berurutan, idempoten lewat `clientReferenceId` yang stabil (pendekatan A di spec; tidak ada RPC batch). Test: `supabase/tests/obligation_transfer.sql` (20 assertion).
+- **HP:** form tagihan rutin punya jenis Transfer (sumber hanya dompet milik pengguna, tujuan tidak boleh sama dengan sumber, otomatis direset saat sumber berganti). Halaman Arus kas punya bagian "Jatuh tempo" dengan tombol "Bayar sekaligus" yang membuka sheet centang tagihan, nominal bisa diubah per tagihan; kegagalan satu tagihan tidak membatalkan yang lain dan bisa dicoba ulang. Tombol butuh internet.
+- Migration `202612030001` dan `202612030002` (forecast tidak menghitung tagihan transfer sebagai uang keluar; test `forecast_transfer_obligation.sql`) **belum dideploy** ke production. **Belum ada APK rilis.**
+- Verifikasi lokal: 580 flutter test lulus, `flutter analyze` bersih, `flutter build apk --debug` berhasil; pgTAP (dibungkus rollback, DB lokal tidak diubah) obligation_transfer 20, phase2_cashflow 22, privacy_transfer 19, category_management 49, credit_household_name 2.
+- Bug nominal (C1): nominal estimasi dari server berbentuk `2000000.00`; `normalizeAmount` membuang titik sehingga nominal yang tidak diedit menjadi 100x lipat. Bug ini sudah ada di sheet satu tagihan di production (aplikasi 0.2.1) dan diperbaiki di branch ini (`editableAmount`).
+- Spec: `docs/superpowers/specs/2026-12-03-bayar-sekaligus-design.md`.
+- **Sisa pekerjaan:**
+  - Merge ke `main`.
+  - Backup, `db push --remote --dry-run`, lalu push atas persetujuan pemilik.
+  - Rilis APK.
+  - Uji manual di HP: buat tagihan transfer ke Asqa, tagihan tunai Ibu, Bayar sekaligus; coba ulang setelah gagal.
+- **Minor yang ditunda:**
+  - Server: cek ownership dilakukan setelah replay; perbandingan uuid case-sensitive; TRANSFER ke EXPENSE mengabaikan scope; belum ada test EXPENSE ke TRANSFER, update non-owner, dan bentuk JSON replay.
+  - Form: bila belum ada dompet milik sendiri, sumber non-milik bisa terkirim; pindah ke Transfer menimpa pilihan scope (PRIVATE hilang); subtitle terlalu padat.
+  - Sheet Bayar sekaligus: `_unchecked` menyimpan id usang; konektivitas hanya dicek di tombol kartu (tanpa event dianggap online).

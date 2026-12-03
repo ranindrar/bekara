@@ -84,14 +84,6 @@ final descriptionHintSeedProvider = FutureProvider<void>((ref) async {
   }
 });
 
-/// Amount text for an edit field ("185000.00" → "185000", "12.5" → "12,5").
-String editableAmount(String amount) {
-  final value = num.tryParse(amount);
-  if (value == null) return amount;
-  if (value == value.truncate()) return value.truncate().toString();
-  return value.toString().replaceAll('.', ',');
-}
-
 class FinanceHomePage extends ConsumerStatefulWidget {
   const FinanceHomePage({required this.contextData, super.key});
   final HouseholdContext contextData;
