@@ -693,6 +693,8 @@ void main() {
   ) async {
     await t.pumpWidget(_liveHost(_threeDue()));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.widgetWithText(CheckboxListTile, 'Sekolah'));
+    await t.pumpAndSettle();
     await t.tap(find.widgetWithText(CheckboxListTile, 'Sekolah'));
     await t.pumpAndSettle();
     expect(find.text(_payLabel(2, 1100000)), findsOneWidget);
