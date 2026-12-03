@@ -72,9 +72,11 @@ class ActionTiles extends StatelessWidget {
     }
     return Padding(
       padding: padding ?? const EdgeInsets.fromLTRB(16, 14, 16, 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
       ),
     );
   }

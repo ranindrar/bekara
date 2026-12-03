@@ -249,7 +249,7 @@ class _SectionHostState extends State<_SectionHost> {
 }
 
 Future<void> _openObligation(WidgetTester t) async {
-  await t.tap(find.widgetWithText(FilledButton, 'Tagihan rutin'));
+  await t.tap(find.text('Tagihan'));
   await t.pumpAndSettle();
 }
 
@@ -554,15 +554,15 @@ void main() {
 
     expect(find.text('Backup/CSV'), findsNothing);
     final laporan = t.getTopLeft(find.text('Laporan'));
-    final rutin = t.getTopLeft(
-      find.widgetWithText(FilledButton, 'Tagihan rutin'),
-    );
+    final rutin = t.getTopLeft(find.text('Tagihan'));
     expect(laporan.dy > rutin.dy || laporan.dx > rutin.dx, isTrue);
     await t.tap(find.text('Laporan'));
     expect(reports, 1);
   });
 
   testWidgets('cash flow has no Sinkronkan or lock menu', (t) async {
+    await t.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => t.binding.setSurfaceSize(null));
     final today = DateTime.now();
     String day(DateTime d) => d.toIso8601String().substring(0, 10);
     await t.pumpWidget(

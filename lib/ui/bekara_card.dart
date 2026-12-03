@@ -34,7 +34,10 @@ class BekaraCard extends StatelessWidget {
         boxShadow: p.shadowCard,
       ),
       child: onTap == null
-          ? ClipRRect(borderRadius: r, child: content)
+          ? ClipRRect(
+              borderRadius: r,
+              child: Material(type: MaterialType.transparency, child: content),
+            )
           : Material(
               type: MaterialType.transparency,
               borderRadius: r,

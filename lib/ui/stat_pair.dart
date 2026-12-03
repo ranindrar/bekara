@@ -22,31 +22,33 @@ class StatPair extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: _Stat(
-            label: 'Keluar',
-            icon: Icons.arrow_upward,
-            tone: ChipTone.danger,
-            amount: expense,
-            moneyTone: MoneyTone.expense,
-            delta: expenseDelta,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _Stat(
+              label: 'Keluar',
+              icon: Icons.arrow_upward,
+              tone: ChipTone.danger,
+              amount: expense,
+              moneyTone: MoneyTone.expense,
+              delta: expenseDelta,
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _Stat(
-            label: 'Masuk',
-            icon: Icons.arrow_downward,
-            tone: ChipTone.income,
-            amount: income,
-            moneyTone: MoneyTone.income,
-            delta: incomeDelta,
+          const SizedBox(width: 12),
+          Expanded(
+            child: _Stat(
+              label: 'Masuk',
+              icon: Icons.arrow_downward,
+              tone: ChipTone.income,
+              amount: income,
+              moneyTone: MoneyTone.income,
+              delta: incomeDelta,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
