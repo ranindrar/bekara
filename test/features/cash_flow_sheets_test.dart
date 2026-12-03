@@ -482,6 +482,7 @@ void main() {
     );
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Listrik PLN'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Listrik PLN'));
     await t.pumpAndSettle();
 
@@ -519,6 +520,7 @@ void main() {
     );
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Listrik PLN'));
+    await t.pumpAndSettle();
     expect(find.text('2999-01-05 · Bulanan · Menunggu'), findsOneWidget);
     await t.tap(find.text('Listrik PLN'));
     await t.pumpAndSettle();
@@ -825,6 +827,7 @@ void main() {
     );
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Listrik PLN'));
+    await t.pumpAndSettle();
     await t.pumpAndSettle();
     await t.tap(find.text('Listrik PLN'));
     await t.pumpAndSettle();

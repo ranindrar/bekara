@@ -42,6 +42,8 @@ import '../data/description_hint_store.dart';
 import '../data/finance_service.dart';
 import '../data/local_finance_writer.dart';
 import '../domain/description_hints.dart';
+import '../../cash_flow/domain/cash_flow_rules.dart' show DateRange;
+import '../domain/range_summary.dart';
 import '../domain/transaction_folding.dart';
 import 'credit_payment_fields.dart';
 import 'credit_purchase_fields.dart';
@@ -289,6 +291,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                                             )
                                             .state =
                                         value,
+                              ),
+                              _FilteredStrip(
+                                items: filteredTransactions,
+                                range: txRange,
                               ),
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
@@ -2093,4 +2099,22 @@ class _QueueBanner extends StatelessWidget {
       trailing: TextButton(onPressed: onDiscard, child: const Text('Buang')),
     ),
   );
+}
+
+/// Keluar | Masuk | Selisih of the rows the active filter shows.
+class _FilteredStrip extends StatelessWidget {
+  const _FilteredStrip({required this.items, required this.range});
+
+  final List<DisplayTransaction> items;
+  final DateRange range;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = summarizeRange(items, range);
+    return StatStrip(
+      expense: s.expense.toString(),
+      income: s.income.toString(),
+      net: s.net,
+    );
+  }
 }

@@ -10,6 +10,7 @@ class BekaraCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.margin,
     this.onTap,
+    this.onLongPress,
     this.radius,
     this.color,
   });
@@ -18,6 +19,7 @@ class BekaraCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final double? radius;
   final Color? color;
 
@@ -33,7 +35,7 @@ class BekaraCard extends StatelessWidget {
         borderRadius: r,
         boxShadow: p.shadowCard,
       ),
-      child: onTap == null
+      child: onTap == null && onLongPress == null
           ? ClipRRect(
               borderRadius: r,
               child: Material(type: MaterialType.transparency, child: content),
@@ -41,7 +43,12 @@ class BekaraCard extends StatelessWidget {
           : Material(
               type: MaterialType.transparency,
               borderRadius: r,
-              child: InkWell(borderRadius: r, onTap: onTap, child: content),
+              child: InkWell(
+                borderRadius: r,
+                onTap: onTap,
+                onLongPress: onLongPress,
+                child: content,
+              ),
             ),
     );
   }

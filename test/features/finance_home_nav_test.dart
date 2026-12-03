@@ -173,6 +173,9 @@ void main() {
 
   localTestWidgets('Tagihan quick action switches to Cash Flow tab', (t) async {
     await _pumpHome(t);
+    // The Beranda is taller: scroll the tile above the navigation bar.
+    await t.ensureVisible(find.text('Tagihan'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Tagihan'));
     await t.pumpAndSettle();
     expect(_selectedTab(t), 2);

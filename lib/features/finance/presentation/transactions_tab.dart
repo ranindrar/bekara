@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../app/theme.dart';
 import '../../../core/database/app_database.dart';
 import '../../../ui/ui.dart';
+import '../../cash_flow/domain/cash_flow_rules.dart';
+import '../domain/category_tone.dart';
+import '../domain/range_summary.dart';
 import '../domain/transaction_folding.dart';
 import '../domain/transaction_grouping.dart';
 
@@ -61,7 +64,6 @@ class TransactionsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final days = groupByDay(items, (item) => item.row.transactionDate);
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -73,16 +75,9 @@ class TransactionsTab extends StatelessWidget {
           if (items.isEmpty)
             EmptyState(icon: Icons.receipt_long, message: emptyMessage),
           for (final day in days) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
-              child: Text(
-                day.label,
-                style: TextStyle(
-                  color: p.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+            _DayHeader(
+              label: day.label,
+              net: summarizeRange(day.items, DateRange(day.date, day.date)).net,
             ),
             for (final item in day.items)
               Padding(
@@ -94,6 +89,46 @@ class TransactionsTab extends StatelessWidget {
                 ),
               ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Header hari: tanggal di kiri, total hari (Masuk - Keluar) di kanan.
+class _DayHeader extends StatelessWidget {
+  const _DayHeader({required this.label, required this.net});
+
+  final String label;
+  final BigInt net;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: p.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (net != BigInt.zero)
+            Text(
+              '${net > BigInt.zero ? '+' : '-'}'
+              '${formatRupiah(net.abs().toString(), compact: true)}',
+              style: TextStyle(
+                color: p.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
         ],
       ),
     );
@@ -126,6 +161,9 @@ class TransactionRow extends StatelessWidget {
             TransactionTone.expense => MoneyTone.expense,
             TransactionTone.neutral => MoneyTone.neutral,
           };
+    final chipTone = cancelled || row.kind == 'TRANSFER'
+        ? ChipTone.neutral
+        : toneForCategory(row.categoryName ?? transactionTitle(map));
     final wallet = transactionSubtitle(map);
     final subtitle = [
       ?wallet,
@@ -134,88 +172,87 @@ class TransactionRow extends StatelessWidget {
     final strike = cancelled
         ? const TextStyle(decoration: TextDecoration.lineThrough)
         : const TextStyle();
-    return Material(
-      color: p.card,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  IconTile(kindIcon(row.kind)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                transactionTitle(map),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: strike.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: cancelled ? p.muted : p.ink,
-                                ),
+    return BekaraCard(
+      radius: 18,
+      padding: EdgeInsets.zero,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                IconTile(kindIcon(row.kind), tone: chipTone, size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              transactionTitle(map),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: strike.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: cancelled ? p.muted : p.ink,
                               ),
                             ),
-                            if (corrected) _Tag('Dikoreksi', color: p.accent2),
-                            if (cancelled) _Tag('Dibatalkan', color: p.expense),
-                          ],
-                        ),
-                        if (subtitle.isNotEmpty)
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: p.muted, fontSize: 12),
                           ),
-                      ],
-                    ),
+                          if (corrected)
+                            const _Tag('Dikoreksi', kind: PillKind.accent),
+                          if (cancelled)
+                            const _Tag('Dibatalkan', kind: PillKind.bad),
+                        ],
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: p.muted, fontSize: 12),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  MoneyText(
-                    row.amount,
-                    tone: tone,
-                    style: cancelled
-                        ? TextStyle(
-                            decoration: TextDecoration.lineThrough,
-                            color: p.muted,
-                          )
-                        : null,
-                  ),
-                ],
+                ),
+                const SizedBox(width: 8),
+                MoneyText(
+                  row.amount,
+                  tone: tone,
+                  style: cancelled
+                      ? TextStyle(
+                          decoration: TextDecoration.lineThrough,
+                          color: p.muted,
+                        )
+                      : null,
+                ),
+              ],
+            ),
+            if (row.syncState == 'PENDING')
+              _SyncNote(
+                icon: Icons.hourglass_bottom,
+                text: 'Belum terkirim',
+                color: p.muted,
               ),
-              if (row.syncState == 'PENDING')
-                _SyncNote(
-                  icon: Icons.hourglass_bottom,
-                  text: 'Belum terkirim',
-                  color: p.muted,
-                ),
-              if (row.syncState == 'FAILED')
-                _SyncNote(
-                  icon: Icons.warning_amber,
-                  text: 'Gagal: ${row.errorMessage ?? 'Gagal disimpan server'}',
-                  color: p.expense,
-                ),
-              if (item.failedChange case final change?)
-                _SyncNote(
-                  icon: Icons.warning_amber,
-                  text:
-                      '${change.kind == 'REVERSAL' ? 'Pembatalan' : 'Koreksi'} '
-                      'gagal: ${change.errorMessage ?? 'Gagal disimpan server'}',
-                  color: p.expense,
-                ),
-            ],
-          ),
+            if (row.syncState == 'FAILED')
+              _SyncNote(
+                icon: Icons.warning_amber,
+                text: 'Gagal: ${row.errorMessage ?? 'Gagal disimpan server'}',
+                color: p.expense,
+              ),
+            if (item.failedChange case final change?)
+              _SyncNote(
+                icon: Icons.warning_amber,
+                text:
+                    '${change.kind == 'REVERSAL' ? 'Pembatalan' : 'Koreksi'} '
+                    'gagal: ${change.errorMessage ?? 'Gagal disimpan server'}',
+                color: p.expense,
+              ),
+          ],
         ),
       ),
     );
@@ -223,22 +260,14 @@ class TransactionRow extends StatelessWidget {
 }
 
 class _Tag extends StatelessWidget {
-  const _Tag(this.label, {required this.color});
+  const _Tag(this.label, {required this.kind});
   final String label;
-  final Color color;
+  final PillKind kind;
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(left: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
-    ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 6),
+    child: Pill(label, kind: kind),
   );
 }
 

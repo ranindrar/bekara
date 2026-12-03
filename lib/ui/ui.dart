@@ -16,6 +16,7 @@ export 'ring_progress.dart';
 export 'segmented_pills.dart';
 export 'sheet_support.dart';
 export 'stat_pair.dart';
+export 'stat_strip.dart';
 export 'status_labels.dart';
 export 'tiles.dart';
 export 'wallet_card.dart';
