@@ -257,7 +257,7 @@ void main() {
   });
 
   testWidgets(
-    'Transfer with the same source and destination is rejected with inline error',
+    'Transfer destination excludes the source and resets when source becomes the destination',
     (t) async {
       final fake = _FakeCashFlow();
       await t.pumpWidget(_host(fake, wallets: _wallets));
@@ -270,16 +270,23 @@ void main() {
       );
       await t.enterText(find.widgetWithText(TextField, 'Estimasi'), '500000');
 
-      // Pick BCA (w1) as destination; it equals the default source BCA.
+      // Source BCA is not offered as destination (default destination Dana).
       await t.tap(find.text('Dana'));
       await t.pumpAndSettle();
-      await t.tap(find.text('BCA').last);
+      expect(find.text('BCA'), findsOneWidget); // only the source field
+      await t.tap(find.text('Dana').last);
+      await t.pumpAndSettle();
+
+      // Make Dana the source: destination must reset to BCA.
+      await t.tap(find.text('BCA'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Dana').last);
       await t.pumpAndSettle();
       await _save(t);
 
-      expect(fake.obligation, isNull);
-      expect(find.byType(BottomSheet), findsOneWidget);
-      expect(find.text('Dompet tujuan harus berbeda.'), findsOneWidget);
+      expect(find.text('Dompet tujuan harus berbeda.'), findsNothing);
+      expect(fake.obligation?['walletId'], 'w2');
+      expect(fake.obligation?['destinationWalletId'], 'w1');
     },
   );
 

@@ -610,11 +610,6 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     final userId = ref.read(currentUserIdProvider) ?? '';
     // Transfer sources are the user's own wallets only.
     final ownWallets = TransactionSelection.transferSources(wallets, userId);
-    final groups = TransactionSelection.transferDestinationGroups(
-      wallets,
-      userId,
-      null,
-    );
     var kind = 'EXPENSE';
     var walletId = wallets.first['id'] as String;
     var categoryId = categories.first['id'] as String;
@@ -625,7 +620,19 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     final name = TextEditingController();
     final amount = TextEditingController();
     bool isTransfer() => kind == 'TRANSFER';
+    // Destinations exclude the current source wallet.
+    ({List<Map<String, dynamic>> mine, List<Map<String, dynamic>> partner})
+    groupsFor() => TransactionSelection.transferDestinationGroups(
+      wallets,
+      userId,
+      walletId,
+    );
+    String? firstDestination() => groupsFor().mine
+        .followedBy(groupsFor().partner)
+        .map((w) => w['id'] as String)
+        .firstOrNull;
     List<DropdownMenuItem<String>> destinationItems() {
+      final groups = groupsFor();
       DropdownMenuItem<String> header(String key, String label) =>
           DropdownMenuItem(
             value: key,
@@ -729,11 +736,8 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                       ownWallets.isNotEmpty) {
                     walletId = ownWallets.first['id'] as String;
                   }
-                  destinationId ??= groups.mine
-                      .followedBy(groups.partner)
-                      .map((w) => w['id'] as String)
-                      .where((id) => id != walletId)
-                      .firstOrNull;
+                  if (destinationId == walletId) destinationId = null;
+                  destinationId ??= firstDestination();
                 }
               }),
             ),
@@ -808,11 +812,16 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                     ),
                   )
                   .toList(),
-              onChanged: (value) => setSheetState(() => walletId = value!),
+              onChanged: (value) => setSheetState(() {
+                walletId = value!;
+                if (isTransfer() && destinationId == walletId) {
+                  destinationId = firstDestination();
+                }
+              }),
             ),
             const SizedBox(height: 10),
             if (isTransfer())
-              if (groups.mine.isEmpty && groups.partner.isEmpty)
+              if (groupsFor().mine.isEmpty && groupsFor().partner.isEmpty)
                 const ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.info_outline),
@@ -820,6 +829,7 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
                 )
               else
                 DropdownButtonFormField<String>(
+                  key: ValueKey('dest-$walletId'),
                   initialValue: destinationId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Ke dompet'),
