@@ -59,6 +59,8 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Keluar'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Keluar'));
     await t.pumpAndSettle();
   }

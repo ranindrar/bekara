@@ -8,7 +8,6 @@ import '../../../ui/ui.dart';
 import '../../auth/domain/auth_errors.dart';
 import '../../auth/domain/password_rules.dart';
 import '../../auth/presentation/auth_controller.dart';
-import '../../cash_flow/presentation/cash_flow_page.dart';
 import '../../household/presentation/household_gate.dart';
 import '../domain/profile_rules.dart';
 
@@ -168,77 +167,6 @@ Future<void> showChangePasswordSheet(
   );
   if (changed == true && context.mounted) {
     _snack(context, 'Kata sandi diganti.');
-  }
-}
-
-/// "Awal periode keluarga": editable by every active member; applies from the
-/// next period.
-Future<void> showHouseholdPeriodSheet(
-  BuildContext context,
-  WidgetRef ref,
-  int currentDay,
-) async {
-  var day = currentDay;
-  final error = SheetError();
-  final saved = await BekaraSheet.show<int>(
-    context,
-    title: 'Awal periode keluarga',
-    subtitle: 'Bisa diubah oleh kamu atau pasangan.',
-    primaryLabel: 'Simpan',
-    onPrimary: () async {
-      try {
-        await ref
-            .read(householdServiceProvider)
-            .setHouseholdPeriodStartDay(day);
-      } catch (e) {
-        error.show(_saveErrorMessage(e));
-        return null;
-      }
-      ref.invalidate(householdContextProvider);
-      // Cash Flow caches its periods; they changed.
-      ref.read(cashFlowRefreshProvider.notifier).state++;
-      return day;
-    },
-    builder: (_) => StatefulBuilder(
-      builder: (context, setSheetState) {
-        error.bind(context, setSheetState);
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DropdownButtonFormField<int>(
-              key: const Key('household-period-day'),
-              initialValue: day,
-              decoration: const InputDecoration(labelText: 'Tanggal mulai'),
-              items: [
-                for (var value = 1; value <= 31; value++)
-                  DropdownMenuItem(value: value, child: Text('Tanggal $value')),
-              ],
-              onChanged: (value) =>
-                  setSheetState(() => day = value ?? currentDay),
-            ),
-            const SizedBox(height: 12),
-            const HintBox(
-              'Berlaku mulai periode berikutnya. Periode yang sedang berjalan '
-              'tetap sampai tanggal akhirnya.',
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Periode pribadi yang sudah kamu atur sendiri di Cash Flow '
-              'tidak ikut berubah.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            SheetErrorText(error.message),
-          ],
-        );
-      },
-    ),
-  );
-  if (saved != null && context.mounted) {
-    _snack(
-      context,
-      'Awal periode keluarga: tanggal $saved, berlaku periode berikutnya.',
-    );
   }
 }
 

@@ -18,13 +18,13 @@ class ProfileAvatar extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: p.soft,
+        gradient: p.heroGradient,
         borderRadius: BorderRadius.circular(size / 3),
       ),
       child: Text(
         initialsOf(name),
         style: TextStyle(
-          color: p.accentInk,
+          color: p.heroInk,
           fontWeight: FontWeight.w800,
           fontSize: size * 0.4,
         ),

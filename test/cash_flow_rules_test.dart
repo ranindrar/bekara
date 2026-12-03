@@ -94,4 +94,49 @@ void main() {
       );
     });
   });
+
+  group('nextPeriodAfter', () {
+    DateRange r(int y, int m, int d, int y2, int m2, int d2) =>
+        DateRange(DateTime(y, m, d), DateTime(y2, m2, d2));
+
+    void expectRange(DateRange actual, DateRange expected) {
+      expect(actual.start, expected.start);
+      expect(actual.end, expected.end);
+    }
+
+    test('moves boundary earlier: next period is shortened', () {
+      expectRange(
+        CashFlowRules.nextPeriodAfter(r(2026, 11, 25, 2026, 12, 24), 1),
+        r(2026, 12, 25, 2026, 12, 31),
+      );
+    });
+
+    test('same day keeps a full cycle', () {
+      expectRange(
+        CashFlowRules.nextPeriodAfter(r(2026, 11, 25, 2026, 12, 24), 25),
+        r(2026, 12, 25, 2027, 1, 24),
+      );
+    });
+
+    test('end of month clamps to the last day of a short month', () {
+      expectRange(
+        CashFlowRules.nextPeriodAfter(r(2027, 1, 1, 2027, 1, 31), 31),
+        r(2027, 2, 1, 2027, 2, 27),
+      );
+    });
+
+    test('leap February keeps 29 February as a boundary', () {
+      expectRange(
+        CashFlowRules.nextPeriodAfter(r(2028, 1, 29, 2028, 2, 28), 30),
+        r(2028, 2, 29, 2028, 3, 29),
+      );
+    });
+
+    test('boundary later in the same month', () {
+      expectRange(
+        CashFlowRules.nextPeriodAfter(r(2026, 11, 25, 2026, 12, 24), 28),
+        r(2026, 12, 25, 2026, 12, 27),
+      );
+    });
+  });
 }

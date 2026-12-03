@@ -32,6 +32,25 @@ class CashFlowRules {
     return DateRange(start, nextStart.subtract(const Duration(days: 1)));
   }
 
+  /// Periode setelah [current] bila hari mulai diganti ke [newDay]: periode
+  /// berjalan tetap, periode berikutnya mulai sehari setelahnya dan berakhir
+  /// sehari sebelum [newDay] berikutnya.
+  static DateRange nextPeriodAfter(DateRange current, int newDay) {
+    final nextStart = DateTime(
+      current.end.year,
+      current.end.month,
+      current.end.day + 1,
+    );
+    var boundary = clampedDate(nextStart.year, nextStart.month, newDay);
+    if (!boundary.isAfter(nextStart)) {
+      boundary = clampedDate(nextStart.year, nextStart.month + 1, newDay);
+    }
+    return DateRange(
+      nextStart,
+      DateTime(boundary.year, boundary.month, boundary.day - 1),
+    );
+  }
+
   static DateTime autoLockDate(DateRange period) =>
       clampedDate(period.end.year, period.end.month + 2, period.start.day);
 

@@ -22,6 +22,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../cash_flow/presentation/cash_flow_page.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../settings/presentation/backup_sheet.dart';
+import '../../settings/presentation/period_settings_page.dart';
 import '../../settings/presentation/security_settings_page.dart';
 import '../../settings/presentation/settings_tab.dart';
 import '../../settings/presentation/theme_settings_page.dart';
@@ -325,6 +326,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     onProfile: _openProfile,
                     onWallets: _openWallets,
                     onCategory: _openCategories,
+                    onPeriod: _openPeriod,
+                    periodSummary: widget.contextData.reportingStartDay == null
+                        ? null
+                        : 'Tanggal ${widget.contextData.reportingStartDay} setiap bulan',
                     onTheme: _openTheme,
                     onSecurity: _openSecurity,
                     onNotifications: _openNotifications,
@@ -537,6 +542,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const ProfilePage()));
+  }
+
+  void _openPeriod() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PeriodSettingsPage()),
+    );
   }
 
   void _openTheme() {

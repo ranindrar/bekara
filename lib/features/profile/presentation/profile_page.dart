@@ -8,6 +8,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../household/domain/household_context.dart';
 import '../../household/presentation/household_gate.dart';
 import 'profile_avatar.dart';
+import '../../settings/presentation/period_settings_page.dart';
 import 'profile_sheets.dart';
 
 /// Profil: name, email (read only), password, household and its period
@@ -97,9 +98,13 @@ class _ProfileBody extends ConsumerWidget {
           if (day != null)
             _Row(
               icon: Icons.calendar_month_outlined,
-              title: 'Awal periode keluarga',
+              title: 'Periode & tanggal gajian',
               subtitle: _periodSubtitle(data, day),
-              onTap: () => showHouseholdPeriodSheet(context, ref, day),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PeriodSettingsPage(),
+                ),
+              ),
             ),
           if (ref.watch(householdMembersProvider).valueOrNull?.canLeave == true)
             _Row(

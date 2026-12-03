@@ -19,13 +19,14 @@ class ProfileSummary {
   final String householdLabel;
 }
 
-/// Tab "Pengaturan": kartu profil lalu entri pengaturan.
+/// Tab "Pengaturan": kartu profil lalu entri pengaturan berkelompok.
 class SettingsTab extends StatelessWidget {
   const SettingsTab({
     required this.profile,
     required this.onProfile,
     required this.onWallets,
     required this.onCategory,
+    required this.onPeriod,
     required this.onTheme,
     required this.onSecurity,
     required this.onNotifications,
@@ -33,6 +34,7 @@ class SettingsTab extends StatelessWidget {
     required this.onAbout,
     required this.onLogout,
     this.onInvitePartner,
+    this.periodSummary,
     super.key,
   });
 
@@ -40,6 +42,7 @@ class SettingsTab extends StatelessWidget {
   final VoidCallback onProfile;
   final VoidCallback onWallets;
   final VoidCallback onCategory;
+  final VoidCallback onPeriod;
   final VoidCallback onTheme;
   final VoidCallback onSecurity;
   final VoidCallback onNotifications;
@@ -50,48 +53,107 @@ class SettingsTab extends StatelessWidget {
   /// Shown only when non-null (the household owner).
   final VoidCallback? onInvitePartner;
 
+  /// Subjudul "Periode & tanggal gajian"; hanya bila datanya ada.
+  final String? periodSummary;
+
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.only(top: 8, bottom: 24),
       children: [
         _ProfileCard(profile: profile, onTap: onProfile),
-        _entry(
-          Icons.account_balance_wallet_outlined,
-          'Dompet',
-          onWallets,
-          subtitle: 'Tambah dompet dan cocokkan saldo',
+        GroupedSection(
+          title: 'Keuangan',
+          children: [
+            GroupedRow(
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'Dompet',
+              subtitle: 'Tambah dompet dan cocokkan saldo',
+              onTap: onWallets,
+            ),
+            GroupedRow(
+              icon: Icons.category_outlined,
+              title: 'Kategori',
+              tone: ChipTone.plan,
+              onTap: onCategory,
+            ),
+            GroupedRow(
+              icon: Icons.event_repeat,
+              title: 'Periode & tanggal gajian',
+              subtitle: periodSummary,
+              tone: ChipTone.income,
+              trailing: const Pill('Baru', kind: PillKind.good),
+              onTap: onPeriod,
+            ),
+            GroupedRow(
+              icon: Icons.notifications_active_outlined,
+              title: 'Notifikasi',
+              subtitle: 'Tagihan kredit, tagihan rutin, pengingat catat',
+              tone: ChipTone.rose,
+              onTap: onNotifications,
+            ),
+          ],
         ),
-        _entry(Icons.category_outlined, 'Kategori', onCategory),
         if (onInvitePartner case final invite?)
-          _entry(Icons.person_add_alt_1, 'Undang pasangan', invite),
-        _entry(Icons.palette_outlined, 'Tema tampilan', onTheme),
-        _entry(Icons.lock_outline, 'Keamanan', onSecurity),
-        _entry(
-          Icons.notifications_active_outlined,
-          'Notifikasi',
-          onNotifications,
-          subtitle: 'Tagihan kredit, tagihan rutin, pengingat catat',
+          GroupedSection(
+            title: 'Keluarga',
+            children: [
+              GroupedRow(
+                icon: Icons.person_add_alt_1,
+                title: 'Undang pasangan',
+                tone: ChipTone.rose,
+                onTap: invite,
+              ),
+            ],
+          ),
+        GroupedSection(
+          title: 'Tampilan & keamanan',
+          children: [
+            GroupedRow(
+              icon: Icons.palette_outlined,
+              title: 'Tema tampilan',
+              tone: ChipTone.plan,
+              onTap: onTheme,
+            ),
+            GroupedRow(
+              icon: Icons.lock_outline,
+              title: 'Keamanan',
+              tone: ChipTone.neutral,
+              onTap: onSecurity,
+            ),
+          ],
         ),
-        _entry(Icons.backup_outlined, 'Backup/CSV', onBackup),
-        _entry(Icons.system_update_outlined, 'Tentang & pembaruan', onAbout),
-        _entry(Icons.logout, 'Keluar', onLogout),
+        GroupedSection(
+          title: 'Data',
+          children: [
+            GroupedRow(
+              icon: Icons.backup_outlined,
+              title: 'Backup/CSV',
+              tone: ChipTone.income,
+              onTap: onBackup,
+            ),
+          ],
+        ),
+        GroupedSection(
+          title: 'Lainnya',
+          children: [
+            GroupedRow(
+              icon: Icons.system_update_outlined,
+              title: 'Tentang & pembaruan',
+              tone: ChipTone.neutral,
+              onTap: onAbout,
+            ),
+            GroupedRow(
+              icon: Icons.logout,
+              title: 'Keluar',
+              danger: true,
+              onTap: onLogout,
+            ),
+          ],
+        ),
       ],
     );
   }
-
-  Widget _entry(
-    IconData icon,
-    String title,
-    VoidCallback onTap, {
-    String? subtitle,
-  }) => ListTile(
-    leading: IconTile(icon),
-    title: Text(title),
-    subtitle: subtitle == null ? null : Text(subtitle),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: onTap,
-  );
 }
 
 class _ProfileCard extends StatelessWidget {
@@ -104,55 +166,67 @@ class _ProfileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context);
+    final r = BorderRadius.circular(24);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Material(
-        color: p.card,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                ProfileAvatar(profile.name),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        profile.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: p.ink,
-                        ),
-                      ),
-                      if (profile.email.isNotEmpty)
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: r,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [p.soft, p.card],
+          ),
+          boxShadow: p.shadowCard,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: r,
+          child: InkWell(
+            borderRadius: r,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  ProfileAvatar(profile.name, size: 58),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          profile.email,
+                          profile.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: p.ink,
+                          ),
+                        ),
+                        if (profile.email.isNotEmpty)
+                          Text(
+                            profile.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: p.muted,
+                            ),
+                          ),
+                        Text(
+                          profile.householdLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
                             color: p.muted,
                           ),
                         ),
-                      Text(
-                        profile.householdLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: p.muted,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right),
-              ],
+                  Icon(Icons.chevron_right, color: p.muted),
+                ],
+              ),
             ),
           ),
         ),
