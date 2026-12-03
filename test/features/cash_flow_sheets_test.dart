@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:bekara/app/theme.dart';
 import 'package:bekara/features/auth/presentation/auth_controller.dart';
 import 'package:bekara/features/cash_flow/data/cash_flow_service.dart';
+import 'package:bekara/core/sync/sync_providers.dart';
+import 'package:bekara/features/cash_flow/domain/obligation_batch.dart';
 import 'package:bekara/features/cash_flow/presentation/cash_flow_page.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
 import 'package:bekara/features/household/presentation/household_onboarding_page.dart';
@@ -31,6 +33,11 @@ class _FakeCashFlow implements CashFlowService {
   Completer<void>? confirmGate;
   int confirmCalls = 0;
   int resolveCalls = 0;
+  final confirms = <Map<String, Object?>>[];
+  final failIds = <String>{};
+
+  /// When non-null, successful confirmations remove the row (server reload).
+  List<Map<String, dynamic>>? liveRows;
 
   @override
   Future<void> confirmObligation({
@@ -40,7 +47,15 @@ class _FakeCashFlow implements CashFlowService {
     required String clientReferenceId,
   }) async {
     confirmCalls++;
+    confirms.add({
+      'id': occurrenceId,
+      'amount': actualAmount,
+      'date': transactionDate,
+      'ref': clientReferenceId,
+    });
     await confirmGate?.future;
+    if (failIds.contains(occurrenceId)) throw Exception('FORBIDDEN');
+    liveRows?.removeWhere((o) => o['occurrenceId'] == occurrenceId);
   }
 
   @override
@@ -133,6 +148,60 @@ Widget _host(
     ),
   ),
 );
+
+Map<String, dynamic> _due(
+  String id,
+  String name,
+  String amount, {
+  String kind = 'EXPENSE',
+  String? destination,
+}) => {
+  'name': name,
+  'occurrenceId': id,
+  'dueDate': '2020-01-05',
+  'frequency': 'MONTHLY',
+  'status': 'PENDING',
+  'kind': kind,
+  'destinationWallet': destination,
+  'estimatedAmount': amount,
+  'actualAmount': null,
+};
+
+Widget _liveHost(_FakeCashFlow fake, {bool online = true}) => ProviderScope(
+  overrides: [
+    currentUserIdProvider.overrideWith(_FakeUser.new),
+    cashFlowServiceProvider.overrideWithValue(fake),
+    connectivityChangesProvider.overrideWithValue(Stream.value(online)),
+    cashFlowDataProvider.overrideWith((ref) async {
+      ref.watch(cashFlowRefreshProvider);
+      return _data(obligations: [...?fake.liveRows]);
+    }),
+  ],
+  child: MaterialApp(
+    theme: _theme(),
+    home: const Scaffold(
+      body: CashFlowPage(
+        contextData: HouseholdContext(displayName: 'Suami', householdId: 'h1'),
+      ),
+    ),
+  ),
+);
+
+_FakeCashFlow _threeDue() => _FakeCashFlow()
+  ..liveRows = [
+    _due('o1', 'Listrik', '250000'),
+    _due('o2', 'Sekolah', '3000000'),
+    _due('o3', 'Tabungan', '850000', kind: 'TRANSFER', destination: 'Dana'),
+  ];
+
+String _payLabel(int n, num total) => 'Bayar $n pos · ${formatRupiah(total)}';
+
+Future<void> _openPayAll(WidgetTester t, String label) async {
+  await t.ensureVisible(find.text(label));
+  await t.pumpAndSettle();
+  await t.tap(find.text(label));
+  await t.pumpAndSettle();
+}
 
 class _SectionHost extends StatefulWidget {
   const _SectionHost();
@@ -577,5 +646,138 @@ void main() {
     await t.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Kode undangan'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Nama keluarga'), findsNothing);
+  });
+
+  testWidgets('no Jatuh tempo section when nothing is due', (t) async {
+    final fake = _FakeCashFlow()
+      ..liveRows = [
+        {..._due('o9', 'Nanti', '1000'), 'dueDate': '2999-01-01'},
+      ];
+    await t.pumpWidget(_liveHost(fake));
+    await t.pumpAndSettle();
+    expect(find.text('Jatuh tempo'), findsNothing);
+    expect(find.textContaining('Bayar 1 pos'), findsNothing);
+  });
+
+  testWidgets('Jatuh tempo lists due items, all checked, button shows count '
+      'and total', (t) async {
+    await t.pumpWidget(_liveHost(_threeDue()));
+    await t.pumpAndSettle();
+    expect(find.text('Jatuh tempo'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
+    expect(
+      t
+          .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+          .every((c) => c.value == true),
+      isTrue,
+    );
+    expect(find.textContaining('→ Dana'), findsOneWidget);
+    expect(find.text(_payLabel(3, 4100000)), findsOneWidget);
+  });
+
+  testWidgets('unchecking an item updates the button count and total', (
+    t,
+  ) async {
+    await t.pumpWidget(_liveHost(_threeDue()));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(CheckboxListTile, 'Sekolah'));
+    await t.pumpAndSettle();
+    expect(find.text(_payLabel(2, 1100000)), findsOneWidget);
+  });
+
+  testWidgets(
+    "button is disabled with 'Perlu koneksi untuk membayar' when offline",
+    (t) async {
+      await t.pumpWidget(_liveHost(_threeDue(), online: false));
+      await t.pumpAndSettle();
+      final button = find.widgetWithText(
+        FilledButton,
+        'Perlu koneksi untuk membayar',
+      );
+      expect(button, findsOneWidget);
+      expect(t.widget<FilledButton>(button).onPressed, isNull);
+    },
+  );
+
+  testWidgets('confirm calls confirmObligation once per checked item with the '
+      'chosen date and edited amount, using referenceFor', (t) async {
+    final fake = _threeDue();
+    await t.pumpWidget(_liveHost(fake));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.widgetWithText(CheckboxListTile, 'Tabungan'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(CheckboxListTile, 'Tabungan'));
+    await t.pumpAndSettle();
+    await _openPayAll(t, _payLabel(2, 3250000));
+    await t.enterText(find.widgetWithText(TextField, 'Listrik'), '260.000');
+    await t.tap(find.widgetWithText(FilledButton, 'Bayar'));
+    await t.pumpAndSettle();
+
+    expect(fake.confirms.map((c) => c['id']), ['o1', 'o2']);
+    expect(fake.confirms[0]['amount'], '260000');
+    expect(fake.confirms[1]['amount'], '3000000');
+    final date = fake.confirms[0]['date'] as DateTime;
+    final today = DateTime.now();
+    expect(
+      [date.year, date.month, date.day],
+      [today.year, today.month, today.day],
+    );
+    expect(
+      fake.confirms[0]['ref'],
+      ObligationBatch.referenceFor(
+        occurrenceId: 'o1',
+        date: date,
+        amount: '260000',
+      ),
+    );
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Jatuh tempo'), findsOneWidget);
+    expect(find.widgetWithText(CheckboxListTile, 'Tabungan'), findsOneWidget);
+    expect(find.widgetWithText(CheckboxListTile, 'Listrik'), findsNothing);
+  });
+
+  testWidgets('result shows failure for one item and keeps it listed while '
+      'successful items disappear', (t) async {
+    final fake = _threeDue()..failIds.add('o2');
+    await t.pumpWidget(_liveHost(fake));
+    await t.pumpAndSettle();
+    await _openPayAll(t, _payLabel(3, 4100000));
+    await t.tap(find.widgetWithText(FilledButton, 'Bayar'));
+    await t.pumpAndSettle();
+
+    expect(fake.confirmCalls, 3);
+    expect(
+      find.text('Anda tidak memiliki izin untuk aksi ini.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Exception'), findsNothing);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await t.tap(find.text('Batal'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(CheckboxListTile, 'Sekolah'), findsOneWidget);
+    expect(find.widgetWithText(CheckboxListTile, 'Listrik'), findsNothing);
+    expect(find.widgetWithText(CheckboxListTile, 'Tabungan'), findsNothing);
+  });
+
+  testWidgets('retry after failure reuses the same reference for the '
+      'unchanged item', (t) async {
+    final fake = _threeDue()..failIds.add('o2');
+    await t.pumpWidget(_liveHost(fake));
+    await t.pumpAndSettle();
+    await _openPayAll(t, _payLabel(3, 4100000));
+    await t.tap(find.widgetWithText(FilledButton, 'Bayar'));
+    await t.pumpAndSettle();
+    final firstRef = fake.confirms.firstWhere((c) => c['id'] == 'o2')['ref'];
+
+    fake.failIds.clear();
+    await t.tap(find.widgetWithText(FilledButton, 'Bayar'));
+    await t.pumpAndSettle();
+
+    final o2 = fake.confirms.where((c) => c['id'] == 'o2').toList();
+    expect(o2, hasLength(2));
+    expect(o2[1]['ref'], firstRef);
+    expect(fake.confirms.where((c) => c['id'] == 'o1'), hasLength(1));
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Jatuh tempo'), findsNothing);
   });
 }
