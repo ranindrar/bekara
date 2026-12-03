@@ -242,6 +242,18 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                             ).toString(),
                           },
                           wallets: wallets,
+                          transactions: transactions.valueOrNull,
+                          householdStartDay:
+                              widget.contextData.reportingStartDay ?? 1,
+                          personalStartDay: ref
+                              .watch(personalStartDayProvider)
+                              .valueOrNull,
+                          onAddWallet: _showWalletDialog,
+                          onWallets: _openWallets,
+                          onSeeAllTransactions: () =>
+                              _selectTab(_transactionsTab),
+                          onTransactionTap: _onTransactionTap,
+                          onTransactionLongPress: _editTransaction,
                           onRecord: () => _showTransactionDialog(wallets),
                           onTransfer: () =>
                               _showTransactionDialog(wallets, transfer: true),
@@ -545,9 +557,9 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
   }
 
   void _openPeriod() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const PeriodSettingsPage()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const PeriodSettingsPage()));
   }
 
   void _openTheme() {
@@ -900,11 +912,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     Future<void> loadBill(CreditAccountOption target) async {
       try {
         final result = printedBill(
-          await credit!.bills(
-            target.id,
-            householdId!,
-            cacheFallback: false,
-          ),
+          await credit!.bills(target.id, householdId!, cacheFallback: false),
         );
         if (!sheetOpen || payCard?.id != target.id) return;
         void apply() {

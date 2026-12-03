@@ -7,6 +7,7 @@ import 'money.dart';
 // kontras >= 3.0 terhadap teks putih.
 const _walletGradients = <String, List<Color>>{
   'BANK': [Color(0xFF2F6FB0), Color(0xFF1F4F86)],
+  'BANK_ACCOUNT': [Color(0xFF2F6FB0), Color(0xFF1F4F86)],
   'CASH': [Color(0xFF3E8A4F), Color(0xFF2A6A3A)],
   'E_WALLET': [Color(0xFF7A5CC2), Color(0xFF5A3FA0)],
   'SAVING': [Color(0xFFB36A12), Color(0xFF8A4E0A)],

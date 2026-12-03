@@ -72,7 +72,7 @@ class HeroCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      ?pill,
+                      if (pill != null) Flexible(child: pill!),
                     ],
                   ),
                   const SizedBox(height: 6),
