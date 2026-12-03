@@ -370,7 +370,7 @@ void main() {
           {
             'name': 'Tabungan',
             'occurrenceId': 'o1',
-            'dueDate': '2026-12-05',
+            'dueDate': '2999-01-05',
             'frequency': 'MONTHLY',
             'status': 'PENDING',
             'estimatedAmount': '500000',
@@ -386,7 +386,7 @@ void main() {
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Tabungan'));
     expect(
-      find.text('→ Dana · 2026-12-05 · Bulanan · Menunggu'),
+      find.text('→ Dana · 2999-01-05 · Bulanan · Menunggu'),
       findsOneWidget,
     );
   });
@@ -458,7 +458,7 @@ void main() {
           {
             'name': 'Listrik PLN',
             'occurrenceId': 'o1',
-            'dueDate': '2026-12-05',
+            'dueDate': '2999-01-05',
             'frequency': 'MONTHLY',
             'status': 'PENDING',
             'estimatedAmount': '250000',
@@ -495,7 +495,7 @@ void main() {
           {
             'name': 'Listrik PLN',
             'occurrenceId': 'o1',
-            'dueDate': '2026-12-05',
+            'dueDate': '2999-01-05',
             'frequency': 'MONTHLY',
             'status': 'PENDING',
             'estimatedAmount': '250000',
@@ -506,7 +506,7 @@ void main() {
     );
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Listrik PLN'));
-    expect(find.text('2026-12-05 · Bulanan · Menunggu'), findsOneWidget);
+    expect(find.text('2999-01-05 · Bulanan · Menunggu'), findsOneWidget);
     await t.tap(find.text('Listrik PLN'));
     await t.pumpAndSettle();
     await t.tap(find.text('Lewati'));
