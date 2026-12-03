@@ -274,13 +274,14 @@ void main() {
     _FakeCredit fake, {
     Future<void> Function(String)? onRecordPurchase,
     Future<void> Function(String)? onPayBill,
+    ThemeData? theme,
   }) => ProviderScope(
     overrides: [
       creditServiceProvider.overrideWithValue(fake),
       financeServiceProvider.overrideWithValue(_FakeFinance()),
     ],
     child: MaterialApp(
-      theme: _theme(),
+      theme: theme ?? _theme(),
       home: Scaffold(
         body: CreditPage(
           householdId: 'h1',
@@ -335,4 +336,51 @@ void main() {
     await t.pumpAndSettle();
     expect(fake.dashboardCalls, before + 1);
   });
+
+  testWidgets('credit card shows name, limit bar and status pill', (t) async {
+    final fake = _FakeCredit()..accounts = [account()];
+    await t.pumpWidget(hostWith(fake));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('BCA Kartu'));
+    expect(find.text('BCA Kartu'), findsOneWidget);
+    expect(find.text('Aktif'), findsOneWidget);
+    expect(find.text('18% dari limit Rp 5 jt'), findsOneWidget);
+    expect(find.textContaining('Sisa limit'), findsOneWidget);
+    expect(find.text('Limit terlampaui'), findsNothing);
+  });
+
+  testWidgets('over-limit account shows the bad pill', (t) async {
+    final fake = _FakeCredit()
+      ..accounts = [
+        {...account(), 'outstanding': '5200000', 'remainingLimit': '-200000'},
+      ];
+    await t.pumpWidget(hostWith(fake));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('BCA Kartu'));
+    expect(find.text('Limit terlampaui'), findsOneWidget);
+    expect(find.text('Aktif'), findsNothing);
+  });
+
+  for (final id in BekaraThemeId.values) {
+    testWidgets('credit page fits 360px, long names, $id', (t) async {
+      t.view.physicalSize = const Size(360, 780);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final fake = _FakeCredit()
+        ..accounts = [
+          {
+            ...account(),
+            'accountName': 'Kartu belanja bulanan keluarga sangat panjang',
+            'providerName': 'Bank Penyedia Dengan Nama Panjang',
+            'outstanding': '1234567890',
+            'creditLimit': '9999999999',
+            'accountType': id.index.isEven ? 'PAYLATER' : 'CREDIT_CARD',
+          },
+        ];
+      await t.pumpWidget(hostWith(fake, theme: buildAppTheme(paletteFor(id))));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.textContaining('Kartu belanja'));
+      expect(t.takeException(), isNull);
+    });
+  }
 }

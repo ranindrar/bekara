@@ -20,7 +20,13 @@
 - Tes: 640 lulus (+8). `flutter analyze` bersih.
 - Deviasi: judul hero "Total saldo" (bukan "Bekal keluarga saat ini"), tes lama diperbarui (judul, saldo dompet kini penuh "Rp 4.530.000"); baris dompet digulir biasa tanpa snap; `HeroCard.pill` dibungkus `Flexible` (mencegah overflow); `walletGradientFor` mengenali `BANK_ACCOUNT`; `account_switch_test` memakai layar lebih tinggi (baris dompet kini di bawah lipatan 600px); header "Dompet kita" memakai `Wrap` agar tombol tidak overflow pada teks lebar; selalu tampilkan Tambah (halaman Dompet juga tanpa syarat). Suite penuh ~10 menit bila ada tes yang gagal menggantung; jalankan dengan `--timeout 60s`.
 
-## Tugas 5: Transaksi
+## Tugas 5: Transaksi (commit c79db2e)
 - Chip filter kapsul kustom (putih berbayang; aktif `soft` + garis `accent` 1,5px; kunci dan teks label sama), `SyncStatusLine` berbentuk kapsul, `StatStrip` baru (`lib/ui/stat_strip.dart`; Keluar | Masuk | Selisih) di header tab Transaksi dihitung dari `filteredTransactions` lewat `summarizeRange`, `toneForCategory` (`domain/category_tone.dart`, FNV-1a atas nama, 6 nada), `TransactionRow` memakai `BekaraCard` (radius 18) + `IconTile` bernada kategori + `Pill` Dikoreksi/Dibatalkan, header hari dengan total hari (Masuk - Keluar). `BekaraCard` mendapat `onLongPress`.
 - Tes: 644 lulus (+4). `flutter analyze` bersih.
 - Deviasi: nada `danger` ikut dalam 6 nada kategori (sesuai spesifikasi); tes lama memakai `pumpAndSettle` setelah `ensureVisible` (`cash_flow_sheets_test`) dan `ensureVisible` sebelum tap "Tagihan" (`finance_home_nav_test`) karena tinggi halaman berubah (bukan pelemahan asersi).
+
+## Tugas 6: Kredit + Laporan
+- Kredit: `_accountCard` jadi kartu bergradien (kartu kredit gelap, PayLater ungu) berisi nama, penyedia/nomor, "Tagihan berjalan", bar limit + "N% dari limit", pil status (Aktif/Lunas/Limit terlampaui/status lain), di atas area putih berisi "Sisa limit" dan tombol yang sama (Belanja, Bayar, Tagihan, Rekonsiliasi, Kelola; callback tidak berubah). Kartu offline/pengingat memakai `BekaraCard`. Sheet Tagihan: ikon `IconTile` dan `Pill` Lunas/Terlambat pada tagihan.
+- Laporan: `_TotalCard` jadi `BekaraCard`, `SegmentedPills` (menggantikan `SegmentedButton`), bagan dan legenda dalam `BekaraCard`, batang atas radius 9, persen legenda dalam `Pill`, nominal legenda `FittedBox`. `category_report.dart` dan logika tidak diubah; `palette.series` tetap.
+- Tes: 651 lulus (+7: kartu kredit, limit terlampaui, 4 tema pada 360px, Laporan 360px semua tema). `flutter analyze` bersih.
+- Deviasi: `ReportCategoryPage` tidak memakai `GroupedSection` (daftar memakai `TransactionRow` kartu hasil restyle Tugas 5); teks "Limit terlampaui" kini berupa pil (bukan baris teks merah); ikon di tombol segmen bagan dihapus.
