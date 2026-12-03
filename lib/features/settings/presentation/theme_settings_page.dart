@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme/bekara_palette.dart';
+import '../../../app/theme.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../ui/ui.dart';
 
@@ -37,16 +37,22 @@ class ThemeSettingsPage extends ConsumerWidget {
             ),
           ),
           const SectionHeader('Mode'),
-          SwitchListTile(
-            title: const Text('Mode gelap'),
-            value: settings.darkMode,
-            // The phone decides while "Ikuti pengaturan HP" is on.
-            onChanged: settings.followSystem ? null : controller.setDarkMode,
-          ),
-          SwitchListTile(
-            title: const Text('Ikuti pengaturan HP'),
-            value: settings.followSystem,
-            onChanged: controller.setFollowSystem,
+          GroupedCard(
+            children: [
+              SwitchListTile(
+                title: const Text('Mode gelap'),
+                value: settings.darkMode,
+                // The phone decides while "Ikuti pengaturan HP" is on.
+                onChanged: settings.followSystem
+                    ? null
+                    : controller.setDarkMode,
+              ),
+              SwitchListTile(
+                title: const Text('Ikuti pengaturan HP'),
+                value: settings.followSystem,
+                onChanged: controller.setFollowSystem,
+              ),
+            ],
           ),
         ],
       ),
@@ -70,13 +76,13 @@ class _ThemeCard extends StatelessWidget {
     final p = context.palette;
     final swatch = paletteFor(id);
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(p.radiusCard),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: p.card,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(p.radiusCard),
           border: Border.all(
             color: selected ? p.accent : p.track,
             width: selected ? 2 : 1,

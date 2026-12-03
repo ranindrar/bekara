@@ -44,6 +44,14 @@ class FinanceValidation {
     return normalized;
   }
 
+  /// Rejects a correction date later than tomorrow (server guard: today + 1).
+  static void ensureNotFarFuture(DateTime date, DateTime now) {
+    final limit = DateTime(now.year, now.month, now.day + 1);
+    if (DateTime(date.year, date.month, date.day).isAfter(limit)) {
+      throw const FormatException('Tanggal tidak boleh lebih dari besok.');
+    }
+  }
+
   static String friendlyError(Object error) {
     final message = error.toString().toUpperCase();
     if (error is FormatException) {
@@ -116,6 +124,9 @@ class FinanceValidation {
     }
     if (message.contains('OCCURRENCE RESOLVED')) {
       return 'Pos ini sudah dibayar.';
+    }
+    if (message.contains('VALIDATION_ERROR: DATE')) {
+      return 'Tanggal tidak boleh lebih dari besok.';
     }
     if (message.contains('VALIDATION_ERROR: CATEGORY')) {
       return 'Kategori tidak sesuai dengan jenis atau cakupan transaksi.';

@@ -7,6 +7,8 @@ import 'package:bekara/core/database/app_database.dart';
 import 'package:bekara/features/household/domain/household_context.dart';
 import 'package:bekara/features/household/domain/household_members.dart';
 import 'package:bekara/features/household/presentation/household_gate.dart';
+import 'package:bekara/features/cash_flow/presentation/cash_flow_page.dart';
+import 'package:bekara/features/finance/presentation/filter_providers.dart';
 import 'package:bekara/features/profile/presentation/profile_page.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
@@ -103,6 +105,8 @@ Future<void> _pump(
         authServiceProvider.overrideWithValue(auth),
         themePreferencesProvider.overrideWithValue(InMemoryThemePreferences()),
         householdServiceProvider.overrideWithValue(household),
+        cashFlowOnlineProvider.overrideWith((ref) => Stream.value(true)),
+        personalStartDayProvider.overrideWith((ref) async => null),
         householdContextProvider.overrideWith(
           (ref) => ref.watch(householdServiceProvider).getMyContext(),
         ),
@@ -235,22 +239,24 @@ void main() {
   });
 
   testWidgets('member can change household period start day', (t) async {
+    await t.binding.setSurfaceSize(const Size(600, 2400));
+    addTearDown(() => t.binding.setSurfaceSize(null));
     final household = _FakeHousehold(_context(role: 'MEMBER'));
     await _pump(t, auth: _auth(), household: household);
 
-    await t.ensureVisible(find.text('Awal periode keluarga'));
+    await t.ensureVisible(find.text('Periode & tanggal gajian'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Awal periode keluarga'));
+    await t.tap(find.text('Periode & tanggal gajian'));
     await t.pumpAndSettle();
     expect(
       find.textContaining('Berlaku mulai periode berikutnya.'),
       findsOneWidget,
     );
-    await t.tap(find.byKey(const Key('household-period-day')));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Tanggal 26').last);
+    await t.tap(find.byKey(const Key('period-day-26')));
     await t.pumpAndSettle();
     await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+    await t.pageBack();
     await t.pumpAndSettle();
 
     expect(household.calls, ['setHouseholdPeriodStartDay:26']);

@@ -17,6 +17,9 @@ import '../../household/domain/household_context.dart';
 import '../../notifications/data/recurring_occurrence_cache.dart';
 import '../data/cash_flow_service.dart';
 import '../domain/obligation_batch.dart';
+import '../domain/period_scope.dart';
+import 'cash_flow_period_providers.dart';
+import 'period_picker_sheet.dart';
 
 final cashFlowServiceProvider = Provider<CashFlowService>(
   (ref) => CashFlowService(ref.watch(supabaseClientProvider)!),
@@ -201,160 +204,277 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
           ),
           data: (data) {
             _scrollToInitialSection();
-            final p = context.palette;
-            final forecast = data['forecast'] as Map<String, dynamic>;
-            final periods = data['periods'] as List<Map<String, dynamic>>;
-            final budgets = data['budgets'] as List<Map<String, dynamic>>;
-            final funds = data['funds'] as List<Map<String, dynamic>>;
-            final obligations =
-                data['obligations'] as List<Map<String, dynamic>>;
-            Widget empty(String text) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(text, style: TextStyle(color: p.muted)),
-            );
-            return RefreshIndicator(
-              onRefresh: () async => _refresh(),
-              child: ListView(
-                controller: _scrollController,
-                padding: const EdgeInsets.only(bottom: 24),
-                children: [
-                  _ForecastCard(forecast: forecast),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: () => _showBudgetDialog(data),
-                          icon: const Icon(Icons.savings_outlined),
-                          label: const Text('Budget'),
-                        ),
-                        FilledButton.tonalIcon(
-                          onPressed: () => _showFundDialog(data),
-                          icon: const Icon(Icons.lock_outline),
-                          label: const Text('Kunci dana'),
-                        ),
-                        FilledButton.tonalIcon(
-                          onPressed: () => _showObligationDialog(data),
-                          icon: const Icon(Icons.event_repeat),
-                          label: const Text('Tagihan rutin'),
-                        ),
-                        if (widget.onReport case final onReport?)
-                          FilledButton.tonalIcon(
-                            onPressed: onReport,
-                            icon: const Icon(Icons.pie_chart_outline),
-                            label: const Text('Laporan'),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SyncStatusLine(prefix: 'Sinkron otomatis'),
-                  const SizedBox(height: 8),
-                  SectionHeader(
-                    'Periode',
-                    action: TextButton(
-                      onPressed: _showStartDayDialog,
-                      child: const Text('Atur tanggal mulai'),
-                    ),
-                  ),
-                  ...periods
-                      .take(8)
-                      .map(
-                        (period) => Card(
-                          margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          child: ListTile(
-                            leading: const IconTile(Icons.calendar_month),
-                            title: Text(
-                              period['type'] == 'HOUSEHOLD'
-                                  ? 'Keluarga'
-                                  : 'Pribadi',
-                            ),
-                            subtitle: Text(
-                              '${period['startDate']} – ${period['endDate']}',
-                            ),
-                          ),
-                        ),
-                      ),
-                  const SectionHeader('Budget periode aktif'),
-                  if (budgets.isEmpty) empty('Belum ada budget.'),
-                  ...budgets.map(
-                    (budget) => ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: p.soft,
-                        foregroundColor: p.accentInk,
-                        child: Text(
-                          '${budget['percentage']}%',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                      ),
-                      title: Text(budget['category'] as String),
-                      subtitle: Text(
-                        '${formatRupiah(budget['spent'])} dari ${formatRupiah(budget['amount'])} · ${statusLabel(budget['status'])}',
-                      ),
-                      trailing: Text(
-                        'Sisa\n${formatRupiah(budget['remaining'])}',
-                        textAlign: TextAlign.end,
-                      ),
-                    ),
-                  ),
-                  const SectionHeader('Dana terkunci (soft lock)'),
-                  if (funds.isEmpty) empty('Belum ada alokasi terkunci.'),
-                  ...funds.map(
-                    (fund) => ListTile(
-                      leading: const IconTile(Icons.lock_outline),
-                      title: Text(fund['label'] as String),
-                      subtitle: Text(fund['wallet'] as String),
-                      trailing: MoneyText(
-                        fund['amount'],
-                        tone: MoneyTone.number,
-                      ),
-                      onLongPress: () => _releaseFund(fund),
-                    ),
-                  ),
-                  ..._dueSection(
-                    obligations,
-                    data['wallets'] as List<Map<String, dynamic>>,
-                  ),
-                  SectionHeader(
-                    'Tagihan rutin',
-                    key: _recurringKey,
-                    action: TextButton(
-                      onPressed: () => _showObligationDialog(data),
-                      child: const Text('+ Tambah'),
-                    ),
-                  ),
-                  if (obligations.isEmpty) empty('Belum ada tagihan rutin.'),
-                  ...obligations
-                      .take(20)
-                      .map(
-                        (item) => Card(
-                          margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          child: ListTile(
-                            leading: IconTile(
-                              item['status'] == 'PAID'
-                                  ? Icons.check_circle
-                                  : Icons.schedule,
-                            ),
-                            title: Text(item['name'] as String),
-                            subtitle: Text(
-                              '${item['kind'] == 'TRANSFER' ? '→ ${item['destinationWallet']} · ' : ''}${item['dueDate']} · ${statusLabel(item['frequency'])} · ${statusLabel(item['status'])}',
-                            ),
-                            trailing: MoneyText(
-                              item['actualAmount'] ?? item['estimatedAmount'],
-                              tone: MoneyTone.number,
-                            ),
-                            onTap: item['status'] == 'PENDING'
-                                ? () => _resolveOccurrence(item)
-                                : null,
-                          ),
-                        ),
-                      ),
-                ],
-              ),
-            );
+            return _content(data);
           },
         );
+  }
+
+  static DateTime _day(Object? iso) {
+    final d = DateTime.parse('$iso');
+    return DateTime(d.year, d.month, d.day);
+  }
+
+  Widget _content(Map<String, dynamic> data) {
+    final p = context.palette;
+    final scope = ref.watch(cashFlowScopeProvider);
+    final today = ref.watch(filterClockProvider)();
+    final forecast = data['forecast'] as Map<String, dynamic>;
+    final funds = data['funds'] as List<Map<String, dynamic>>;
+    final obligations = data['obligations'] as List<Map<String, dynamic>>;
+    final periods = cashFlowPeriodsFor(
+      data['periods'] as List<Map<String, dynamic>>,
+      scope,
+      today,
+    );
+    final index = periods.isEmpty
+        ? 0
+        : ref.watch(selectedPeriodIndexProvider).clamp(0, periods.length - 1);
+    final period = periods.isEmpty ? null : periods[index];
+    final previous = index + 1 < periods.length ? periods[index + 1] : null;
+    final dayOnly = DateTime(today.year, today.month, today.day);
+    final start = period == null ? null : _day(period['startDate']);
+    final end = period == null ? null : _day(period['endDate']);
+    final isCurrent =
+        start != null &&
+        end != null &&
+        !dayOnly.isBefore(start) &&
+        !dayOnly.isAfter(end);
+
+    // Budgets: the active period came with the page data; others are loaded
+    // on demand.
+    final activeId =
+        (data[scope == PeriodScope.household
+                ? 'activeHouseholdPeriod'
+                : 'activePersonalPeriod']
+            as Map<String, dynamic>?)?['id'];
+    AsyncValue<List<Map<String, dynamic>>> budgetState;
+    if (period == null) {
+      budgetState = const AsyncData([]);
+    } else if (period['id'] == activeId) {
+      budgetState = AsyncData([
+        for (final b in data['budgets'] as List<Map<String, dynamic>>)
+          if (b['periodId'] == null || b['periodId'] == period['id']) b,
+      ]);
+    } else {
+      budgetState = ref.watch(cashFlowBudgetsProvider('${period['id']}'));
+    }
+    final budgets = budgetState.valueOrNull ?? const <Map<String, dynamic>>[];
+
+    Widget empty(String text) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Text(text, style: TextStyle(color: p.muted)),
+    );
+
+    final income = period == null ? 0 : periodSummaryValue(period, 'income');
+    final expense = period == null ? 0 : periodSummaryValue(period, 'expense');
+
+    Widget? hero;
+    if (scope == PeriodScope.household &&
+        (period == null || (index == 0 && isCurrent))) {
+      hero = _ForecastCard(forecast: forecast);
+    } else if (period != null) {
+      hero = HeroCard(
+        title: 'Selisih periode',
+        amount: income - expense,
+        caption:
+            '${isCurrent ? 'Periode berjalan' : 'Periode sudah selesai'}'
+            ' · Masuk ${formatRupiah(income, compact: true)}'
+            ' · Keluar ${formatRupiah(expense, compact: true)}',
+      );
+    }
+
+    Widget? delta(num now, num before, {required bool upIsBad}) {
+      if (previous == null || before <= 0) return null;
+      final pct = ((now - before) / before * 100).round();
+      final bad = upIsBad ? pct > 0 : pct < 0;
+      return Pill(
+        '${pct > 0 ? '+' : ''}$pct% vs periode lalu',
+        kind: pct == 0
+            ? PillKind.neutral
+            : bad
+            ? PillKind.bad
+            : PillKind.good,
+        icon: pct == 0
+            ? null
+            : pct > 0
+            ? Icons.arrow_upward
+            : Icons.arrow_downward,
+      );
+    }
+
+    final contentWidgets = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: SegmentedPills<PeriodScope>(
+          value: scope,
+          options: [for (final s in PeriodScope.values) PillOption(s, s.label)],
+          onChanged: (s) {
+            ref.read(cashFlowScopeProvider.notifier).state = s;
+            ref.read(selectedPeriodIndexProvider.notifier).state = 0;
+          },
+        ),
+      ),
+      if (hero != null)
+        Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: hero)
+      else
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
+          child: empty('Belum ada periode ${scope.label.toLowerCase()}.'),
+        ),
+      if (period != null && start != null && end != null) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: _PeriodCard(
+            scope: scope,
+            start: start,
+            end: end,
+            today: dayOnly,
+            current: isCurrent,
+            budgets: budgets,
+            budgetsLoading: budgetState.isLoading,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: StatPair(
+            expense: expense,
+            income: income,
+            expenseDelta: delta(
+              expense,
+              previous == null ? 0 : periodSummaryValue(previous, 'expense'),
+              upIsBad: true,
+            ),
+            incomeDelta: delta(
+              income,
+              previous == null ? 0 : periodSummaryValue(previous, 'income'),
+              upIsBad: false,
+            ),
+          ),
+        ),
+      ],
+      ActionTiles(
+        actions: [
+          QuickAction(
+            icon: Icons.savings_outlined,
+            label: 'Budget',
+            onTap: () => _showBudgetDialog(data),
+          ),
+          QuickAction(
+            icon: Icons.lock_outline,
+            label: 'Kunci dana',
+            onTap: () => _showFundDialog(data),
+          ),
+          QuickAction(
+            icon: Icons.event_repeat,
+            label: 'Tagihan',
+            onTap: () => _showObligationDialog(data),
+          ),
+          if (widget.onReport case final onReport?)
+            QuickAction(
+              icon: Icons.pie_chart_outline,
+              label: 'Laporan',
+              onTap: onReport,
+            ),
+        ],
+      ),
+      const SyncStatusLine(prefix: 'Sinkron otomatis'),
+      SectionHeader(isCurrent ? 'Budget periode aktif' : 'Budget periode ini'),
+      if (budgetState.isLoading)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (budgets.isEmpty)
+        empty('Belum ada budget.')
+      else
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: BekaraCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Column(
+              children: [for (final b in budgets) _BudgetRow(budget: b)],
+            ),
+          ),
+        ),
+      const SectionHeader('Dana terkunci (soft lock)'),
+      if (funds.isEmpty) empty('Belum ada alokasi terkunci.'),
+      for (final fund in funds)
+        BekaraCard(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            leading: const IconTile(Icons.lock_outline, tone: ChipTone.plan),
+            title: Text(fund['label'] as String),
+            subtitle: Text(fund['wallet'] as String),
+            trailing: MoneyText(fund['amount'], tone: MoneyTone.number),
+            onLongPress: () => _releaseFund(fund),
+          ),
+        ),
+      ..._dueSection(
+        obligations,
+        data['wallets'] as List<Map<String, dynamic>>,
+      ),
+      SectionHeader(
+        'Tagihan rutin',
+        key: _recurringKey,
+        action: TextButton(
+          onPressed: () => _showObligationDialog(data),
+          child: const Text('+ Tambah'),
+        ),
+      ),
+      if (obligations.isEmpty) empty('Belum ada tagihan rutin.'),
+      for (final item in obligations.take(20))
+        BekaraCard(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            leading: IconTile(
+              item['status'] == 'PAID' ? Icons.check_circle : Icons.schedule,
+              tone: item['status'] == 'PAID'
+                  ? ChipTone.income
+                  : ChipTone.accent,
+            ),
+            title: Text(item['name'] as String),
+            subtitle: Text(
+              '${item['kind'] == 'TRANSFER' ? '→ ${item['destinationWallet']} · ' : ''}${item['dueDate']} · ${statusLabel(item['frequency'])} · ${statusLabel(item['status'])}',
+            ),
+            trailing: MoneyText(
+              item['actualAmount'] ?? item['estimatedAmount'],
+              tone: MoneyTone.number,
+            ),
+            onTap: item['status'] == 'PENDING'
+                ? () => _resolveOccurrence(item)
+                : null,
+          ),
+        ),
+    ];
+
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: () async => _refresh(),
+          child: ListView(
+            controller: _scrollController,
+            padding: const EdgeInsets.only(bottom: 96),
+            children: contentWidgets,
+          ),
+        ),
+        if (start != null && end != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            child: Center(
+              child: FloatingPeriodPill(
+                title: '${shortRange(start, end)} ${end.year}',
+                subtitle:
+                    '${isCurrent ? 'Periode ini' : 'Periode lalu'} · ${scope.label}',
+                onTap: () => showPeriodPickerSheet(context),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   void _refresh() {
@@ -438,33 +558,6 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     }
     _refresh();
     return null;
-  }
-
-  Future<void> _showStartDayDialog() async {
-    var day = 25;
-    await _formSheet(
-      title: 'Awal periode pribadi',
-      subtitle: 'Biasanya tanggal gajian. Berlaku mulai periode berikutnya.',
-      primaryLabel: 'Simpan',
-      controllers: const [],
-      submit: () => _attempt(
-        () => ref.read(cashFlowServiceProvider).setPersonalStartDay(day),
-      ),
-      fields: (context, setSheetState) => [
-        DropdownButtonFormField<int>(
-          initialValue: day,
-          decoration: const InputDecoration(labelText: 'Tanggal mulai'),
-          items: List.generate(
-            31,
-            (index) => DropdownMenuItem(
-              value: index + 1,
-              child: Text('Tanggal ${index + 1}'),
-            ),
-          ),
-          onChanged: (value) => day = value!,
-        ),
-      ],
-    );
   }
 
   Future<void> _showBudgetDialog(Map<String, dynamic> data) async {
@@ -918,8 +1011,9 @@ class _CashFlowPageState extends ConsumerState<CashFlowPage> {
     );
     return [
       const SectionHeader('Jatuh tempo'),
-      Card(
+      BekaraCard(
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        padding: EdgeInsets.zero,
         child: Column(
           children: [
             for (final item in due)
@@ -1327,4 +1421,173 @@ class _ForecastCard extends StatelessWidget {
         'rutin −${formatRupiah(forecast['routineNeeds'])} · '
         '${statusLabel(forecast['health'])}',
   );
+}
+
+class _PeriodCard extends StatelessWidget {
+  const _PeriodCard({
+    required this.scope,
+    required this.start,
+    required this.end,
+    required this.today,
+    required this.current,
+    required this.budgets,
+    required this.budgetsLoading,
+  });
+
+  final PeriodScope scope;
+  final DateTime start;
+  final DateTime end;
+  final DateTime today;
+  final bool current;
+  final List<Map<String, dynamic>> budgets;
+  final bool budgetsLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    var planned = 0.0;
+    var spent = 0.0;
+    for (final b in budgets) {
+      planned += num.tryParse('${b['amount']}') ?? 0;
+      spent += num.tryParse('${b['spent']}') ?? 0;
+    }
+    final ratio = planned > 0 ? spent / planned : 0.0;
+    final total = end.difference(start).inDays + 1;
+    final elapsedDays = current ? today.difference(start).inDays + 1 : total;
+    final timePct = (elapsedDays / total * 100).round();
+    final fillColor = ratio >= 1
+        ? p.error
+        : ratio >= 0.8
+        ? p.accent
+        : p.number;
+    return BekaraCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${current ? 'Periode ini' : 'Periode lalu'} · ${scope.label}',
+                      style: TextStyle(fontSize: 12, color: p.muted),
+                    ),
+                    Text(
+                      '${shortRange(start, end)} ${end.year}',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: p.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Pill(
+                current ? 'Hari ke-$elapsedDays dari $total' : 'Selesai',
+                kind: current ? PillKind.accent : PillKind.neutral,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          PeriodBar(
+            start: start,
+            end: end,
+            today: today,
+            fill: ratio,
+            fillColor: fillColor,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            budgets.isEmpty || budgetsLoading
+                ? 'Belum ada budget di periode ini.'
+                : 'Terpakai ${(ratio * 100).round()}% budget, '
+                      'waktu $timePct% berjalan',
+            style: TextStyle(fontSize: 12, color: p.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetRow extends StatelessWidget {
+  const _BudgetRow({required this.budget});
+
+  final Map<String, dynamic> budget;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final amount = num.tryParse('${budget['amount']}') ?? 0;
+    final spent = num.tryParse('${budget['spent']}') ?? 0;
+    final pct = num.tryParse('${budget['percentage']}') ?? 0;
+    final exceeded = spent > amount || pct >= 100;
+    final color = exceeded
+        ? p.error
+        : pct >= 80
+        ? p.accent
+        : p.number;
+    final name = '${budget['category']}';
+    final remaining = exceeded
+        ? 'Lewat ${formatRupiah(spent - amount)}'
+        : 'Sisa ${formatRupiah(budget['remaining'])}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          RingProgress(
+            value: pct / 100,
+            color: color,
+            label: '${pct.round()}%',
+            semanticLabel: 'Budget $name ${pct.round()} persen',
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w800, color: p.ink),
+                ),
+                Text(
+                  '${formatRupiah(budget['spent'])} dari ${formatRupiah(budget['amount'])}'
+                  ' · ${statusLabel(budget['status'])}',
+                  style: TextStyle(fontSize: 12, color: p.muted),
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: (pct / 100).clamp(0.0, 1.0).toDouble(),
+                    minHeight: 5,
+                    color: color,
+                    backgroundColor: p.track,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 96),
+            child: Text(
+              remaining,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: exceeded ? p.error : p.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

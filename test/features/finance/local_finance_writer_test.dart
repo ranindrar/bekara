@@ -343,6 +343,24 @@ void main() {
     reason: reason,
   );
 
+  test(
+    'edit rejects a date later than tomorrow and accepts tomorrow',
+    () async {
+      await insertSynced('s1');
+      await expectLater(
+        edit(date: DateTime(2026, 12, 3)),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            'Tanggal tidak boleh lebih dari besok.',
+          ),
+        ),
+      );
+      await edit(date: DateTime(2026, 12, 2));
+    },
+  );
+
   test('edit of PENDING row throws', () async {
     final reference = await expense();
     await expectLater(

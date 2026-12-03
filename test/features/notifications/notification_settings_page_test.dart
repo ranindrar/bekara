@@ -132,7 +132,7 @@ void main() {
     await t.tap(find.text('Buka pengaturan'));
     expect(scheduler.openedSettings, 1);
 
-    await t.ensureVisible(find.text('Kirim contoh notifikasi'));
+    await t.scrollUntilVisible(find.text('Kirim contoh notifikasi'), 200);
     await t.pumpAndSettle();
     await t.tap(find.text('Kirim contoh notifikasi'));
     await t.pumpAndSettle();

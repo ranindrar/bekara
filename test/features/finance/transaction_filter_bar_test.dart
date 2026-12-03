@@ -1,5 +1,6 @@
 import 'package:bekara/core/database/app_database.dart';
 import 'package:bekara/features/finance/presentation/filter_providers.dart';
+import 'package:bekara/ui/ui.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -89,6 +90,23 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('2 transaksi'), findsOneWidget);
     expect(find.byKey(const Key('filter-reset')), findsNothing);
+  });
+
+  Finder inStrip(String text) =>
+      find.descendant(of: find.byType(StatStrip), matching: find.text(text));
+
+  localTestWidgets('summary strip follows the active filter', (t) async {
+    await pumpTransactions(t);
+    // Two 50.000 expenses in the period.
+    expect(find.text('Keluar'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Selisih'), findsOneWidget);
+    expect(inStrip('Rp 100 rb'), findsOneWidget);
+    expect(inStrip('-Rp 100 rb'), findsOneWidget);
+    await pick(t, const Key('filter-category'), 'Bensin');
+    expect(inStrip('Rp 50 rb'), findsOneWidget);
+    expect(inStrip('-Rp 50 rb'), findsOneWidget);
+    expect(find.text('1 transaksi'), findsOneWidget);
   });
 
   localTestWidgets('wallet type Tunai and last period', (t) async {

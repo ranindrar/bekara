@@ -108,19 +108,19 @@ void main() {
     await _pump(t, _FakeFinance(), _FakeSync());
 
     expect(find.widgetWithText(AppBar, 'Kategori'), findsOneWidget);
-    expect(find.text('Pengeluaran'), findsOneWidget);
-    expect(find.text('Pemasukan'), findsOneWidget);
-    expect(find.text('Tersembunyi'), findsOneWidget);
+    expect(find.text('PENGELUARAN'), findsOneWidget);
+    expect(find.text('PEMASUKAN'), findsOneWidget);
+    expect(find.text('TERSEMBUNYI'), findsOneWidget);
     expect(find.text('Wajib'), findsOneWidget);
     expect(find.text('Dipakai fitur lain'), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     final ys = [
       for (final s in [
-        'Pengeluaran',
+        'PENGELUARAN',
         'Makanan',
-        'Pemasukan',
+        'PEMASUKAN',
         'Gaji',
-        'Tersembunyi',
+        'TERSEMBUNYI',
         'Hiburan',
       ])
         t.getTopLeft(find.text(s)).dy,
@@ -131,7 +131,7 @@ void main() {
   testWidgets('no hidden section when nothing is hidden', (t) async {
     final fake = _FakeFinance()..rows = [_category('c1', 'Makanan')];
     await _pump(t, fake, _FakeSync());
-    expect(find.text('Tersembunyi'), findsNothing);
+    expect(find.text('TERSEMBUNYI'), findsNothing);
     expect(find.text('Fleksibel'), findsOneWidget);
   });
 
@@ -141,7 +141,8 @@ void main() {
         _category('c1', 'Skincare', scope: 'PRIVATE', necessity: 'FINANCIAL'),
       ];
     await _pump(t, fake, _FakeSync());
-    expect(find.text('Keuangan · Pribadi'), findsOneWidget);
+    expect(find.text('Keuangan'), findsOneWidget);
+    expect(find.text('Pribadi'), findsOneWidget);
   });
 
   testWidgets('rename sends name and version', (t) async {

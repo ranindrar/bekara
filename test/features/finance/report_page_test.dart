@@ -247,4 +247,49 @@ void main() {
       findsOneWidget,
     );
   });
+
+  localTestWidgets('fits 360px with long category names, all themes', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(360, 780);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await seedLocal(
+      db,
+      wallets: [testWallet('w1', 'BCA')],
+      categories: [testCategory('c1', 'K' * 40)],
+      rows: [
+        testRow(
+          'a',
+          description: 'Bakso',
+          amount: '1234567890123',
+          categoryName: 'K' * 40,
+          date: DateTime(2026, 11, 10),
+        ),
+      ],
+    );
+    for (final id in BekaraThemeId.values) {
+      await t.pumpWidget(
+        ProviderScope(
+          key: ValueKey(id),
+          overrides: [
+            ...localFinanceOverrides(db),
+            supabaseClientProvider.overrideWithValue(null),
+            filterClockProvider.overrideWithValue(() => DateTime(2026, 11, 20)),
+            reportSharerProvider.overrideWithValue(sharer),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(paletteFor(id)),
+            home: const ReportPage(householdStartDay: 1),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Total pengeluaran'), findsOneWidget);
+      expect(t.takeException(), isNull, reason: '$id');
+      await t.tap(find.text('Donat'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull, reason: '$id donut');
+    }
+  });
 }

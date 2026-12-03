@@ -249,20 +249,57 @@ class _Chip extends StatelessWidget {
   final bool dropdown;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: FilterChip(
-      selected: selected,
-      showCheckmark: false,
-      avatar: icon == null ? null : Icon(icon, size: 18),
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label),
-          if (dropdown) const Icon(Icons.arrow_drop_down, size: 18),
-        ],
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final r = BorderRadius.circular(p.radiusPill);
+    final color = selected ? p.accentInk : p.ink;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: Container(
+          decoration: BoxDecoration(
+            color: selected ? p.soft : p.card,
+            borderRadius: r,
+            border: selected ? Border.all(color: p.accent, width: 1.5) : null,
+            boxShadow: selected ? null : p.shadowCard,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: r,
+            child: InkWell(
+              borderRadius: r,
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 18, color: color),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
+                      ),
+                      if (dropdown)
+                        Icon(Icons.arrow_drop_down, size: 18, color: color),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      onSelected: (_) => onTap(),
-    ),
-  );
+    );
+  }
 }

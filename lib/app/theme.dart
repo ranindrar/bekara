@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'theme/bekara_palette.dart';
+import 'theme/bekara_tokens.dart';
 
 export 'theme/bekara_palette.dart';
+export 'theme/bekara_tokens.dart';
 
 const _fontFamily = 'PlusJakartaSans';
 
@@ -55,9 +57,7 @@ ThemeData buildAppTheme(BekaraPalette p) {
     borderSide: BorderSide(color: c, width: w),
   );
 
-  final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(16),
-  );
+  const buttonShape = StadiumBorder();
   const buttonSize = Size(64, 52);
   const buttonText = TextStyle(
     fontFamily: _fontFamily,
@@ -82,7 +82,9 @@ ThemeData buildAppTheme(BekaraPalette p) {
       elevation: 0,
       color: p.card,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(p.radiusCard),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -123,7 +125,9 @@ ThemeData buildAppTheme(BekaraPalette p) {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: p.card,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: p.soft,
+      indicatorColor: p.accentStrong,
+      elevation: 8,
+      shadowColor: p.ink.withValues(alpha: 0.25),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
@@ -135,13 +139,14 @@ ThemeData buildAppTheme(BekaraPalette p) {
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
-        return IconThemeData(color: selected ? p.accentInk : p.muted);
+        return IconThemeData(color: selected ? onPrimary : p.muted);
       }),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: p.accentStrong,
       foregroundColor: onPrimary,
-      elevation: 2,
+      elevation: 6,
+      highlightElevation: 8,
       extendedTextStyle: buttonText,
       shape: buttonShape,
     ),
@@ -151,7 +156,7 @@ ThemeData buildAppTheme(BekaraPalette p) {
       showDragHandle: true,
       dragHandleColor: p.track,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
     ),
     dialogTheme: DialogThemeData(

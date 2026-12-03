@@ -83,35 +83,63 @@ class _SyncStatusLineState extends ConsumerState<SyncStatusLine> {
         ? p.accent2
         : p.income;
     final label = syncStatusLabel(status, DateTime.now());
-    return InkWell(
-      onTap: () => ref.read(syncEngineProvider)?.requestSync(),
-      child: Padding(
-        padding: widget.padding ?? const EdgeInsets.fromLTRB(16, 10, 16, 2),
-        child: Row(
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              status.phase == SyncPhase.offline
-                  ? Icons.cloud_off_outlined
-                  : Icons.cloud_outlined,
-              size: 16,
-              color: p.muted,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                widget.prefix == null ? label : '${widget.prefix} · $label',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: p.muted),
+    final r = BorderRadius.circular(p.radiusPill);
+    return Padding(
+      padding: widget.padding ?? const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          decoration: BoxDecoration(
+            color: p.card,
+            borderRadius: r,
+            boxShadow: p.shadowCard,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: r,
+            child: InkWell(
+              borderRadius: r,
+              onTap: () => ref.read(syncEngineProvider)?.requestSync(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      status.phase == SyncPhase.offline
+                          ? Icons.cloud_off_outlined
+                          : Icons.cloud_outlined,
+                      size: 16,
+                      color: p.muted,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        widget.prefix == null
+                            ? label
+                            : '${widget.prefix} · $label',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: p.muted),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

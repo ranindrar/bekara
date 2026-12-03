@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../app/theme.dart';
-import 'money.dart';
+import 'hero_card.dart';
 
+/// Pembungkus tipis [HeroCard] dengan API lama (kompatibilitas pemanggil).
 class HeroBalanceCard extends StatelessWidget {
   const HeroBalanceCard({
     super.key,
@@ -22,70 +23,15 @@ class HeroBalanceCard extends StatelessWidget {
   final String? progressTrailing;
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: TextStyle(fontSize: 12, color: p.muted)),
-            const SizedBox(height: 4),
-            MoneyText(
-              amount,
-              tone: MoneyTone.number,
-              style: const TextStyle(fontSize: 26, letterSpacing: -0.5),
-            ),
-            if (caption != null) ...[
-              const SizedBox(height: 6),
-              Text(caption!, style: TextStyle(fontSize: 11, color: p.muted)),
-            ],
-            if (progress != null) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(7),
-                child: Stack(
-                  children: [
-                    Container(height: 7, color: p.track),
-                    FractionallySizedBox(
-                      widthFactor: progress!.clamp(0.0, 1.0),
-                      child: Container(
-                        height: 7,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [p.accent2, p.accent],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (progressLabel != null || progressTrailing != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        progressLabel ?? '',
-                        style: TextStyle(fontSize: 11, color: p.muted),
-                      ),
-                      Text(
-                        progressTrailing ?? '',
-                        style: TextStyle(fontSize: 11, color: p.muted),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => HeroCard(
+    margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    title: title,
+    amount: amount,
+    caption: caption,
+    progress: progress,
+    progressLabel: progressLabel,
+    progressTrailing: progressTrailing,
+  );
 }
 
 class QuickAction {

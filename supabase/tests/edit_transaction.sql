@@ -3,7 +3,7 @@ create extension if not exists pgtap;
 set local role postgres;
 set local search_path = extensions, public;
 
-select plan(24);
+select plan(31);
 
 -- Household H: Adi (owner) and Bela (partner). Household X: a stranger.
 insert into auth.users(id, email, raw_user_meta_data, is_sso_user, is_anonymous, created_at, updated_at)
@@ -236,6 +236,68 @@ select lives_ok(format($q$select public.correct_transaction(jsonb_build_object(
 select is((select transaction_date::text from public.transaction_aggregates
     where client_reference_id is not null and description = 'Pakai dompet lama' and status = 'POSTED'),
   '2026-11-29', 'legacy correctionDate is used as the replacement date');
+
+
+-- ---------- Date guard (replacement may not be later than today + 1) ----------
+select public.post_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000001',
+  'walletId', '70000000-0000-0000-0000-000000000020', 'categoryId', (select id from ids where name = 'food'),
+  'kind', 'EXPENSE', 'amount', '10', 'description', 'Guard satu',
+  'transactionDate', (current_date - 2)::text, 'scope', 'HOUSEHOLD', 'privacyMode', 'HOUSEHOLD_VISIBLE'));
+insert into ids select 'guard1', id from public.transaction_aggregates where description = 'Guard satu';
+select throws_ok(format($q$select public.correct_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000011', 'transactionId', %L,
+  'correctedAmount', '20', 'transactionDate', %L))$q$,
+  (select id from ids where name = 'guard1'), (current_date + 30)::text),
+  'P0001', 'VALIDATION_ERROR: date', 'today + 30 is rejected');
+select lives_ok(format($q$select public.correct_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000012', 'transactionId', %L,
+  'correctedAmount', '20', 'transactionDate', %L))$q$,
+  (select id from ids where name = 'guard1'), current_date::text),
+  'today is accepted');
+select is((select a.transaction_date from public.transaction_aggregates a
+    where a.correction_of_id = (select id from ids where name = 'guard1')),
+  current_date, 'the replacement is dated today');
+select is((select transaction_date from public.transaction_aggregates
+    where reversal_of_id = (select id from ids where name = 'guard1')),
+  current_date - 2, 'reversal stays on the original date');
+
+select public.post_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000002',
+  'walletId', '70000000-0000-0000-0000-000000000020', 'categoryId', (select id from ids where name = 'food'),
+  'kind', 'EXPENSE', 'amount', '10', 'description', 'Guard dua',
+  'transactionDate', (current_date - 2)::text, 'scope', 'HOUSEHOLD', 'privacyMode', 'HOUSEHOLD_VISIBLE'));
+insert into ids select 'guard2', id from public.transaction_aggregates where description = 'Guard dua';
+select lives_ok(format($q$select public.correct_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000013', 'transactionId', %L,
+  'correctedAmount', '15', 'transactionDate', %L))$q$,
+  (select id from ids where name = 'guard2'), (current_date - 1)::text),
+  'yesterday is accepted');
+
+select public.post_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000003',
+  'walletId', '70000000-0000-0000-0000-000000000020', 'categoryId', (select id from ids where name = 'food'),
+  'kind', 'EXPENSE', 'amount', '10', 'description', 'Guard tiga',
+  'transactionDate', (current_date - 2)::text, 'scope', 'HOUSEHOLD', 'privacyMode', 'HOUSEHOLD_VISIBLE'));
+insert into ids select 'guard3', id from public.transaction_aggregates where description = 'Guard tiga';
+select public.correct_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000014', 'transactionId', (select id from ids where name = 'guard3'),
+  'correctedAmount', '12'));
+select is((select a.transaction_date from public.transaction_aggregates a
+    where a.correction_of_id = (select id from ids where name = 'guard3')),
+  current_date - 2, 'a payload without date keeps the original date');
+
+select public.post_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000004',
+  'walletId', '70000000-0000-0000-0000-000000000020', 'categoryId', (select id from ids where name = 'food'),
+  'kind', 'EXPENSE', 'amount', '10', 'description', 'Guard empat',
+  'transactionDate', (current_date - 2)::text, 'scope', 'HOUSEHOLD', 'privacyMode', 'HOUSEHOLD_VISIBLE'));
+insert into ids select 'guard4', id from public.transaction_aggregates where description = 'Guard empat';
+select lives_ok(format($q$select public.correct_transaction(jsonb_build_object(
+  'clientReferenceId', '75000000-0000-0000-0000-000000000015', 'transactionId', %L,
+  'correctedAmount', '0', 'transactionDate', %L))$q$,
+  (select id from ids where name = 'guard4'), (current_date + 30)::text),
+  'delete (amount 0) does not check the date');
 
 select * from finish();
 rollback;

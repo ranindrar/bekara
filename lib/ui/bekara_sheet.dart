@@ -114,11 +114,11 @@ class _SheetBodyState<T> extends State<_SheetBody<T>> {
                 width: kMinInteractiveDimension,
                 child: Center(
                   child: Container(
-                    width: 32,
-                    height: 4,
+                    width: 42,
+                    height: 5,
                     decoration: BoxDecoration(
                       color: p.track,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(3),
                     ),
                   ),
                 ),
@@ -127,6 +127,7 @@ class _SheetBodyState<T> extends State<_SheetBody<T>> {
             Text(
               title,
               style: theme.textTheme.titleLarge?.copyWith(
+                fontSize: 20,
                 fontWeight: FontWeight.w800,
                 color: p.ink,
               ),

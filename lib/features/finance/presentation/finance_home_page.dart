@@ -22,6 +22,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../cash_flow/presentation/cash_flow_page.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../settings/presentation/backup_sheet.dart';
+import '../../settings/presentation/period_settings_page.dart';
 import '../../settings/presentation/security_settings_page.dart';
 import '../../settings/presentation/settings_tab.dart';
 import '../../settings/presentation/theme_settings_page.dart';
@@ -41,6 +42,8 @@ import '../data/description_hint_store.dart';
 import '../data/finance_service.dart';
 import '../data/local_finance_writer.dart';
 import '../domain/description_hints.dart';
+import '../../cash_flow/domain/cash_flow_rules.dart' show DateRange;
+import '../domain/range_summary.dart';
 import '../domain/transaction_folding.dart';
 import 'credit_payment_fields.dart';
 import 'credit_purchase_fields.dart';
@@ -241,6 +244,18 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                             ).toString(),
                           },
                           wallets: wallets,
+                          transactions: transactions.valueOrNull,
+                          householdStartDay:
+                              widget.contextData.reportingStartDay ?? 1,
+                          personalStartDay: ref
+                              .watch(personalStartDayProvider)
+                              .valueOrNull,
+                          onAddWallet: _showWalletDialog,
+                          onWallets: _openWallets,
+                          onSeeAllTransactions: () =>
+                              _selectTab(_transactionsTab),
+                          onTransactionTap: _onTransactionTap,
+                          onTransactionLongPress: _editTransaction,
                           onRecord: () => _showTransactionDialog(wallets),
                           onTransfer: () =>
                               _showTransactionDialog(wallets, transfer: true),
@@ -276,6 +291,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                                             )
                                             .state =
                                         value,
+                              ),
+                              _FilteredStrip(
+                                items: filteredTransactions,
+                                range: txRange,
                               ),
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
@@ -325,6 +344,10 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
                     onProfile: _openProfile,
                     onWallets: _openWallets,
                     onCategory: _openCategories,
+                    onPeriod: _openPeriod,
+                    periodSummary: widget.contextData.reportingStartDay == null
+                        ? null
+                        : 'Tanggal ${widget.contextData.reportingStartDay} setiap bulan',
                     onTheme: _openTheme,
                     onSecurity: _openSecurity,
                     onNotifications: _openNotifications,
@@ -537,6 +560,12 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const ProfilePage()));
+  }
+
+  void _openPeriod() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const PeriodSettingsPage()));
   }
 
   void _openTheme() {
@@ -889,11 +918,7 @@ class _FinanceHomePageState extends ConsumerState<FinanceHomePage> {
     Future<void> loadBill(CreditAccountOption target) async {
       try {
         final result = printedBill(
-          await credit!.bills(
-            target.id,
-            householdId!,
-            cacheFallback: false,
-          ),
+          await credit!.bills(target.id, householdId!, cacheFallback: false),
         );
         if (!sheetOpen || payCard?.id != target.id) return;
         void apply() {
@@ -2074,4 +2099,22 @@ class _QueueBanner extends StatelessWidget {
       trailing: TextButton(onPressed: onDiscard, child: const Text('Buang')),
     ),
   );
+}
+
+/// Keluar | Masuk | Selisih of the rows the active filter shows.
+class _FilteredStrip extends StatelessWidget {
+  const _FilteredStrip({required this.items, required this.range});
+
+  final List<DisplayTransaction> items;
+  final DateRange range;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = summarizeRange(items, range);
+    return StatStrip(
+      expense: s.expense.toString(),
+      income: s.income.toString(),
+      net: s.net,
+    );
+  }
 }

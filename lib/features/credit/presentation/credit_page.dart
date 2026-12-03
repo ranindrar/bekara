@@ -23,6 +23,10 @@ import '../../importer/data/import_service.dart';
 import '../../importer/domain/csv_import_parser.dart';
 import '../data/credit_service.dart';
 
+// Identitas tipe akun, bukan tema; ujung gradien dijaga kontras >= 3 dengan teks putih.
+const _cardGradient = [Color(0xFF3A4A63), Color(0xFF1B2330)];
+const _paylaterGradient = [Color(0xFF7A5CC2), Color(0xFF5A3FA0)];
+
 final creditServiceProvider = Provider<CreditService>(
   (ref) => CreditService(
     ref.read(supabaseClientProvider)!,
@@ -136,8 +140,9 @@ class _CreditPageState extends ConsumerState<CreditPage> {
         padding: const EdgeInsets.only(bottom: 24),
         children: [
           if (dashboard['offline'] == true)
-            const Card(
+            const BekaraCard(
               margin: EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: EdgeInsets.zero,
               child: ListTile(
                 leading: Icon(Icons.cloud_off),
                 title: Text('Menampilkan cache akun kredit'),
@@ -159,8 +164,9 @@ class _CreditPageState extends ConsumerState<CreditPage> {
           if (_notifications.isNotEmpty) ...[
             const SectionHeader('Pengingat'),
             for (final notification in _notifications)
-              Card(
+              BekaraCard(
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: EdgeInsets.zero,
                 child: ListTile(
                   leading: const IconTile(Icons.notifications_active_outlined),
                   title: Text(
@@ -231,101 +237,170 @@ class _CreditPageState extends ConsumerState<CreditPage> {
   Widget _accountCard(Map<String, dynamic> account) {
     final p = context.palette;
     final active = account['status'] == 'ACTIVE';
-    final overLimit = (num.tryParse('${account['remainingLimit']}') ?? 0) < 0;
+    final remaining = num.tryParse('${account['remainingLimit']}') ?? 0;
+    final overLimit = remaining < 0;
+    final outstanding = num.tryParse('${account['outstanding']}') ?? 0;
+    final limit = num.tryParse('${account['creditLimit']}') ?? 0;
+    final used = limit > 0 ? (outstanding / limit).clamp(0.0, 1.0) : null;
+    final paylater = account['accountType'] == 'PAYLATER';
     final details = [
       '${account['providerName']}',
       account['scope'] == 'HOUSEHOLD' ? 'Keluarga' : 'Pribadi',
       if (account['lastFour'] != null) '•••• ${account['lastFour']}',
       if (account['dueDay'] != null) 'jatuh tempo ${account['dueDay']}',
     ].join(' · ');
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    final status = overLimit
+        ? const Pill('Limit terlampaui', kind: PillKind.bad)
+        : !active
+        ? Pill(statusLabel(account['status']))
+        : outstanding <= 0
+        ? const Pill('Lunas', kind: PillKind.good)
+        : const Pill('Aktif', kind: PillKind.accent);
+    const white = Colors.white;
+    const soft = Color(0xCCFFFFFF);
+    final r = BorderRadius.circular(p.radiusCard);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      decoration: BoxDecoration(
+        borderRadius: r,
+        boxShadow: p.shadowCard,
+        color: p.card,
+      ),
+      child: ClipRRect(
+        borderRadius: r,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                IconTile(
-                  account['accountType'] == 'PAYLATER'
-                      ? Icons.shopping_bag
-                      : Icons.credit_card,
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: paylater ? _paylaterGradient : _cardGradient,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        '${account['accountName']}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: p.ink,
+                      Icon(
+                        paylater ? Icons.shopping_bag : Icons.credit_card,
+                        color: white,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${account['accountName']}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: white,
+                              ),
+                            ),
+                            Text(
+                              details,
+                              style: const TextStyle(fontSize: 11, color: soft),
+                            ),
+                          ],
                         ),
                       ),
-                      Text(
-                        details,
-                        style: TextStyle(fontSize: 11, color: p.muted),
+                      const SizedBox(width: 8),
+                      Flexible(child: status),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Tagihan berjalan',
+                    style: TextStyle(fontSize: 11, color: soft),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: MoneyText(
+                      account['outstanding'],
+                      style: const TextStyle(fontSize: 24, color: white),
+                    ),
+                  ),
+                  if (used != null) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Stack(
+                        children: [
+                          Container(height: 6, color: const Color(0x40FFFFFF)),
+                          FractionallySizedBox(
+                            widthFactor: used.toDouble(),
+                            child: Container(height: 6, color: white),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${(used * 100).round()}% dari limit '
+                      '${formatRupiah(account['creditLimit'], compact: true)}',
+                      style: const TextStyle(fontSize: 11, color: soft),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Sisa limit ${formatRupiah(account['remainingLimit'])}'
+                    '${active ? '' : ' · ${statusLabel(account['status'])}'}',
+                    style: TextStyle(fontSize: 12, color: p.muted),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      FilledButton.tonal(
+                        onPressed: active
+                            ? () => _openForm(
+                                widget.onRecordPurchase,
+                                '${account['walletId']}',
+                              )
+                            : null,
+                        child: const Text('Belanja'),
+                      ),
+                      OutlinedButton(
+                        onPressed: active
+                            ? () => _openForm(
+                                widget.onPayBill,
+                                '${account['id']}',
+                              )
+                            : null,
+                        child: const Text('Bayar'),
+                      ),
+                      TextButton(
+                        onPressed: () => _showDetails(account),
+                        child: const Text('Tagihan'),
+                      ),
+                      TextButton(
+                        onPressed: () => _showReconcile(account),
+                        child: const Text('Rekonsiliasi'),
+                      ),
+                      TextButton(
+                        onPressed: () => _showManageAccount(account),
+                        child: const Text('Kelola'),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                MoneyText(
-                  account['outstanding'],
-                  compact: true,
-                  tone: MoneyTone.number,
-                  style: const TextStyle(fontSize: 14),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Sisa limit ${formatRupiah(account['remainingLimit'])}'
-              '${active ? '' : ' · ${statusLabel(account['status'])}'}',
-              style: TextStyle(fontSize: 12, color: p.muted),
-            ),
-            if (overLimit)
-              Text(
-                'Limit terlampaui',
-                style: TextStyle(fontSize: 12, color: p.expense),
+                ],
               ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                FilledButton.tonal(
-                  onPressed: active
-                      ? () => _openForm(
-                          widget.onRecordPurchase,
-                          '${account['walletId']}',
-                        )
-                      : null,
-                  child: const Text('Belanja'),
-                ),
-                OutlinedButton(
-                  onPressed: active
-                      ? () => _openForm(widget.onPayBill, '${account['id']}')
-                      : null,
-                  child: const Text('Bayar'),
-                ),
-                TextButton(
-                  onPressed: () => _showDetails(account),
-                  child: const Text('Tagihan'),
-                ),
-                TextButton(
-                  onPressed: () => _showReconcile(account),
-                  child: const Text('Rekonsiliasi'),
-                ),
-                TextButton(
-                  onPressed: () => _showManageAccount(account),
-                  child: const Text('Kelola'),
-                ),
-              ],
             ),
           ],
         ),
@@ -702,8 +777,12 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                     _detailList(
                       bills,
                       (x) => '${x['periodStart']}–${x['periodEnd']}',
-                      (x) =>
-                          '${statusLabel(x['status'])} · ${formatRupiah(x['outstanding'])}',
+                      (x) => [
+                        if (_billPill(x) == null) statusLabel(x['status']),
+                        formatRupiah(x['outstanding']),
+                      ].join(' · '),
+                      icon: Icons.receipt_long,
+                      pill: _billPill,
                     ),
                     installments.isEmpty
                         ? const Center(child: Text('Belum ada data.'))
@@ -712,6 +791,10 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                             itemBuilder: (_, index) {
                               final item = installments[index];
                               return ListTile(
+                                leading: const IconTile(
+                                  Icons.event_repeat,
+                                  size: 38,
+                                ),
                                 title: Text(
                                   '${item['description'] ?? 'Cicilan'} #${item['installmentNumber']}',
                                 ),
@@ -733,6 +816,7 @@ class _CreditPageState extends ConsumerState<CreditPage> {
                       payments,
                       (x) => '${x['paymentDate']} · ${x['sourceWallet']}',
                       (x) => formatRupiah(x['amount']),
+                      icon: Icons.payments,
                     ),
                   ],
                 ),
@@ -746,17 +830,27 @@ class _CreditPageState extends ConsumerState<CreditPage> {
     }
   }
 
+  Pill? _billPill(Map<String, dynamic> bill) => switch (bill['status']) {
+    'PAID' => const Pill('Lunas', kind: PillKind.good),
+    'OVERDUE' => const Pill('Terlambat', kind: PillKind.bad),
+    _ => null,
+  };
+
   Widget _detailList(
     List<Map<String, dynamic>> rows,
     String Function(Map<String, dynamic>) title,
-    String Function(Map<String, dynamic>) subtitle,
-  ) => rows.isEmpty
+    String Function(Map<String, dynamic>) subtitle, {
+    required IconData icon,
+    Pill? Function(Map<String, dynamic>)? pill,
+  }) => rows.isEmpty
       ? const Center(child: Text('Belum ada data.'))
       : ListView.builder(
           itemCount: rows.length,
           itemBuilder: (_, i) => ListTile(
+            leading: IconTile(icon, size: 38),
             title: Text(title(rows[i])),
             subtitle: Text(subtitle(rows[i])),
+            trailing: pill?.call(rows[i]),
           ),
         );
 

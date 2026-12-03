@@ -174,23 +174,13 @@ class _ReportPageState extends ConsumerState<ReportPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: SegmentedButton<ReportChart>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ReportChart.bar,
-                        label: Text('Grafik batang'),
-                        icon: Icon(Icons.bar_chart),
-                      ),
-                      ButtonSegment(
-                        value: ReportChart.donut,
-                        label: Text('Donat'),
-                        icon: Icon(Icons.donut_large),
-                      ),
+                  child: SegmentedPills<ReportChart>(
+                    value: _chart,
+                    options: const [
+                      PillOption(ReportChart.bar, 'Grafik batang'),
+                      PillOption(ReportChart.donut, 'Donat'),
                     ],
-                    selected: {_chart},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (value) =>
-                        setState(() => _chart = value.first),
+                    onChanged: (value) => setState(() => _chart = value),
                   ),
                 ),
                 if (report.rows.isEmpty)
@@ -199,34 +189,46 @@ class _ReportPageState extends ConsumerState<ReportPage> {
                     message: 'Tidak ada pengeluaran untuk filter ini.',
                   )
                 else ...[
-                  SizedBox(
-                    height: 240,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
-                      child: _chart == ReportChart.bar
-                          ? _BarChart(
-                              slices: slices,
-                              onTap: (slice) =>
-                                  _openCategory(slice.key, slice.name),
-                            )
-                          : _DonutChart(
-                              slices: slices,
-                              total: report.total,
-                              onTap: (slice) =>
-                                  _openCategory(slice.key, slice.name),
-                            ),
+                  BekaraCard(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.fromLTRB(4, 12, 12, 8),
+                    child: SizedBox(
+                      height: 240,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: _chart == ReportChart.bar
+                            ? _BarChart(
+                                slices: slices,
+                                onTap: (slice) =>
+                                    _openCategory(slice.key, slice.name),
+                              )
+                            : _DonutChart(
+                                slices: slices,
+                                total: report.total,
+                                onTap: (slice) =>
+                                    _openCategory(slice.key, slice.name),
+                              ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  for (final row in report.rows)
-                    _LegendRow(
-                      key: Key('report-row-${row.key}'),
-                      color: categoryColor(p, row.key, slotOrder),
-                      name: row.name,
-                      percent: (row.fraction(report.total) * 100).round(),
-                      amount: row.amount,
-                      onTap: () => _openCategory(row.key, row.name),
+                  const SizedBox(height: 12),
+                  BekaraCard(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (final row in report.rows)
+                          _LegendRow(
+                            key: Key('report-row-${row.key}'),
+                            color: categoryColor(p, row.key, slotOrder),
+                            name: row.name,
+                            percent: (row.fraction(report.total) * 100).round(),
+                            amount: row.amount,
+                            onTap: () => _openCategory(row.key, row.name),
+                          ),
+                      ],
                     ),
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Text(
@@ -257,24 +259,25 @@ class _TotalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Card(
+    return BekaraCard(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: TextStyle(fontSize: 12, color: p.muted)),
-            const SizedBox(height: 4),
-            MoneyText(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: TextStyle(fontSize: 12, color: p.muted)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: MoneyText(
               amount.toString(),
               tone: MoneyTone.expense,
               style: const TextStyle(fontSize: 26, letterSpacing: -0.5),
             ),
-            const SizedBox(height: 6),
-            Text(caption, style: TextStyle(fontSize: 11, color: p.muted)),
-          ],
-        ),
+          ),
+          const SizedBox(height: 6),
+          Text(caption, style: TextStyle(fontSize: 11, color: p.muted)),
+        ],
       ),
     );
   }
@@ -322,9 +325,15 @@ class _LegendRow extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.w700, color: p.ink),
               ),
             ),
-            Text('$percent%', style: TextStyle(fontSize: 12, color: p.muted)),
+            Pill('$percent%'),
             const SizedBox(width: 12),
-            MoneyText(amount.toString(), tone: MoneyTone.expense),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: MoneyText(amount.toString(), tone: MoneyTone.expense),
+              ),
+            ),
           ],
         ),
       ),
@@ -423,7 +432,7 @@ class _BarChart extends StatelessWidget {
                   color: _sliceColor(p, slice),
                   width: 20,
                   borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(6),
+                    top: Radius.circular(9),
                   ),
                 ),
               ],

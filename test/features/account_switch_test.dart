@@ -217,6 +217,10 @@ void main() {
   testWidgets('sign out from lock screen, sign in as partner: no stale data', (
     t,
   ) async {
+    // The Beranda is taller now: the wallet row sits below the 600px fold.
+    t.view.physicalSize = const Size(800, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     final auth = _FakeAuthService('suami');
     final c = _container(
       auth,

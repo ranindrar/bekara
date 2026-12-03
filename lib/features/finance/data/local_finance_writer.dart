@@ -222,6 +222,7 @@ class LocalFinanceWriter {
     String reason = '',
   }) async {
     final normalized = FinanceValidation.normalizeAmount(amount);
+    FinanceValidation.ensureNotFarFuture(transactionDate, _clock());
     final why = _optionalReason(reason);
     final text = description.trim();
     return db.transaction(() async {
