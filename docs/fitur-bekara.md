@@ -54,7 +54,7 @@ Bekara adalah aplikasi pencatatan keuangan untuk **suami–istri dalam satu kelu
 - **Undang pasangan** (Pengaturan → Undang pasangan): masukkan email pasangan → aplikasi membuat **kode undangan** untuk dibagikan.
   - Kode sekali pakai, terikat ke email pasangan, berlaku 7 hari.
 - **Satu keluarga = dua orang** (pemilik + pasangan).
-- **Awal periode keluarga** bisa diubah oleh **kedua** pasangan (Profil → Keluarga). Perubahan berlaku mulai periode berikutnya; periode berjalan tidak diubah dan budget tetap. Profil mencatat siapa yang terakhir mengubah dan kapan.
+- **Tanggal gajian (awal periode) keluarga** bisa diubah oleh **kedua** pasangan lewat **Pengaturan → Periode & tanggal gajian** (juga bisa dibuka dari pemilih periode di Cash Flow). Perubahan berlaku mulai periode berikutnya; periode berjalan tidak diubah dan budget tetap. Halaman Profil mencatat siapa yang terakhir mengubah dan kapan.
 
 ## 3. Navigasi aplikasi
 
@@ -62,21 +62,22 @@ Lima tab di bagian bawah:
 
 | Tab | Isi |
 |---|---|
-| **Beranda** | Sapaan, total bekal keluarga, aksi cepat, daftar dompet. |
+| **Beranda** | Sapaan, total saldo, ringkasan Keluar/Masuk per rentang, aksi cepat, dompet (dengan tombol tambah), transaksi terakhir. |
 | **Transaksi** | Riwayat transaksi dengan filter. |
-| **Cash Flow** | Periode, budget, dana terkunci, tagihan rutin, proyeksi, dan **Laporan**. |
+| **Cash Flow** | Pemilih periode, budget, dana terkunci, tagihan rutin, jatuh tempo, proyeksi, dan **Laporan**. |
 | **Kredit** | Kartu kredit/PayLater, tagihan, cicilan, pengingat, impor CSV. |
-| **Pengaturan** | Profil, dompet, kategori, pasangan, tema, keamanan, notifikasi, backup, pembaruan, keluar. |
+| **Pengaturan** | Dikelompokkan: Keuangan (dompet, kategori, periode & tanggal gajian, notifikasi), Keluarga, Tampilan & keamanan, Data, Lainnya (pembaruan, keluar). |
 
 Form pencatatan muncul sebagai *bottom sheet*. Sheet tidak bisa ditutup saat data sedang disimpan.
 
 ## 4. Beranda
 
 - Sapaan **"Halo, <nama>!"**
-- **Bekal keluarga saat ini**: total saldo semua dompet yang terlihat oleh pengguna (dompet sendiri, dompet pasangan, dan dompet bersama).
-- Ringkasan **Masuk · Keluar bulan ini**.
+- **Total saldo**: semua dompet yang terlihat oleh pengguna (dompet sendiri, dompet pasangan, dan dompet bersama), sudah memperhitungkan transaksi yang belum terkirim. Pil selisih muncul hanya untuk **Periode ini** dan hanya bila periode sebelumnya punya pengeluaran/pemasukan.
+- **Rentang ringkasan**: Periode ini, Periode lalu, 3 bulan, Tahun ini. Angka **Keluar** dan **Masuk** dihitung dari data di HP (transaksi dibatalkan, transfer, dan yang ditolak server tidak dihitung). Bila data di HP belum ada, dipakai angka bulan ini dari server.
 - **Aksi cepat**: Catat, Transfer, Tagihan (membuka Cash Flow di bagian Tagihan rutin).
-- **Dompet kita**: daftar dompet beserta saldonya, dengan label *Pribadi* / *Bersama* / *Milik pasangan*.
+- **Dompet kita**: baris dompet yang bisa digeser, dengan label *Pribadi* / *Bersama* / *Milik pasangan*. Tombol **Tambah** di judul dan kartu putus-putus **Tambah dompet** di ujung baris sama-sama membuka form tambah dompet.
+- **Transaksi terakhir**: 5 transaksi terbaru, dengan tautan **Lihat semua** ke tab Transaksi.
 
 ## 5. Transaksi
 
@@ -156,6 +157,10 @@ Aturan tambahan:
 ### Periode
 - Periode keluarga mengikuti tanggal awal keluarga, 1–31. Tanggal 29–31 menyesuaikan di bulan yang lebih pendek.
 - **Awal periode pribadi** bisa diatur sendiri. Perubahan berlaku mulai periode berikutnya.
+- Bagian ini memakai **pemilih periode**: pil melayang di bawah halaman menampilkan periode terpilih. Ketuk untuk membuka sheet **Pilih periode** (cakupan Keluarga/Pribadi; periode ini dan tiga periode lalu dengan Keluar dan Masuk). Memilih periode mengganti ringkasan, budget, dan hero halaman.
+- Hero: untuk Keluarga periode berjalan tampil **Batas aman harian**; untuk periode lalu atau cakupan Pribadi tampil **Selisih periode** (Masuk dikurangi Keluar).
+- Kartu periode menampilkan bar kemajuan hari dan persen budget terpakai. Persen perubahan terhadap periode sebelumnya hanya muncul bila periode sebelumnya ada.
+- Tanggal gajian diubah di **Pengaturan → Periode & tanggal gajian** (tombol di sheet Pilih periode membukanya). Halaman itu punya pratinjau periode berikutnya dan butuh internet untuk menyimpan.
 
 ### Proyeksi & kesehatan keuangan
 - **Rumus**: **Saldo kas** − dana terkunci − kebutuhan rutin = **Saldo bebas**.
@@ -164,7 +169,7 @@ Aturan tambahan:
 
 ### Budget
 - Batas belanja per periode, bisa untuk keluarga, pribadi, atau per kategori.
-- Progres dan sisa budget ditampilkan.
+- Progres dan sisa budget ditampilkan sebagai **cincin** per budget; bila sudah 100% atau lebih, cincin merah dan tertulis **Lewat <nominal>**.
 - **Status budget**: aman, waspada (≥ 75%), kritis (≥ 90%), terlampaui.
 - Ada proyeksi, dan pengeluaran tidak dihitung dua kali.
 
@@ -287,9 +292,10 @@ Notifikasi dijadwalkan langsung oleh HP, tidak lewat server push.
 
 | Menu | Isi |
 |---|---|
-| **Profil** | Nama, email, keluarga & peran, awal periode keluarga, ganti kata sandi. |
+| **Profil** | Nama, email, keluarga & peran, anggota, ganti kata sandi, dan pintasan ke Periode & tanggal gajian. |
+| **Periode & tanggal gajian** | Atur tanggal gajian keluarga (kedua pasangan) atau pribadi, dengan pratinjau periode berikutnya. |
 | **Dompet** | Tambah dompet dan rekonsiliasi. |
-| **Kategori** | Tambah kategori kustom. |
+| **Kategori** | Daftar terkelompok (Pengeluaran, Pemasukan, Tersembunyi) dengan label sifat; tambah, ubah, sembunyikan. |
 | **Undang pasangan** | Buat kode undangan. |
 | **Tema tampilan** | Warna tema dan mode gelap. |
 | **Keamanan** | Kunci aplikasi. |

@@ -2,6 +2,13 @@
 
 Catatan ini merekam perubahan yang dikerjakan oleh Codex untuk Bekara. Rahasia seperti access token, password, dan credential lokal tidak boleh dicantumkan.
 
+## 2026-12-04
+
+- Area: UI modern (design system, Beranda, Transaksi, Cash Flow, Kredit, Laporan, Pengaturan, halaman Periode & tanggal gajian, Kategori, Profil, Tema, Keamanan, Notifikasi) dan penjaga tanggal koreksi.
+- Migration: `202612030003_correct_transaction_date_guard.sql` (belum dideploy).
+- Test: 737 Flutter test lulus, `flutter analyze` bersih; pgTAP lokal edit_transaction 31, period_unlock 9, sync_pull 50.
+- Terbuka: build APK dan pemeriksaan visual di perangkat.
+
 ## 2026-11-29
 
 ### Logo dan ikon aplikasi

@@ -331,3 +331,11 @@ Branch `feat/auto-category` (di atas `feat/warm-theme`). Saat mengetik keteranga
   - Server: cek ownership dilakukan setelah replay; perbandingan uuid case-sensitive; TRANSFER ke EXPENSE mengabaikan scope; belum ada test EXPENSE ke TRANSFER, update non-owner, dan bentuk JSON replay.
   - Form: bila belum ada dompet milik sendiri, sumber non-milik bisa terkirim; pindah ke Transfer menimpa pilihan scope (PRIVATE hilang); subtitle terlalu padat.
   - Sheet Bayar sekaligus: `_unchecked` menyimpan id usang; konektivitas hanya dicek di tombol kartu (tanpa event dianggap online).
+
+## UI modern + penjaga tanggal koreksi — kode selesai 4 Desember 2026 (branch `feat/modern-ui`)
+
+- **UI:** design system baru (`lib/ui`, `lib/app/theme/bekara_tokens.dart`) dan tema global (tombol kapsul, navigasi pil, kartu radius 20, sheet radius 30). Layar yang disesuaikan: Beranda (rentang Keluar/Masuk lokal, kartu dompet, tambah dompet, transaksi terakhir), Transaksi (strip ringkasan, chip filter kapsul, nada kategori), Cash Flow (pemilih periode, cincin budget), Kredit (kartu bergradien), Laporan, Pengaturan berkelompok, halaman baru Periode & tanggal gajian, Kategori, Profil, Tema, Keamanan, Notifikasi.
+- **Server:** migration `202612030003_correct_transaction_date_guard.sql` — `correct_transaction` menolak tanggal pengganti lebih dari hari ini + 1 (`VALIDATION_ERROR: date`); hapus (nominal 0) tidak diperiksa. Klien menolak lebih awal dengan pesan Indonesia. **Belum dideploy** ke production.
+- **Test:** pgTAP lokal (dibungkus rollback; DB lokal tidak diubah) `edit_transaction` 31, `period_unlock` 9, `sync_pull` 50. Flutter: 737 test lulus (termasuk matriks tema x lebar x skala teks dan pedoman aksesibilitas), `flutter analyze` bersih.
+- **Belum dilakukan:** build APK, pemeriksaan visual di emulator/HP (kontras hero per tema, pil periode terhadap navigasi bawah, lebar sempit), merge ke `main`, deploy migration.
+- Spec: `docs/superpowers/specs/2026-12-03-modern-ui-design.md`; plan dan progres: `docs/superpowers/plans/2026-12-03-modern-ui.md`, `...-progress.md`.

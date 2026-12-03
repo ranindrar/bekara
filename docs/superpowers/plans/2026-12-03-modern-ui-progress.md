@@ -45,3 +45,6 @@
 ## Tugas 9: Matriks tema + aksesibilitas
 - `test/ui/theme_matrix_test.dart`: Beranda, Pengaturan, Cash Flow, `PeriodSettingsPage` x 5 tema (4 + malamHangat) x lebar 360/411 x skala 1.0/1.3 (80 kasus, tanpa exception, termasuk setelah digulir) + 3 kasus pedoman aksesibilitas (`labeledTapTargetGuideline`, `iOSTapTargetGuideline` 44dp) untuk Beranda, Pengaturan, Periode.
 - Tes: 737 lulus (+83). `flutter analyze` bersih. Tidak ada perbaikan overflow/semantik yang diperlukan (semua lulus pertama kali).
+
+## Tugas 10: Dokumentasi
+- `docs/fitur-bekara.md` (navigasi, Beranda, Cash Flow periode/budget, Pengaturan, tanggal gajian keluarga), `docs/implementation-status.md` (bagian UI modern + migrasi `202612030003`, hasil tes), `CHANGELOG-AI.md`. Tidak ada lagi rujukan ke "Atur tanggal mulai"/"Awal periode keluarga" di Profil.
